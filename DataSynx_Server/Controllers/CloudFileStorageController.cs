@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
-
 using DataSynx_Server.Data.CloudStorage;
 using System.Collections.Generic;
 
@@ -21,7 +20,7 @@ namespace DataSynx_Server.Controllers
 
         [HttpGet]
         public ActionResult<IEnumerable<String>> GetAllObjects()
-        {
+            {
             var items = _storage.ListObjects("");
 
             if (items != null)
@@ -72,6 +71,27 @@ namespace DataSynx_Server.Controllers
                 return NotFound();
             }
            
+            return Ok();
+        }
+
+        [HttpGet("{filename}")]
+        public async Task<ActionResult> GetObject(string filename)
+        {
+            if (filename == null)
+            {
+                ModelState.AddModelError("File Name", "A file name must be included");
+                return ValidationProblem(ModelState);
+            }
+
+            try
+            {
+                await _storage.GetObjectAsync(filename);
+            }
+            catch (Exception)
+            {
+                return NotFound();
+            }
+
             return Ok();
         }
     }

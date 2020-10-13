@@ -1,0 +1,8 @@
+{
+  "runtimeOptions": {
+    "additionalProbingPaths": [
+      "/Users/jonathanfarina/.dotnet/store/|arch|/|tfm|",
+      "/Users/jonathanfarina/.nuget/packages"
+    ]
+  }
+}

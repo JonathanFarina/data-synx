@@ -62,5 +62,10 @@ namespace DataSynx_Server.Data.CloudStorage
             incomingFile.Close();
  
         }
+
+        Task ICloudStorage.GetObjectAsync(string objectname)
+        {
+            throw new NotImplementedException();
+        }
     }
 }

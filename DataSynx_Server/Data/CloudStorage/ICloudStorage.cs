@@ -11,6 +11,7 @@ namespace DataSynx_Server.Data.CloudStorage
     {
         Task UploadFileAsync(Stream incomingFile, string filename);
         Task DeleteFileAsync(string filename);
+        Task GetObjectAsync(string objectname);
         IEnumerable<CloudObject> ListObjects(string prefix);
     }
 }

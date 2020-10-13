@@ -28,5 +28,7 @@ namespace DataSynx_Server.Models
 
         [Required]
         public DateTime? lastModified { get; set; }
+
+        public string md5 { get; set; }
     }
 }

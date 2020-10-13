@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Google.Apis.Auth.OAuth2;
 using Google.Cloud.Storage.V1;
 using Microsoft.Extensions.Configuration;
+using Google.Cloud.PubSub.V1;
 
 using DataSynx_Server.Models;
 
@@ -53,11 +54,26 @@ namespace DataSynx_Server.Data.CloudStorage
                     filename = googleObject.Name,
                     type = googleObject.ContentType,
                     size = googleObject.Size,
-                    lastModified = googleObject.TimeCreated
+                    lastModified = googleObject.TimeCreated,
+                    md5 = googleObject.Md5Hash
                 };
             }
 
         }
-    
+
+        public async Task GetObjectAsync(string objectname)
+        {
+            await storageClient.GetObjectAsync(bucketName, objectname, null);
+
+
+            using (var stream = File.OpenWrite("testjon.png"))
+            {
+                storageClient.DownloadObject(bucketName, objectname, stream);
+            }
+            
+        }
+
+      
+
     }
 }
