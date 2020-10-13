@@ -6,6 +6,7 @@
 //
 // AmazonCloudStora
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
@@ -81,6 +82,11 @@ namespace DataSynx_Server.Data.CloudStorage
                     Key = filename,
                 });
             }
+        }
+
+        Task ICloudStorage.GetObjectAsync(string objectname)
+        {
+            throw new NotImplementedException();
         }
     }
 }

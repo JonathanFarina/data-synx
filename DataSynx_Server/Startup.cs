@@ -13,6 +13,7 @@ using AutoMapper;
 using DataSynx_Server.Data;
 using DataSynx_Server.Data.CloudStorage;
 using Amazon.S3;
+using DataSynx_Server.Hubs;
 
 namespace DataSynx_Server
 {
@@ -42,9 +43,14 @@ namespace DataSynx_Server
             services.AddDefaultAWSOptions(Configuration.GetAWSOptions());
             services.AddAWSService<IAmazonS3>();
 
-            //services.AddSingleton<ICloudStorage, GoogleCloudStorage>();
+            services.AddSignalR();
+
+            services.AddSingleton<Notifications>();
+
+
+            services.AddSingleton<ICloudStorage, GoogleCloudStorage>();
             //services.AddSingleton<ICloudStorage, AmazonCloudStorage>();
-            services.AddSingleton<ICloudStorage, AzureCloudStorage>();
+            //services.AddSingleton<ICloudStorage, AzureCloudStorage>();
         
         }
     
@@ -62,10 +68,11 @@ namespace DataSynx_Server
             app.UseRouting();
 
             app.UseAuthorization();
-
+            //app.UseWebSockets();
             app.UseEndpoints(endpoints =>
             {
                 endpoints.MapControllers();
+                endpoints.MapHub<NotificationHub>("/notification");
             });
         }
     }
