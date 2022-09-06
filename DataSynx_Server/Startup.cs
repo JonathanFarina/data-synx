@@ -2,15 +2,10 @@ using System;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Newtonsoft.Json.Serialization;
-
-using AutoMapper;
-using DataSynx_Server.Data;
 using DataSynx_Server.Data.CloudStorage;
 using Amazon.S3;
 using DataSynx_Server.Hubs;
@@ -29,15 +24,13 @@ namespace DataSynx_Server
         // This method gets called by the runtime. Use this method to add services to the container.
         public void ConfigureServices(IServiceCollection services)
         {
-            services.AddDbContext<CommanderContext>(opt => opt.UseMySql(Configuration.GetConnectionString("CommanderConnection")));
-
+         
             services.AddControllers().AddNewtonsoftJson(s =>
             {
                 s.SerializerSettings.ContractResolver = new CamelCasePropertyNamesContractResolver();
             });
 
             services.AddAutoMapper(AppDomain.CurrentDomain.GetAssemblies());
-            services.AddScoped<ICommanderRepo, SQLCommanderRepo>();
 
             services.AddMvc();
             services.AddDefaultAWSOptions(Configuration.GetAWSOptions());
