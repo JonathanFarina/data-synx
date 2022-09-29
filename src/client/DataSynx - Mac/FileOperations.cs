@@ -86,6 +86,8 @@ namespace DataSynx
         void OnFSEventStreamEvents(object sender, FSEventStreamEventsArgs e)
         {
             Console.WriteLine("Something Happened!");
+            SyncEngine s = new SyncEngine();
+            s.SyncFile(e.Events[0].Path);
         }
 
         private void FlushStreamAsync(NSObject sender)
