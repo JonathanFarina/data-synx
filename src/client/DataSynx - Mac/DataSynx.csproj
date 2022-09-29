@@ -116,6 +116,7 @@
     <Compile Include="Operations\UserConfiguration.cs" />
     <Compile Include="Models\SyncState.cs" />
     <Compile Include="Models\ServerConfig.cs" />
+    <Compile Include="SyncEngine.cs" />
   </ItemGroup>
   <ItemGroup>
     <InterfaceDefinition Include="MainWindow.xib" />
