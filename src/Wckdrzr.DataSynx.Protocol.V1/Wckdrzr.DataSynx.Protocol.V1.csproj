@@ -8,8 +8,12 @@
 
   <ItemGroup>
     <None Remove="Commands\" />
+    <None Remove="Commands\Client\" />
+    <None Remove="Commands\Server\" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Commands\" />
+    <Folder Include="Commands\Client\" />
+    <Folder Include="Commands\Server\" />
   </ItemGroup>
 </Project>

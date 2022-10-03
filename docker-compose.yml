@@ -1,0 +1,36 @@
+version: "3.9"
+
+networks:
+  data-synx-backend:
+    driver: "bridge"
+
+services:
+
+  #===================
+  #BACK END SERVICES
+  #===================
+  journal:
+    container_name: journal
+    build: src/Wckdrzr.DataSynx.JournalServer/JournalSerer/.
+    image: gcr.io/winged-memory-274312/journal:${TAG_VERSION}
+    ports:
+      - "43210:43210"
+    depends_on:
+      - "mongo-store"
+    networks:
+      - data-synx-backend
+ 
+  #===================
+  # DATABASE SERVICES
+  #===================
+  mongo-store:
+    container_name: mongo-store
+    build: DockerImages/mongo/.
+    image: gcr.io/winged-memory-274312/mongo:${TAG_VERSION}
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=myuser
+      - MONGO_INITDB_ROOT_PASSWORD=mypassword
+    ports:
+      - "27018:27017"
+    networks:
+      - data-synx-backend

@@ -1,0 +1,58 @@
+#1 [internal] load build definition from Dockerfile
+#1 sha256:7bf8ce0f81527079e7682fdc8457f6a077ffede552cad1d5ff031bf098f4b9e0
+#1 transferring dockerfile: 278B done
+#1 DONE 0.0s
+
+#2 [internal] load .dockerignore
+#2 sha256:31149cb6009191642c6e0e153bbac9b35301032b7e7558ca57070d6a111a4672
+#2 transferring context: 2B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for mcr.microsoft.com/dotnet/sdk:6.0
+#3 sha256:9eb4f6c3944cfcbfe18b9f1a753c769fc35341309a8d4a21f8937f47e94c712b
+#3 DONE 0.0s
+
+#4 [base 1/5] FROM mcr.microsoft.com/dotnet/sdk:6.0
+#4 sha256:7ecb41e81f15ad01ec9dfe74e314966dca2b7e75c8209ba0f5971e2896aeacb1
+#4 DONE 0.0s
+
+#6 [internal] load build context
+#6 sha256:a71a6493a063593ff0a335899404d788c1d37ac75961c009ed0296378a7767c4
+#6 transferring context: 27.50kB 0.0s done
+#6 DONE 0.0s
+
+#7 [base 3/5] COPY src/Wckdrzr.DataSynx.JournalServer/ src/Wckdrzr.DataSynx.JournalServer
+#7 sha256:f33279b6e59f456085cb8902fbba6575dc27898b8391a7473355050f3fdf7552
+#7 CACHED
+
+#10 [restore 1/1] RUN dotnet restore src/Wckdrzr.DataSynx.JournalServer/JournalServer/.
+#10 sha256:2b83ba3e2853e7ebefbe095425279f76dcd8fd172b695d407af61299f4ce3815
+#10 CACHED
+
+#9 [base 5/5] COPY src/Wckdrzr.DataSynx.Protocol.V1/ src/Wckdrzr.DataSynx.Protocol.V1/
+#9 sha256:a77190123e83646b2d8f4d244a6cd787301dfaa38168eeb2316e11f906df6006
+#9 CACHED
+
+#8 [base 4/5] COPY src/Wckdrzr.DataSynx.Common/ src/Wckdrzr.DataSynx.Common/
+#8 sha256:7ecc82925411e01b4875733c5d3fbe0acea87779261ed7c6c173f6282f9f8be9
+#8 CACHED
+
+#11 [build 1/1] RUN dotnet publish --no-restore src/Wckdrzr.DataSynx.JournalServer/JournalServer/. -c Release -o out
+#11 sha256:f1d63b482b4dff87bf34fc19e65568bebd4e7418ffe02b29c6d655af816a2579
+#11 CACHED
+
+#5 [base 2/5] WORKDIR /app
+#5 sha256:0fd0562c4fce2669aaabd2033c171933690391a3a1cb08d6bd012910f2a6fd21
+#5 CACHED
+
+#12 [runtime 3/3] COPY --from=build /app/out ./
+#12 sha256:a789724a3284a7fce350a0d1fa92c1c6d86ea4e0b88f5b64bb2396533fbbb10c
+#12 DONE 0.1s
+
+#13 exporting to image
+#13 sha256:e8c613e07b0b7ff33893b694f7759a10d42e180f2b4dc349fb57dc6b71dcab00
+#13 exporting layers
+#13 exporting layers 0.1s done
+#13 writing image sha256:2d9e3d370d8727c57144c6739ee79276d7fbb7814f4897c8e0621d7bfca4d879 done
+#13 naming to gcr.io/winged-memory-274312/journal:dev_latest done
+#13 DONE 0.1s

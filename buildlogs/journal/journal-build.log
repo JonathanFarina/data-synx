@@ -1,0 +1,69 @@
+#1 [internal] load build definition from Dockerfile
+#1 sha256:6df8c5a1fc6a2781e8d81423461f360750446aa9ea95405eeabff0b24424f391
+#1 transferring dockerfile: 939B done
+#1 DONE 0.0s
+
+#2 [internal] load .dockerignore
+#2 sha256:a59443ea143e5a8a0bcbbca6865e985c6e2519645fe0a147155336179661a78d
+#2 transferring context: 2B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for mcr.microsoft.com/dotnet/sdk:6.0
+#3 sha256:9eb4f6c3944cfcbfe18b9f1a753c769fc35341309a8d4a21f8937f47e94c712b
+#3 DONE 0.0s
+
+#4 [base 1/5] FROM mcr.microsoft.com/dotnet/sdk:6.0
+#4 sha256:7ecb41e81f15ad01ec9dfe74e314966dca2b7e75c8209ba0f5971e2896aeacb1
+#4 DONE 0.0s
+
+#6 [internal] load build context
+#6 sha256:f9e68652918aaea23d3b7e04e559712faa44c0d86713014aa00aef0951e80000
+#6 transferring context: 448.30kB 0.0s done
+#6 DONE 0.0s
+
+#5 [base 2/5] WORKDIR /app
+#5 sha256:0fd0562c4fce2669aaabd2033c171933690391a3a1cb08d6bd012910f2a6fd21
+#5 CACHED
+
+#7 [base 3/5] COPY src/Wckdrzr.DataSynx.JournalServer/ src/Wckdrzr.DataSynx.JournalServer
+#7 sha256:b9ae9508d1a9317a7a0b95c2d20228fb37564d0e58784ea986a58e0e8198cc39
+#7 DONE 0.2s
+
+#8 [base 4/5] COPY src/Wckdrzr.DataSynx.Common/ src/Wckdrzr.DataSynx.Common/
+#8 sha256:f3c08c438a30c71319b9bd1a3ed3d4c7d225e9fbe94f4a051cfd156833144dd8
+#8 DONE 0.0s
+
+#9 [base 5/5] COPY src/Wckdrzr.DataSynx.Protocol.V1/ src/Wckdrzr.DataSynx.Protocol.V1/
+#9 sha256:ed0fcf4b3736fbfa68fba7e0ed4db4fa33059d859cf45e1fc521ef8a6c7a5d9f
+#9 DONE 0.0s
+
+#10 [restore 1/1] RUN dotnet restore src/Wckdrzr.DataSynx.JournalServer/JournalServer/.
+#10 sha256:c6d52bfec2b1e7b15c0af111a2eb32572a8e98e727a6da9f7c3b77d2008f921c
+#10 1.167   Determining projects to restore...
+#10 1.607   Restored /app/src/Wckdrzr.DataSynx.Common/Wckdrzr.DataSynx.Common.csproj (in 149 ms).
+#10 1.607   Restored /app/src/Wckdrzr.DataSynx.Protocol.V1/Wckdrzr.DataSynx.Protocol.V1.csproj (in 149 ms).
+#10 4.513   Restored /app/src/Wckdrzr.DataSynx.JournalServer/JournalServer/Wckdrzr.DataSynx.JournalServer.csproj (in 3.07 sec).
+#10 DONE 4.7s
+
+#11 [build 1/1] RUN dotnet publish --no-restore src/Wckdrzr.DataSynx.JournalServer/JournalServer/. -c Release -o out
+#11 sha256:c90ae11592a8755537912b49e0a6860941df13902199f99ff4716e31708b4130
+#11 0.460 MSBuild version 17.3.0+92e077650 for .NET
+#11 4.460   Wckdrzr.DataSynx.Protocol.V1 -> /app/src/Wckdrzr.DataSynx.Protocol.V1/bin/Release/net6.0/Wckdrzr.DataSynx.Protocol.V1.dll
+#11 4.500   Wckdrzr.DataSynx.Protocol.V1 -> /app/out/
+#11 4.694 /app/src/Wckdrzr.DataSynx.Common/Helpers/Logging.cs(75,21): warning CS4014: Because this call is not awaited, execution of the current method continues before the call is completed. Consider applying the 'await' operator to the result of the call. [/app/src/Wckdrzr.DataSynx.Common/Wckdrzr.DataSynx.Common.csproj]
+#11 4.694 /app/src/Wckdrzr.DataSynx.Common/Helpers/Logging.cs(94,13): warning CS4014: Because this call is not awaited, execution of the current method continues before the call is completed. Consider applying the 'await' operator to the result of the call. [/app/src/Wckdrzr.DataSynx.Common/Wckdrzr.DataSynx.Common.csproj]
+#11 4.694 /app/src/Wckdrzr.DataSynx.Common/Helpers/Logging.cs(95,13): warning CS4014: Because this call is not awaited, execution of the current method continues before the call is completed. Consider applying the 'await' operator to the result of the call. [/app/src/Wckdrzr.DataSynx.Common/Wckdrzr.DataSynx.Common.csproj]
+#11 4.694 /app/src/Wckdrzr.DataSynx.Common/Helpers/Logging.cs(13,31): warning CS0169: The field 'Logging._filename' is never used [/app/src/Wckdrzr.DataSynx.Common/Wckdrzr.DataSynx.Common.csproj]
+#11 4.743   Wckdrzr.DataSynx.Common -> /app/src/Wckdrzr.DataSynx.Common/bin/Release/net6.0/Wckdrzr.DataSynx.Common.dll
+#11 4.772   Wckdrzr.DataSynx.Common -> /app/out/
+#11 5.547   Wckdrzr.DataSynx.JournalServer -> /app/src/Wckdrzr.DataSynx.JournalServer/JournalServer/bin/Release/net6.0/Wckdrzr.DataSynx.JournalServer.dll
+#11 5.616   Wckdrzr.DataSynx.JournalServer -> /app/out/
+#11 DONE 5.8s
+
+#12 exporting to image
+#12 sha256:e8c613e07b0b7ff33893b694f7759a10d42e180f2b4dc349fb57dc6b71dcab00
+#12 exporting layers
+#12 exporting layers 1.0s done
+#12 writing image sha256:dfaf6e08e52422dc30692cfdafbff6fb3797bee6b3504087e764948b99df6dcb done
+#12 naming to gcr.io/winged-memory-274312/journal:dev_latest done
+#12 DONE 1.0s
