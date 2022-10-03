@@ -1,0 +1,17 @@
+[
+  [
+    "mongo-store",
+    {
+      "Dockerfile": "dockerImages/mongo/Dockerfile",
+      "Image": true
+    }
+  ],
+  [
+    "journal",
+    {
+      "Dockerfile": "src/Wckdrzr.DataSynx.JournalServer/JournalServer/Dockerfile",
+      "Build": true,
+      "Image": true
+    }
+  ]
+]

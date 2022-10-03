@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Wckdrzr.DataSynx.Common\Wckdrzr.DataSynx.Common.csproj" />
+    <ProjectReference Include="..\Wckdrzr.DataSynx.Protocol.V1\Wckdrzr.DataSynx.Protocol.V1.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="MongoDB.Driver" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" Version="2.17.1" />
+  </ItemGroup>
+</Project>
