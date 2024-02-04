@@ -5,8 +5,7 @@ using System.Net.Sockets;
 using Wckdrzr.DataSynx.Common.Extensions;
 using Wckdrzr.DataSynx.Common.Helper;
 using Wckdrzr.DataSynx.Common.Objects;
-using Wckdrzr.DataSynx.Protocol.V1.Commands.Client;
-using Wckdrzr.DataSynx.Protocol.V1.Commands.Server;
+using Wckdrzr.DataSynx.Protocol.V1.Commands;
 
 namespace Wckdrzr.DataSynx.Common.Communication
 {

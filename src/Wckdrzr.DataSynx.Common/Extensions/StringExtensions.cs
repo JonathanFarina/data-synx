@@ -11,6 +11,7 @@ namespace Wckdrzr.DataSynx.Common.Extensions
 {
     public static class StringExtensions
     {
+
         /// <summary>
         /// Works like JavaScript's slice() method, where you specify a starting index and an ending index
         /// and the substring will be returned.  Note that you can use negative positioning to indicate indexing
@@ -131,7 +132,7 @@ namespace Wckdrzr.DataSynx.Common.Extensions
             return new string(array);
         }
 
-        public static bool IsNullOrWhitespace(this string input)
+        public static bool IsNullOrEmpty(this string input)
         {
             return String.IsNullOrWhiteSpace(input);
         }

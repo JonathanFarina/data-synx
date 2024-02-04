@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
+using Wckdrzr.DataSynx.Protocol.V1.Commands;
 using Wckdrzr.DataSynx.Protocol.V1.Commands.Server;
 
 namespace Wckdrzr.DataSynx.Common.Communication

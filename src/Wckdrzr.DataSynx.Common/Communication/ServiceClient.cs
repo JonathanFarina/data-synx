@@ -1,7 +1,7 @@
 ﻿using System.Net;
 using System.Net.Sockets;
 using Wckdrzr.DataSynx.Common.Extensions;
-using Wckdrzr.DataSynx.Protocol.V1.Commands.Server;
+using Wckdrzr.DataSynx.Protocol.V1.Commands;
 
 namespace Wckdrzr.DataSynx.Common.Communication
 {
@@ -114,5 +114,6 @@ namespace Wckdrzr.DataSynx.Common.Communication
             socket.Shutdown(SocketShutdown.Both);
             socket.Close();
         }
+
     }
 }

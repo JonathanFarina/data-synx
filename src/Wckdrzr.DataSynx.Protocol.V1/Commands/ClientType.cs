@@ -1,4 +1,4 @@
-﻿namespace Wckdrzr.DataSynx.Protocol.V1.Commands.Server
+﻿namespace Wckdrzr.DataSynx.Protocol.V1.Commands
 {
     public enum ClientType
     {
