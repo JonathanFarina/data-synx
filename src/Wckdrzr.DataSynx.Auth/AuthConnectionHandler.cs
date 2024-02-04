@@ -10,34 +10,34 @@ namespace Wckdrzr.DataSynx.Auth
 {
     public class AuthConnectionHandler : ConnectionHandler
 	{
-		public AuthConnectionHandler()
-		{
-		}
+        AuthService _service;
+        private string _sessionSalt="";
 
+        public AuthConnectionHandler()
+		{
+            _service = new AuthService();
+            _sessionSalt = _service.GenerateRandomSalt();
+        }
 
         public override bool ConnectionPhase()
         {
-
+            
             var message = ReceiveMessage<Connect>();
-            // Send Connection Packet
-            var connect = new Handshake { ServerType = ClientType.Auth, ServerVersion = 1.0, Timestamp =  Time.Epoc()};
+            var connect = new Handshake { ServerType = ClientType.Auth, ServerVersion = 1.0,  ServerSalt = _sessionSalt, Timestamp =  Time.Epoc()};
             SendMessage(CommandList.Connect,connect);
 
             bool authenticated = false;
 
             if (message.Value.ClientType == ClientType.UserClient)
             {
-                var auth = ReceiveMessage<LoginRequest>();
-                
-                return true;
+                var loginRequest = ReceiveMessage<LoginRequest>();
+                authenticated = _service.AuthenticateUser(loginRequest.Value);
             }
             else
             {
-                var auth = ReceiveMessage<Authentication>();
-                if (auth.Value.AuthenticationToken == SecurityKeys.GetKey())
-                authenticated = true;
+                var auth = ReceiveMessage<AuthenticationRequest>();
+                authenticated = _service.AuthenticateServer(auth.Value);
             }
-
             
             if (authenticated)
             {
@@ -58,17 +58,17 @@ namespace Wckdrzr.DataSynx.Auth
             while (!CommandsComplete)
             {
                 var result = ReceiveMessage();
+                var messageType = result.Key;
 
-                switch (result.Key)
+                switch (messageType)
                 {
                     case CommandList.Authenticate:
                         {
-                            Console.WriteLine($"Received a Authentication message from a client");
+                            Console.WriteLine($"Received a Authentication request from a client");
                             var authCommandRequest = Serialiser.Deserialise<Command>(result.Value);
-                            authCommandRequest.Value = CommandList.
+                            
                             Console.WriteLine($"List message sent back to client");
 
-                            SendPacket(CommandList.List, Serialiser.Serialise<Journal>(journal));
                             break;
                         }
                     case CommandList.Reset:
@@ -81,24 +81,6 @@ namespace Wckdrzr.DataSynx.Auth
                         }
                 }
             }
-        }
-
-        private bool AuthenticateClient(ClientType server)
-        {
-
-            if (server == ClientType.UserClient)
-            {
-                //check with account service to make sure account is valid
-                //and that the credentials are correct
-                return true;
-            }
-            else
-            {
-                if (authValue.AuthenticationToken == SecurityKeys.GetKey())
-                    return true;
-            }
-
-            return false;
         }
     }
 }

@@ -1,5 +1,5 @@
 ﻿using System;
-using Wckdrzr.DataSynx.Protocol.V1.Commands.Server;
+using Wckdrzr.DataSynx.Protocol.V1.Commands;
 
 namespace Wckdrzr.DataSynx.Protocol.V1.Commands
 {

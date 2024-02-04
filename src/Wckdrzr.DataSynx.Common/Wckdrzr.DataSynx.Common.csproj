@@ -15,6 +15,10 @@
     <None Remove="Models\Journal\" />
     <None Remove="Models\Account\" />
     <None Remove="Communication\" />
+    <None Remove="Cryptography\" />
+    <None Remove="IO\" />
+    <None Remove="Storage\" />
+    <None Remove="Storage\Mongo\" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Interfaces\" />
@@ -24,8 +28,16 @@
     <Folder Include="Models\Journal\" />
     <Folder Include="Models\Account\" />
     <Folder Include="Communication\" />
+    <Folder Include="Cryptography\" />
+    <Folder Include="IO\" />
+    <Folder Include="Interfaces\" />
+    <Folder Include="Storage\" />
+    <Folder Include="Storage\Mongo\" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Wckdrzr.DataSynx.Protocol.V1\Wckdrzr.DataSynx.Protocol.V1.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" Version="2.18.0" />
   </ItemGroup>
 </Project>

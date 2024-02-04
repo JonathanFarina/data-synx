@@ -9,6 +9,7 @@ using Wckdrzr.DataSynx.Common.Objects;
 using Wckdrzr.DataSynx.JournalServer.InboundConnection;
 using Wckdrzr.DataSynx.Protocol.V1;
 using Wckdrzr.DataSynx.Protocol.V1.Commands;
+using Wckdrzr.DataSynx.Protocol.V1.Commands.Client;
 
 namespace Wckdrzr.DataSynx.JournalServer.InboundConnection
 {
