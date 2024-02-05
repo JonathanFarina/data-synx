@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <RootNamespace>DataSynx.Common</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Remove="Interfaces\" />
+    <None Remove="Objects\" />
+    <None Remove="Extensions\" />
+    <None Remove="Models\" />
+    <None Remove="Models\Journal\" />
+    <None Remove="Models\Account\" />
+    <None Remove="Communication\" />
+    <None Remove="Cryptography\" />
+    <None Remove="IO\" />
+    <None Remove="Storage\" />
+    <None Remove="Storage\Mongo\" />
+    <None Remove="Models\Block\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Interfaces\" />
+    <Folder Include="Objects\" />
+    <Folder Include="Extensions\" />
+    <Folder Include="Models\" />
+    <Folder Include="Models\Journal\" />
+    <Folder Include="Models\Account\" />
+    <Folder Include="Communication\" />
+    <Folder Include="Cryptography\" />
+    <Folder Include="IO\" />
+    <Folder Include="Interfaces\" />
+    <Folder Include="Storage\" />
+    <Folder Include="Storage\Mongo\" />
+    <Folder Include="Models\Block\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DataSynx.Protocol.V1\DataSynx.Protocol.V1.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" Version="2.18.0" />
+  </ItemGroup>
+</Project>
