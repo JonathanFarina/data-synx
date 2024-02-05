@@ -5,6 +5,7 @@ using Wckdrzr.DataSynx.Common.Models.Account;
 using Wckdrzr.DataSynx.Common.Models.Journal;
 using Wckdrzr.DataSynx.Protocol.V1;
 using Wckdrzr.DataSynx.Protocol.V1.Commands;
+using Wckdrzr.DataSynx.Protocol.V1.Commands.Client;
 
 namespace TestClient
 {
@@ -32,7 +33,7 @@ namespace TestClient
                     Console.WriteLine("Client connected to {0}", socket.RemoteEndPoint.ToString());
 
                     // Send Connection Packet
-                    var connect = Serialiser.Serialise(new Connect { ClientDeviceGUID = "abc-def-hij", ProtocolVersion = 1.0 });
+                    var connect = Serialiser.Serialise(new Connect { DeviceGUID = "abc-def-hij", ProtocolVersion = 1.0 });
                     SendPacket(CommandList.Connect,connect);
 
                     //Wait for Handshake
