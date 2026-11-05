@@ -1,0 +1,14 @@
+# gitleaks configuration for DataSynx (GUARDRAILS G1.7).
+# Uses the full default rule set; only add allowlist entries for proven false positives,
+# each with a comment explaining why.
+title = "DataSynx gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist"
+paths = [
+  # Golden test vectors are public, deterministic test data (published RFC / NIST vectors).
+  '''^tests/.*/(golden|vectors)/''',
+]
