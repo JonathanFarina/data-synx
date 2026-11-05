@@ -11,7 +11,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 
 | Phase | Items | Done |
 |---|---|---|
-| 0 · Foundations | 6 | 1 |
+| 0 · Foundations | 6 | 3 |
 | 1 · Core formats & crypto | 10 | 0 |
 | 2 · Storage & multi-cloud | 8 | 0 |
 | 3 · Accounts, auth & admin | 10 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **1** |
+| **Total** | **94** (91 for v1.0) | **3** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -42,11 +42,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - gitleaks runs as a pre-commit hook and a CI job. A planted test secret fails the build.
 - [ ] **F-0.2 Archive legacy & create clean `main`** 👤 · deps: F-0.1 · **waiting for Jon to set `main` as the default branch (A5)**
   - Legacy code preserved on branch `legacy-2022` (tag pushes are blocked from Claude's environment, D-32). New `main` (fresh history) contains `/docs`, `CLAUDE.md`, `.gitignore`, `.editorconfig` and the secret-scanning set-up (the solution skeleton follows in F-0.3), and becomes the GitHub default branch. PR #1 is closed (D-30).
-- [ ] **F-0.3 Solution skeleton & architecture tests** · deps: F-0.1 (needs `main` to exist; not blocked by the default-branch switch)
+- [x] **F-0.3 Solution skeleton & architecture tests** · deps: F-0.1 (needs `main` to exist; not blocked by the default-branch switch) · ✅ 2026-11-05 · 0826d65 (CI run 42011882128: Linux, macOS, Windows green, 24/24 tests)
   - Every `src/` project in [overview §5](architecture/overview.md#5-repository-layout-target) exists and builds on .NET 10 (`DataSynx.slnx`). Test projects are created alongside their first real tests, and `native/` in Phase 8, so no empty placeholders.
   - `global.json`, `Directory.Build.props` (nullable, warnings-as-errors, analyzers, NuGet audit, lock files), `Directory.Packages.props`, `.editorconfig`.
   - Architecture tests encode G1.2, G1.3, G3.1, G3.2, G3.6 and G3.7. Each rule has a planted-violation test, and a planted breach in the real tree turns the suite red.
-- [ ] **F-0.4 CI pipeline** · deps: F-0.3
+- [x] **F-0.4 CI pipeline** · deps: F-0.3 · ✅ 2026-11-05 · c8a211b (CI run 42011882128 green)
   - GitHub Actions on every push to `main`: Linux build + test. macOS/Windows build + test when client or OS-specific paths change, and nightly.
   - Coverage, NuGet vulnerability audit, gitleaks, nightly workflow skeleton. A red `main` is fixed before any new work (G7).
 - [ ] **F-0.5 Local dev environment** · deps: F-0.3

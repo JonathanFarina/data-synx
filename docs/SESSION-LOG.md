@@ -60,3 +60,12 @@ Newest entry at the bottom. Template:
 **Discovered:** GitHub's read-only `refs/pull/1/head` still references pre-purge commits (A6, optional). Jon's local clone must be replaced (A8).
 **Blockers / needs Jon:** A5 (default branch), A8 (re-clone). A7 (delete old branches?) is optional.
 **Next:** F-0.3 solution skeleton & architecture tests. It doesn't depend on A5, so work continues while that's pending.
+
+## 2026-11-05 — Session 4 (continued: F-0.3, F-0.4)
+**Done:**
+- **F-0.3 ✅** `DataSynx.slnx` with all 15 src projects on .NET 10 (SDK 10.0.403), with warnings-as-errors, analyzers, NuGet audit, lock files and central package management. The new `DataSynx.Keys` project isolates the user key hierarchy so server projects can be forbidden from referencing it. `DataSynx.Architecture.Tests` enforces G1.2, G1.3, G3.1, G3.2, G3.6 and G3.7, with a planted-violation test per rule (24 tests). A planted breach in the real tree (Api → Keys) turned the suite red. The planted test also caught a G1.3 rule that would have silently passed (ArchUnitNET type-set predicates don't see framework types), and it was fixed.
+- **F-0.4 ✅** `ci.yml`: Linux runs `scripts/check.sh` (locked restore, Release build, tests, vulnerable-package check, secret scan) plus coverage on every push. macOS/Windows run on client/OS-specific changes, nightly and on manual runs. CI run 42011882128 is green on all three OSes with 24/24 tests each.
+- Test runner: xUnit v3 on Microsoft.Testing.Platform (set in `global.json`).
+**Environment notes:** Claude's workspace has no Docker daemon, so container-based integration tests (Postgres, MinIO, Azurite, fake-gcs) will run in CI. They can't be run locally by Claude.
+**Blockers / needs Jon:** A5 (default branch → F-0.2), A8 (re-clone).
+**Next:** F-0.5 (local dev environment: docker compose), then F-0.6 (observability/config baseline). Phase 1 can start in parallel.
