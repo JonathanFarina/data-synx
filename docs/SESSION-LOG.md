@@ -95,3 +95,19 @@ Newest entry at the bottom. Template:
 **Incident:** c44cf45 was pushed while `scripts/check.sh` was failing (stale lock files after Core gained a dependency). The failure was hidden by command chaining in Claude's session, not by the check itself. Fixed in cb4b37b. Prevention: new `.githooks/pre-push` runs the full check and blocks the push on failure.
 - **macOS CI failure on 4919e55, fixed:** `Invalid_telemetry_configuration_stops_the_api_starting` failed on macOS. The API behaved correctly (the log shows the expected `OptionsValidationException`), but the test only followed `InnerException` links and missed an `AggregateException`. Fixed to walk the full exception tree (eb4a3d3). The CI path filter was also widened so macOS/Windows run for any `src/` or `tests/` change (ba816ad); the old filter would have skipped verifying this fix on macOS.
 **Next:** F-1.4 crypto module (AES-256-GCM, HKDF, Argon2id, X25519, Ed25519, SecretBytes, banned-API analyzer). Candidate library: NSec (libsodium), to be confirmed at the start of F-1.4.
+
+## 2026-11-05 — Session 7 (F-1.4 crypto module)
+**Done:**
+- **F-1.4 ✅** (83d485f, CI run 42023155684 green on all OSes). `DataSynx.Core.Crypto`:
+  - AES-256-GCM with internally generated nonces;
+  - HKDF with a registry of unique, versioned `KdfLabel`s;
+  - Argon2id via libsodium/NSec (p = 1, default 128 MiB × 3, floor 64 MiB × 2 against server-driven downgrade);
+  - X25519 that never exposes raw shared secrets;
+  - Ed25519;
+  - `SecretBytes` (pinned, zeroed, redacted), plus `SecureRandom` and `ConstantTime`.
+- **Vectors:** NIST CAVP AES-GCM (750), Wycheproof AES-GCM/HKDF/X25519/Ed25519 (880), RFC 5869/7748/8032, and Argon2id KATs from the reference implementation. Extraction was cross-checked against Python libraries; this caught a parser bug where RFC page footers leaked hex letters into vectors.
+- **Enforcement:** the architecture rule now covers NSec and Blake3, and `BannedApiAnalyzers` runs on every src project except Core. Both are proven with planted violations.
+- AES-GCM ≈ 9 GB/s; Argon2id default ≈ 186 ms.
+**Decisions:** D-34 (crypto libraries, Argon2id parameters; RFC 9106 vector replaced by reference KATs because libsodium lacks p > 1 and secret/AD).
+**Slip:** 83d485f's commit message claimed doc updates that a failed edit script hadn't applied. Corrected in 0772d43.
+**Next:** F-1.5 account keys & node key tree.

@@ -12,7 +12,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | Phase | Items | Done |
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
-| 1 · Core formats & crypto | 10 | 3 |
+| 1 · Core formats & crypto | 10 | 4 |
 | 2 · Storage & multi-cloud | 8 | 0 |
 | 3 · Accounts, auth & admin | 10 | 0 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **9** |
+| **Total** | **94** (91 for v1.0) | **10** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -64,7 +64,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Official test vectors pass on all three OSes. Benchmark recorded.
 - [x] **F-1.3 zstd compression with incompressibility detection** · deps: F-0.3 · ✅ 2026-11-05 · 4919e55 (+ test fix eb4a3d3; CI run 42020752817 green on Linux, macOS, Windows)
   - Round-trip property tests. "Keep only if it saves at least 5%" rule holds. Heuristic validated on jpg/mp4/zip/text.
-- [ ] **F-1.4 Crypto module** · deps: F-0.3
+- [x] **F-1.4 Crypto module** · deps: F-0.3 · ✅ 2026-11-05 · 83d485f + docs 0772d43 (CI run 42023155684 green on Linux, macOS, Windows)
   - Misuse-resistant API over AES-256-GCM, HKDF-SHA256, Argon2id, X25519, Ed25519 and a CSPRNG, plus `SecretBytes`. NIST GCM, RFC 5869/7748/8032 and Wycheproof (AES-GCM, HKDF, X25519, Ed25519) vectors pass on Linux, macOS and Windows. Argon2id uses known-answer vectors from the reference implementation instead of RFC 9106's vector, which needs parallelism 4 and secret/AD inputs that libsodium doesn't support (D-34, criterion revised 2026-11-05). Banned-API analyzer active.
 - [ ] **F-1.5 Account keys & node key tree** · deps: F-1.4
   - AMK, recovery key (24 words), identity keys, device keys, root key, per-node folder/file keys. Wrap, unwrap, and re-wrap on move.
