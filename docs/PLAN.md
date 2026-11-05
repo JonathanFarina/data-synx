@@ -11,7 +11,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 
 | Phase | Items | Done |
 |---|---|---|
-| 0 · Foundations | 6 | 4 |
+| 0 · Foundations | 6 | 6 |
 | 1 · Core formats & crypto | 10 | 0 |
 | 2 · Storage & multi-cloud | 8 | 0 |
 | 3 · Accounts, auth & admin | 10 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **4** |
+| **Total** | **94** (91 for v1.0) | **6** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -40,7 +40,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-0.1 Credential clean-up & secret scanning** · deps: — · ✅ 2026-11-05 · history rewrite + e3fb6b2 (CI run 42010508669 green)
   - Jon has confirmed rotation (Q18, 2026-11-05). History is purged of the leaked AWS key, Azure storage keys, SSH key, `chromedriver` and build output with `git filter-repo`, and force-pushed.
   - gitleaks runs as a pre-commit hook and a CI job. A planted test secret fails the build.
-- [ ] **F-0.2 Archive legacy & create clean `main`** 👤 · deps: F-0.1 · **waiting for Jon to set `main` as the default branch (A5)**
+- [x] **F-0.2 Archive legacy & create clean `main`** · deps: F-0.1 · ✅ 2026-11-05 · 844216b (default branch switched to `main` by Jon)
   - Legacy code preserved on branch `legacy-2022` (tag pushes are blocked from Claude's environment, D-32). New `main` (fresh history) contains `/docs`, `CLAUDE.md`, `.gitignore`, `.editorconfig` and the secret-scanning set-up (the solution skeleton follows in F-0.3), and becomes the GitHub default branch. PR #1 is closed (D-30).
 - [x] **F-0.3 Solution skeleton & architecture tests** · deps: F-0.1 (needs `main` to exist; not blocked by the default-branch switch) · ✅ 2026-11-05 · 0826d65 (CI run 42011882128: Linux, macOS, Windows green, 24/24 tests)
   - Every `src/` project in [overview §5](architecture/overview.md#5-repository-layout-target) exists and builds on .NET 10 (`DataSynx.slnx`). Test projects are created alongside their first real tests, and `native/` in Phase 8, so no empty placeholders.
@@ -49,7 +49,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-0.4 CI pipeline** · deps: F-0.3 · ✅ 2026-11-05 · c8a211b (CI run 42011882128 green)
   - GitHub Actions on every push to `main`: Linux build + test. macOS/Windows build + test when client or OS-specific paths change, and nightly.
   - Coverage, NuGet vulnerability audit, gitleaks, nightly workflow skeleton. A red `main` is fixed before any new work (G7).
-- [ ] **F-0.5 Local dev environment** 👤 · deps: F-0.3 · **verified on Linux CI (run 42012551886, 6a6985c); waiting for Jon to confirm the macOS quickstart (A9)**
+- [x] **F-0.5 Local dev environment** · deps: F-0.3 · ✅ 2026-11-05 · 6a6985c (Linux CI run 42012551886 + Jon's macOS quickstart)
   - `make up` (docker compose) brings up Postgres, SeaweedFS (S3), Azurite, fake-gcs-server and Mailpit, all health-checked, and `make smoke` proves each one works (CI job `dev-env`). Task-runner targets: `build`, `test`, `check`, `up`, `down`, `reset`, `smoke`. The quickstart works from a clean clone on macOS.
 - [x] **F-0.6 Observability & configuration baseline** · deps: F-0.3 · ✅ 2026-11-05 · 20caf7c (CI run 42013403142 green on Linux, macOS, Windows; 43/43 tests)
   - `DataSynx.Hosting`: OpenTelemetry (OTLP, vendor-neutral) traces, metrics and logs in Api, Workers, Web and Agent. Options validated at start-up, so invalid config stops the process.

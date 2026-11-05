@@ -77,3 +77,11 @@ Newest entry at the bottom. Template:
 - **F-0.6:** new `DataSynx.Hosting` project (OTel tracing/metrics/logging, OTLP export when configured, `TelemetryOptions` validated on start) wired into Api, Web, Workers and Agent. `tests/DataSynx.Testing` provides `LogLeakDetector`. New `DataSynx.Hosting.Tests` and `DataSynx.Api.Tests` (43 tests total) prove: invalid config fails start-up, DataSynx activity sources are exported, the detector catches canaries in messages/state/scopes/exceptions plus secret-shaped values, and the API logs nothing from secret config, bearer tokens or cookies even at Trace level. **F-0.6 ✅** (CI run 42013403142 green on all three OSes).
 **Phase 0 status:** F-0.1, F-0.3, F-0.4, F-0.6 done. F-0.2 waits on A5 (default branch), F-0.5 on A9 (macOS quickstart check).
 **Next:** Phase 1 (core formats & crypto), starting with F-1.1 FastCDC chunker.
+
+## 2026-11-05 — Session 5 (Phase 0 complete)
+**Done:**
+- Jon reported `make check` failing on macOS. `global.json` pinned SDK 10.0.403 exactly, and his Mac has an earlier .NET 10 band. Fixed in 0412e32: `10.0.100` + `latestFeature` (any .NET 10 SDK), and CI installs the latest 10.0.x.
+- Jon re-cloned (A8), ran the macOS quickstart successfully (A9) and set `main` as the default branch (A5).
+- **F-0.2 ✅ and F-0.5 ✅. Phase 0 is complete (6/6).**
+**Open (optional):** A6 (GitHub Support purge of PR #1 refs), A7 (delete old branches `master`, `init`, `docs/plan-and-guardrails`).
+**Next:** Phase 1, starting with F-1.1 FastCDC chunker.
