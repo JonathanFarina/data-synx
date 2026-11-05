@@ -15,6 +15,10 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 | A2 | Provide environments: AWS, Azure and GCP test accounts with a bucket each (nightly real-cloud tests), and somewhere to run staging/production (any cloud or on-prem Kubernetes) | F-2.3–F-2.5 nightly, F-9.1, F-9.2 | Needed by Phase 2 nightly / Phase 9 |
 | A3 | Apple Developer Program membership and a Windows signing identity (e.g. Azure Trusted Signing) | F-8.12 | Needed by Phase 8 |
 | A4 | Arrange an external crypto review and pen-test | F-9.4 | Needed by Phase 9 |
+| A5 | **Set `main` as the default branch** (GitHub → Settings → General → Default branch). Repository-settings writes are blocked from Claude's environment. Optionally add branch protection that requires the `secret-scan` check. | F-0.2 | **Waiting** |
+| A6 | *(Optional)* Ask GitHub Support to remove the cached `refs/pull/1/head` and PR #1 views, which still reference pre-purge commits | — | Optional (keys rotated) |
+| A7 | Decide whether to delete the old branches `master`, `init` and `docs/plan-and-guardrails` (all superseded by `main` + `legacy-2022`) | — | Your call |
+| A8 | **Re-clone the repo on your Mac.** History was rewritten, so your existing local copy (with its untracked `docs/`) no longer matches GitHub. Then run `scripts/setup-dev.sh` and `brew install gitleaks`. | — | **Waiting** |
 
 ## Answered
 

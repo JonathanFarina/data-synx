@@ -72,6 +72,7 @@ A PLAN item can only be ticked when **all** of these are true:
 ## G7. Process
 
 - **Work goes directly to `main`, with no PRs (D-30).** Commits are small, with messages prefixed by the PLAN item (`F-1.1: …`). Run the fast local checks (build, unit tests, architecture tests, gitleaks) before every push. CI runs on every push. **A red `main` is fixed before any new work starts.**
+- Every clone runs `scripts/setup-dev.sh` once, which enables the gitleaks pre-commit hook (G1.7).
 - **Destructive or irreversible actions need Jon's explicit confirmation in the session:** force-push, history rewrite, deleting branches/tags, anything touching production infrastructure or real cloud accounts, rotating or revoking real credentials, and publishing signed releases.
 - Scope changes go through PLAN.md first. If a session discovers that an item is bigger than expected, it is split, not half-ticked.
 - Each session ends with a SESSION-LOG entry, even if nothing was ticked.

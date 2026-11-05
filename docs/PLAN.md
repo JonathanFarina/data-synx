@@ -11,7 +11,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 
 | Phase | Items | Done |
 |---|---|---|
-| 0 · Foundations | 6 | 0 |
+| 0 · Foundations | 6 | 1 |
 | 1 · Core formats & crypto | 10 | 0 |
 | 2 · Storage & multi-cloud | 8 | 0 |
 | 3 · Accounts, auth & admin | 10 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **0** |
+| **Total** | **94** (91 for v1.0) | **1** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -37,11 +37,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 ## Phase 0 — Foundations
 
-- [ ] **F-0.1 Credential clean-up & secret scanning** · deps: —
+- [x] **F-0.1 Credential clean-up & secret scanning** · deps: — · ✅ 2026-11-05 · history rewrite + e3fb6b2 (CI run 42010508669 green)
   - Jon has confirmed rotation (Q18, 2026-11-05). History is purged of the leaked AWS key, Azure storage keys, SSH key, `chromedriver` and build output with `git filter-repo`, and force-pushed.
   - gitleaks runs as a pre-commit hook and a CI job. A planted test secret fails the build.
-- [ ] **F-0.2 Archive legacy & create clean `main`** · deps: F-0.1
-  - Tag `legacy-2022` on the purged history. New `main` contains `/docs`, `CLAUDE.md`, `.gitignore`, `.editorconfig` and the skeleton, and becomes the GitHub default branch. PR #1 is closed (docs land on `main` directly, D-30).
+- [ ] **F-0.2 Archive legacy & create clean `main`** 👤 · deps: F-0.1 · **waiting for Jon to set `main` as the default branch (A5)**
+  - Legacy code preserved on branch `legacy-2022` (tag pushes are blocked from Claude's environment, D-32). New `main` (fresh history) contains `/docs`, `CLAUDE.md`, `.gitignore`, `.editorconfig` and the secret-scanning set-up (the solution skeleton follows in F-0.3), and becomes the GitHub default branch. PR #1 is closed (D-30).
 - [ ] **F-0.3 Solution skeleton & architecture tests** · deps: F-0.2
   - Every project in [overview §5](architecture/overview.md#5-repository-layout-target) exists and builds on .NET 10.
   - `Directory.Build.props` (nullable, warnings-as-errors, analyzers), `Directory.Packages.props`, `.editorconfig`.

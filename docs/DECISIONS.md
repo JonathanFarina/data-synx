@@ -38,12 +38,13 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 | D-29 | Cloud-agnostic control plane, deployable to any cloud or on-prem | Accepted (Q6, Jon's answer) |
 | D-30 | Work directly on `main` (no PRs) | Accepted (Q10, Jon's answer) |
 | D-31 | Usage metering recorded from v1 for future billing | Accepted (Q1, Jon's edit) |
+| D-32 | Work within Claude's GitHub access limits: legacy kept as a branch; Jon does tags, settings and releases | Accepted (constraint) |
 
 ---
 
 ### D-01 Clean rewrite
 **Context:** The existing code has insecure and non-functional crypto, doesn't compile in places, targets dead frameworks (Xamarin.Mac, net5/6), and has no tests. See [assessment](assessment/existing-code.md).
-**Decision:** New solution on a new `main` branch. Old code is reachable via tag `legacy-2022`.
+**Decision:** New solution on a new `main` branch. Old code is reachable via branch `legacy-2022` (see D-32).
 **Rejected:** Incremental refactor. Nearly every file would be replaced, and carrying it along drags in the custom TCP protocol and the insecure crypto API shape.
 
 ### D-02 .NET 10 LTS
@@ -159,3 +160,10 @@ Jon (Q10): *"Do option a - but don't do PRs just work directly on Main."*
 ### D-31 Usage metering (amends D-19)
 From Jon's edit to Q1: *"no billing in v1 but recording the amount of data stored for billing later."*
 **Decision:** Daily per-account snapshots of logical and physical stored bytes, plus transfer and link-download bytes. Retained 24 months and exportable (F-3.8).
+
+### D-32 Working within Claude's GitHub access limits
+**Context (found during F-0.1/F-0.2):** from Claude's environment, `git push` of branches, including `.github/workflows/` files, works. **Pushing tags is blocked**, and the GitHub REST API refuses **repository-settings writes** (default branch, branch protection) and file writes via the contents API.
+**Decision:**
+- Legacy code is preserved as **branch** `legacy-2022` rather than a tag.
+- Repository settings (default branch, branch protection, secrets for CI) are Jon's actions, listed in OPEN-QUESTIONS.
+- **Releases (F-8.12):** the release workflow triggers on `workflow_dispatch` (manual run with a version input) as well as on tags. Claude prepares everything, and Jon starts the release by running the workflow or pushing a tag.

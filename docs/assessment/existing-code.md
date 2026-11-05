@@ -3,7 +3,7 @@
 Reviewed 2026-11-04 on branch `init` (HEAD `004f258`), plus `origin/master`.
 
 ## TL;DR
-**Recommendation: start a clean implementation and preserve the old code only in git history (tag `legacy-2022`).** Around 5,600 lines of C# across server prototypes and a Xamarin.Mac client. The *concepts* carry forward: journal + blocks, account tiers, cloud adapters, the `DataSynx.Protocol` naming. The *code* doesn't meet the security, performance or reliability bar for this plan, and several parts don't compile.
+**Recommendation: start a clean implementation and preserve the old code only in git history (branch `legacy-2022`).** Around 5,600 lines of C# across server prototypes and a Xamarin.Mac client. The *concepts* carry forward: journal + blocks, account tiers, cloud adapters, the `DataSynx.Protocol` naming. The *code* doesn't meet the security, performance or reliability bar for this plan, and several parts don't compile.
 
 ## 🔴 Urgent: committed credentials (action needed by Jon)
 
@@ -16,7 +16,9 @@ The following secrets are in **pushed** git history on GitHub (`JonathanFarina/d
 | OpenSSH private key for `azureuser@51.143.220.178` | `src/azureuser@51.143.220.178` | `origin/init` | Remove the public key from the VM's `authorized_keys` (or decommission the VM) |
 | MongoDB root credentials (placeholder-looking) | `docker-compose.yml` | both | Replace with env/secret in the new stack |
 
-Then (F-0.1): rewrite history to purge them (`git filter-repo`), force-push, and add gitleaks scanning to CI and a pre-commit hook. **The force-push needs Jon's explicit go-ahead.**
+Then (F-0.1): rewrite history to purge them (`git filter-repo`), force-push, and add gitleaks scanning to CI and a pre-commit hook.
+
+**✅ Done 2026-11-05.** Jon rotated the credentials. The history of all branches was rewritten to remove the SSH key, `chromedriver`, all `bin/`/`obj/`/`.vs/`/`packages/`/`xcuserdata/` build output and `.DS_Store`, and to redact the AWS and Azure secrets (57 MB → 0.6 MB). A gitleaks scan of every commit on every branch is clean. **Caveat:** GitHub keeps a read-only `refs/pull/1/head` for closed PR #1 that still references pre-purge commits. Only GitHub Support can remove it (action A6). Low risk, since the keys are rotated.
 
 A macOS `chromedriver` binary and `.vs`/`bin`/`obj` folders are also committed. They'll be removed.
 
@@ -44,7 +46,7 @@ A macOS `chromedriver` binary and `.vs`/`bin`/`obj` folders are also committed. 
 - The multi-cloud intent (AWS / Azure / GCS) → `IBlobStore` providers.
 - Status badge artwork from `Old/DataSynx_FinderExtension/Resources` (as a design reference).
 
-## Proposed handling of the old code (F-0.2)
-1. Tag the current `init` HEAD as `legacy-2022` *after* the history purge.
-2. Create a new default branch `main` containing only `/docs`, the new solution, `.gitignore`, `.editorconfig` and CI.
-3. Remove `Old/`, `src/`, `buildlogs/`, `dockerImages/`, `make.py`, `restart.sh` and `docker-compose.yml` from `main`. They remain reachable via the tag.
+## Handling of the old code (F-0.2)
+1. ✅ Branch `legacy-2022` points at the purged `init` HEAD. Tags can't be pushed from Claude's environment (D-32); Jon may convert it to a tag.
+2. ✅ New `main` with fresh history containing only `/docs`, `CLAUDE.md`, `.gitignore`, `.editorconfig` and secret scanning. The new solution follows in F-0.3.
+3. ✅ None of the legacy files are on `main`. They remain reachable on `legacy-2022` (and on `init`/`master` until Jon decides whether to delete those, action A7).

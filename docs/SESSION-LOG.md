@@ -50,3 +50,13 @@ Newest entry at the bottom. Template:
 **Decisions:** D-26 – D-31. D-09 and D-21 – D-24 superseded.
 **New open question:** Q21 (key model trade-off). Default applied.
 **Next:** F-0.1 (history purge + force-push, approved via Q18), then F-0.2 → F-0.3.
+
+## 2026-11-05 — Session 4 (build starts: F-0.1, F-0.2)
+**Goal:** Jon said "go". Purge leaked credentials, add secret scanning, create a clean `main`.
+**Done:**
+- **F-0.1 ✅** Backup bundle taken, then a full-history gitleaks scan (4 findings: AWS key, Azure key ×2 incl. committed build output, SSH private key). `git filter-repo` across all branches removed the key file, `chromedriver`, build output, NuGet package caches and `xcuserdata`, and redacted the AWS and Azure secret values (57 MB → 0.6 MB). Re-scan clean, and no secret value present in any object. Force-pushed `master`, `init` and `docs/plan-and-guardrails` (approved). Added `.gitleaks.toml`, `.githooks/pre-commit`, `scripts/setup-dev.sh`, `scripts/test-secret-scanning.sh` and the `secret-scan` workflow. CI run 42010508669 is green and shows all four self-test checks passing.
+- **F-0.2 (nearly):** `main` created with fresh history (docs, CLAUDE.md, .gitignore, .editorconfig, scanning). Legacy preserved on branch `legacy-2022`. Not ticked: the default branch must be switched by Jon (A5).
+**Decisions:** D-32: tags and repo-settings writes are blocked from Claude's environment, so legacy is kept as a branch and Jon handles settings and release triggers.
+**Discovered:** GitHub's read-only `refs/pull/1/head` still references pre-purge commits (A6, optional). Jon's local clone must be replaced (A8).
+**Blockers / needs Jon:** A5 (default branch), A8 (re-clone). A7 (delete old branches?) is optional.
+**Next:** F-0.3 solution skeleton & architecture tests. It doesn't depend on A5, so work continues while that's pending.
