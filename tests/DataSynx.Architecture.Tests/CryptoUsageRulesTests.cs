@@ -20,6 +20,9 @@ public sealed class CryptoUsageRulesTests
     {
         var violations = CryptoUsageRules.Violations(typeof(PlantedViolations.UsesAesGcmDirectly).Assembly);
         Assert.Contains(violations, v => v.Contains(nameof(PlantedViolations.UsesAesGcmDirectly), StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains(nameof(PlantedViolations.UsesNSecDirectly), StringComparison.Ordinal));
+        Assert.Contains(violations, v => v.Contains(nameof(PlantedViolations.UsesBlake3Directly), StringComparison.Ordinal));
         Assert.DoesNotContain(violations, v => v.Contains(nameof(PlantedViolations.UsesOnlyCertificates), StringComparison.Ordinal));
+        Assert.DoesNotContain(violations, v => v.Contains(nameof(PlantedViolations.UsesDataSynxCryptoApi), StringComparison.Ordinal));
     }
 }

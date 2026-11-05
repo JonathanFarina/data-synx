@@ -7,8 +7,9 @@ using static ArchUnitNET.Fluent.ArchRuleDefinition;
 namespace DataSynx.Architecture.Tests;
 
 /// <summary>
-/// G1.3 at type level: only types in <c>DataSynx.Core.Crypto</c> may use
-/// <c>System.Security.Cryptography</c> (X.509 certificate types excepted, for TLS configuration).
+/// G1.3 at type level: only types in <c>DataSynx.Core.Crypto</c> may use cryptographic libraries:
+/// <c>System.Security.Cryptography</c> (X.509 certificate types excepted, for TLS configuration),
+/// <c>NSec</c> (libsodium) and <c>Blake3</c>.
 /// </summary>
 /// <remarks>
 /// Framework types aren't part of the loaded architecture, so the rule inspects each type's
@@ -32,7 +33,7 @@ public static partial class CryptoUsageRules
                         .ToList();
                     return new ConditionResult(type, forbidden.Count == 0, "uses " + string.Join(", ", forbidden));
                 },
-                "not use System.Security.Cryptography outside DataSynx.Core.Crypto")
+                "not use cryptographic libraries outside DataSynx.Core.Crypto")
             .WithoutRequiringPositiveResults();
 
         return rule.Evaluate(architecture)
@@ -43,6 +44,6 @@ public static partial class CryptoUsageRules
 
     public static bool IsForbiddenCryptoType(string fullName) => ForbiddenCrypto().IsMatch(fullName);
 
-    [GeneratedRegex(@"^System\.Security\.Cryptography\.(?!X509Certificates\.)")]
+    [GeneratedRegex(@"^(System\.Security\.Cryptography\.(?!X509Certificates\.)|NSec\.|Blake3\.)")]
     private static partial Regex ForbiddenCrypto();
 }

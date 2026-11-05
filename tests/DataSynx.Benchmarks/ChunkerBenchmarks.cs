@@ -123,3 +123,39 @@ public class CompressionBenchmarks : IDisposable
         GC.SuppressFinalize(this);
     }
 }
+
+/// <summary>Crypto throughput and cost (PLAN F-1.4).</summary>
+[MemoryDiagnoser]
+public class CryptoBenchmarks : IDisposable
+{
+    private readonly Core.Crypto.SecretBytes _key = Core.Crypto.SecretBytes.Random(32);
+    private byte[] _chunk = [];
+    private byte[] _sealed = [];
+    private byte[] _plain = [];
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _chunk = new byte[2 << 20];
+        new Random(1).NextBytes(_chunk);
+        _sealed = new byte[_chunk.Length + Core.Crypto.Aes256Gcm.Overhead];
+        _plain = new byte[_chunk.Length];
+        Core.Crypto.Aes256Gcm.Seal(_key, _chunk, [], _sealed);
+    }
+
+    [Benchmark]
+    public int AesGcm_Seal_2MiB() => Core.Crypto.Aes256Gcm.Seal(_key, _chunk, [], _sealed);
+
+    [Benchmark]
+    public bool AesGcm_Open_2MiB() => Core.Crypto.Aes256Gcm.TryOpen(_key, _sealed, [], _plain, out _);
+
+    [Benchmark]
+    public int Argon2id_Default() { using var k = Core.Crypto.Argon2id.DeriveKey("password", new byte[16], Core.Crypto.Argon2idParameters.Default); return k.Length; }
+
+    [GlobalCleanup]
+    public void Dispose()
+    {
+        _key.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}

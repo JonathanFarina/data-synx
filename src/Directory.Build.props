@@ -4,4 +4,10 @@
     <!-- Public APIs must be documented (GUARDRAILS G6): missing XML docs are build errors in src. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+  <!-- GUARDRAILS G1.3: cryptography only through DataSynx.Core.Crypto. Every src project except
+       DataSynx.Core gets the banned-API analyzer (Core is checked per namespace by architecture tests). -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'DataSynx.Core'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
 </Project>

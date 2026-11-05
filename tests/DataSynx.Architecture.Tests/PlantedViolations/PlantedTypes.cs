@@ -14,3 +14,21 @@ public static class UsesOnlyCertificates
 {
     public static string Describe(X509Certificate2 cert) => cert.Subject;
 }
+
+/// <summary>Deliberate G1.3 breach: libsodium (NSec) used outside DataSynx.Core.Crypto.</summary>
+public static class UsesNSecDirectly
+{
+    public static int SignatureSize() => NSec.Cryptography.SignatureAlgorithm.Ed25519.SignatureSize;
+}
+
+/// <summary>Deliberate G1.3 breach: BLAKE3 used outside DataSynx.Core.Crypto.</summary>
+public static class UsesBlake3Directly
+{
+    public static byte[] Hash(byte[] data) => Blake3.Hasher.Hash(data).AsSpan().ToArray();
+}
+
+/// <summary>Allowed: going through the DataSynx crypto API.</summary>
+public static class UsesDataSynxCryptoApi
+{
+    public static string Hash(byte[] data) => DataSynx.Core.Crypto.Blake3Hashing.Hash(data).ToString();
+}

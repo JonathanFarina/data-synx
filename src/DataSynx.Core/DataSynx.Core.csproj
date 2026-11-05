@@ -2,6 +2,7 @@
   <!-- Shared engine code with no I/O: chunking, hashing, compression, file formats and the crypto primitive wrapper (namespace DataSynx.Core.Crypto). Used by clients and server. -->
   <ItemGroup>
     <PackageReference Include="Blake3" />
+    <PackageReference Include="NSec.Cryptography" />
     <PackageReference Include="ZstdSharp.Port" />
   </ItemGroup>
 </Project>

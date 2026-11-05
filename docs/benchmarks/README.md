@@ -15,3 +15,4 @@ Each study records the machine it ran on. Cloud CI machines are much slower than
 | [F-1.1-chunker.md](F-1.1-chunker.md) | FastCDC throughput, edit locality, choice of chunk sizes |
 | [F-1.2-blake3.md](F-1.2-blake3.md) | BLAKE3 correctness and throughput |
 | [F-1.3-compression.md](F-1.3-compression.md) | zstd rules, real-format samples, throughput |
+| [F-1.4-crypto.md](F-1.4-crypto.md) | Crypto vectors (NIST, RFC, Wycheproof), API guard rails, cost |
