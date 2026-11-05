@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "datasynx-dev",
+      "credentials": [
+        { "accessKey": "datasynx-dev", "secretKey": "datasynx-dev-only" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

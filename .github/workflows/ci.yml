@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       cross_platform: ${{ steps.detect.outputs.cross_platform }}
+      dev_env: ${{ steps.detect.outputs.dev_env }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,7 +37,12 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "cross_platform=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "cross_platform=true" >> "$GITHUB_OUTPUT"; echo "dev_env=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -Eq '^(compose\.yaml|Makefile|deploy/dev/|scripts/dev-env-smoke\.sh|\.github/workflows/ci\.yml)$|^deploy/dev/'; then
+            echo "dev_env=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dev_env=false" >> "$GITHUB_OUTPUT"
           fi
           # Client/OS-specific code, shared build config, and the workflow itself.
           pattern='^(src/DataSynx\.(Keys|Sync|Transfer|Agent|Desktop|Core)/|native/|tests/DataSynx\.(Sync|Transfer|Agent|Desktop|Core|Keys|Architecture)[^/]*/|Directory\.(Build|Packages)\.props$|global\.json$|\.github/workflows/ci\.yml$)'
@@ -92,3 +98,22 @@ jobs:
         run: dotnet build DataSynx.slnx -c Release --no-restore
       - name: Test
         run: dotnet test --solution DataSynx.slnx -c Release --no-build
+
+  dev-env:
+    needs: changes
+    if: needs.changes.outputs.dev_env == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start dev stack (make up)
+        run: make up
+      - name: Smoke-test every service (make smoke)
+        run: make smoke
+      - name: Reset wipes and restarts cleanly (make reset)
+        run: make reset && make smoke
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color | tail -200
+      - name: Stop
+        if: always()
+        run: docker compose down -v

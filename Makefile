@@ -1,0 +1,42 @@
+# DataSynx task runner (PLAN F-0.5). Run `make help` for the list.
+SHELL := /usr/bin/env bash
+SLN   := DataSynx.slnx
+export DOTNET_CLI_TELEMETRY_OPTOUT := 1
+export DOTNET_NOLOGO := 1
+
+.PHONY: help setup build test check up down reset smoke logs
+
+help: ## Show targets
+	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
+
+setup: ## One-time clone set-up (git hooks)
+	scripts/setup-dev.sh
+
+build: ## Build the solution (Release)
+	dotnet build $(SLN) -c Release
+
+test: ## Run all tests
+	dotnet test --solution $(SLN) -c Release
+
+check: ## Everything CI's Linux job runs (do this before every push)
+	scripts/check.sh
+
+BUCKET_INIT := docker compose exec -T seaweedfs sh -c "echo 's3.bucket.create -name datasynx-dev' | weed shell -master=localhost:9333 >/dev/null"
+
+up: ## Start the local dev stack and wait until healthy
+	docker compose up -d --wait --wait-timeout 180
+	$(BUCKET_INIT)
+
+down: ## Stop the dev stack (keeps data)
+	docker compose down
+
+reset: ## Stop the dev stack, delete its data, start fresh
+	docker compose down -v --remove-orphans
+	docker compose up -d --wait --wait-timeout 180
+	$(BUCKET_INIT)
+
+smoke: ## Prove every dev service answers
+	scripts/dev-env-smoke.sh
+
+logs: ## Follow dev stack logs
+	docker compose logs -f
