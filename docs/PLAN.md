@@ -65,7 +65,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-1.3 zstd compression with incompressibility detection** · deps: F-0.3 · ✅ 2026-11-05 · 4919e55 (+ test fix eb4a3d3; CI run 42020752817 green on Linux, macOS, Windows)
   - Round-trip property tests. "Keep only if it saves at least 5%" rule holds. Heuristic validated on jpg/mp4/zip/text.
 - [ ] **F-1.4 Crypto module** · deps: F-0.3
-  - Misuse-resistant API over AES-256-GCM, HKDF-SHA256, Argon2id, X25519, Ed25519 and a CSPRNG, plus `SecretBytes`. NIST GCM, RFC 5869/9106/7748/8032 vectors pass on Linux, macOS and Windows. Banned-API analyzer active.
+  - Misuse-resistant API over AES-256-GCM, HKDF-SHA256, Argon2id, X25519, Ed25519 and a CSPRNG, plus `SecretBytes`. NIST GCM, RFC 5869/7748/8032 and Wycheproof (AES-GCM, HKDF, X25519, Ed25519) vectors pass on Linux, macOS and Windows. Argon2id uses known-answer vectors from the reference implementation instead of RFC 9106's vector, which needs parallelism 4 and secret/AD inputs that libsodium doesn't support (D-34, criterion revised 2026-11-05). Banned-API analyzer active.
 - [ ] **F-1.5 Account keys & node key tree** · deps: F-1.4
   - AMK, recovery key (24 words), identity keys, device keys, root key, per-node folder/file keys. Wrap, unwrap, and re-wrap on move.
   - Every row of [encryption.md §5](architecture/encryption.md#5-account-lifecycle) is tested. A wrong password or recovery key fails cleanly. Golden vectors.

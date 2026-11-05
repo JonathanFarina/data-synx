@@ -40,6 +40,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 | D-31 | Usage metering recorded from v1 for future billing | Accepted (Q1, Jon's edit) |
 | D-32 | Work within Claude's GitHub access limits: legacy kept as a branch; Jon does tags, settings and releases | Accepted (constraint) |
 | D-33 | SeaweedFS replaces MinIO as the S3-compatible dev/test store and on-prem reference | Accepted (MinIO archived) |
+| D-34 | Crypto library choices and Argon2id parameters (libsodium/NSec, p = 1, 128 MiB × 3, floor 64 MiB × 2) | Accepted (F-1.4) |
 
 ---
 
@@ -173,3 +174,13 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Context:** MinIO's community edition stopped publishing images (Oct 2025), was declared unmaintained (Feb 2026) and was archived (Apr 2026). It no longer gets security fixes.
 **Decision:** Use **SeaweedFS** (Apache-2.0, actively maintained since 2012) as the S3-compatible store for local dev, CI conformance tests and the on-prem reference deployment. DataSynx stays store-agnostic: any S3-compatible store (Ceph RGW, Garage, cloud S3 clones) can be registered by admins. A store's capabilities (e.g. checksum headers) are discovered by the admin probe (F-2.7) and covered by the conformance suite.
 **Rejected:** Pinning the last MinIO image (unpatched). RustFS (promising but pre-1.0 at the time).
+
+### D-34 Crypto libraries and Argon2id parameters
+**Decision (implemented in F-1.4):**
+- AES-256-GCM, HKDF-SHA256, SHA/HMAC and the CSPRNG come from .NET's built-in `System.Security.Cryptography`, which uses OpenSSL, CNG or CryptoKit underneath.
+- Argon2id, X25519 and Ed25519 come from **libsodium 1.0.22 via NSec 26.4.0** (MIT/ISC). Native binaries ship for Windows, macOS and Linux on x64 and ARM64.
+- BLAKE3 comes from the managed `Blake3` package (D-07).
+- **Argon2id:** parallelism **1** (libsodium's implementation), default **128 MiB, 3 passes** (≈ 0.19 s on a 2 GHz Xeon). Clients **refuse parameters below 64 MiB / 2 passes**, so a malicious server can't downgrade the KDF at PreLogin, and **above 1 GiB / 10 passes** (DoS). Parameters are stored per account and can be raised over time.
+- Argon2id verification uses known-answer vectors from the reference C implementation at parallelism 1. RFC 9106's §5.3 vector needs parallelism 4 plus secret/AD inputs that libsodium doesn't support.
+- X25519 shared secrets are never exported, only HKDF output per registered label. Low-order peer keys are rejected.
+**Rejected:** managed Argon2 (Konscious: slower, smaller user base); BouncyCastle for curves (large surface area); building our own wrappers over raw libsodium P/Invoke (NSec already provides safe handles).

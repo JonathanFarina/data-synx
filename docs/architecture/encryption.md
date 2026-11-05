@@ -26,7 +26,7 @@
 
 ```mermaid
 flowchart TD
-  PW["Password<br/>(never leaves device)"] --> A2["Argon2id<br/>per-account salt + params"]
+  PW["Password<br/>(never leaves device)"] --> A2["Argon2id<br/>per-account salt + params<br/>default 128 MiB × 3, floor 64 MiB × 2"]
   A2 --> ST["Stretched secret (64 B)"]
   ST -- "HKDF 'dsx/auth/v1'" --> AUTH["AuthKey → sent to server<br/>(server stores peppered hash)"]
   ST -- "HKDF 'dsx/kek/v1'" --> PKEK["Password KEK"]
