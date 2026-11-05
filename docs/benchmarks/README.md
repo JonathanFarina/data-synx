@@ -1,0 +1,15 @@
+# Benchmarks
+
+Performance evidence for PLAN items and the budgets in GUARDRAILS §G4.
+
+Run all benchmarks:
+
+```bash
+dotnet run -c Release --project tests/DataSynx.Benchmarks -- --filter '*'
+```
+
+Each study records the machine it ran on. Cloud CI machines are much slower than Apple Silicon, so the CI budget (G4.3: ≥ 500 MB/s) is lower than the Apple Silicon target (≥ 1 GB/s).
+
+| Study | Item |
+|---|---|
+| [F-1.1-chunker.md](F-1.1-chunker.md) | FastCDC throughput, edit locality, choice of chunk sizes |

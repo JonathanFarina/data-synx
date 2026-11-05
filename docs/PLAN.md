@@ -58,7 +58,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 ## Phase 1 — Core formats & crypto (`DataSynx.Core`)
 
 - [ ] **F-1.1 FastCDC content-defined chunker** · deps: F-0.3
-  - Streaming. Boundaries deterministic (golden vectors). A 1-byte insert or delete changes at most 2 chunks. Benchmark recorded. Parameters finalised, documented and versioned.
+  - Streaming with bounded memory. Boundaries deterministic, with golden vectors from an independent reference implementation. Benchmark recorded. Parameters finalised, documented and versioned.
+  - Edit locality, measured on bytes re-uploaded (criterion revised 2026-11-05: "at most 2 chunks" isn't a FastCDC property, see [study](benchmarks/F-1.1-chunker.md)): for 1-byte inserts/deletes, median ≤ 1 chunk changed, p90 ≤ 2, and mean re-upload ≤ 1.5 × average chunk.
 - [ ] **F-1.2 BLAKE3 hashing (keyed + incremental)** · deps: F-0.3
   - Official test vectors pass on all three OSes. Benchmark recorded.
 - [ ] **F-1.3 zstd compression with incompressibility detection** · deps: F-0.3

@@ -20,6 +20,8 @@
   <Folder Name="/tests/">
     <Project Path="tests/DataSynx.Api.Tests/DataSynx.Api.Tests.csproj" />
     <Project Path="tests/DataSynx.Architecture.Tests/DataSynx.Architecture.Tests.csproj" />
+    <Project Path="tests/DataSynx.Benchmarks/DataSynx.Benchmarks.csproj" />
+    <Project Path="tests/DataSynx.Core.Tests/DataSynx.Core.Tests.csproj" />
     <Project Path="tests/DataSynx.Hosting.Tests/DataSynx.Hosting.Tests.csproj" />
     <Project Path="tests/DataSynx.Testing/DataSynx.Testing.csproj" />
   </Folder>
