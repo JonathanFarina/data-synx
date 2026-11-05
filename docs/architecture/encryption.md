@@ -1,53 +1,73 @@
-# Encryption & Key Management
+# Encryption, Key Management & Sharing
 
 > Requirement: *"Encrypt at rest with no ability for the stored blobs to be decrypted without the client account."*
+> Plus (Q5): users can share files and folders with each other, with permissions, and create public links.
 >
-> This calls for **client-side, zero-knowledge, end-to-end encryption.** The DataSynx operator, the cloud providers, and anyone who steals the database plus every bucket together still cannot read file contents or file names.
+> This calls for **client-side, zero-knowledge, end-to-end encryption, with sharing done by handing over keys, never by giving the server access.** The DataSynx operator, the cloud providers, and anyone who steals the database plus every bucket still can't read file contents or names. Only the account holder and the people they explicitly share with (or anyone holding a public link) can.
 
 ## 1. Threat model
 
 | Adversary | Has | Must NOT be able to |
 |---|---|---|
-| Cloud provider / bucket thief | All blobs | Read file contents or names; tamper without detection |
-| DataSynx operator / DB thief | Postgres + all blobs + server code + logs | Read contents or names; recover the user's password; forge a valid file version undetected by clients |
-| Network attacker | Traffic (TLS 1.2+ everywhere) | Anything beyond TLS guarantees; ticket replay beyond its TTL and scope |
-| Malicious/compromised *other* account | Their own valid account | Learn whether another account stores a given file (no cross-account dedup) |
-| Stolen *unlocked* device | Device + OS user session | **Out of scope.** An unlocked device is the user. Mitigations: remote device revoke and key rotation. |
+| Cloud provider / bucket thief | All blobs | Read file contents or names; tamper undetected |
+| DataSynx operator / DB thief | Postgres + all blobs + server code + logs | Read contents or names; recover passwords; forge a file version undetected; read publicly linked files without the link |
+| Network attacker | Traffic (TLS 1.2+ everywhere) | Anything beyond TLS guarantees; replay a ticket beyond its TTL and scope |
+| Another DataSynx user | Their own account | Access anything not shared with them; learn whether another account holds a given file |
+| Former share recipient | Keys for what was shared, from before revocation | Fetch anything after revocation (server stops serving it). Read content created after the owner re-keys (§6.3). |
+| Stolen *unlocked* device | Device + OS session | **Out of scope.** An unlocked device is the user. Mitigation: remote revoke + key rotation. |
 
-**What the server can see (accepted metadata leakage, documented to users):** account email; device names (user-chosen, could be encrypted later); number of files and folders; folder *structure* (node and parent IDs, not names); approximate file sizes (chunk/pack sizes); timestamps of changes; IP addresses. This matches comparable E2EE products (e.g. Tresorit, Proton Drive). Hiding tree shape would cost server-side concurrency control and is not proposed.
+**Accepted limitations (documented to users):**
+- The server sees: account emails; who shares with whom and which nodes are shared or linked; folder *structure* (node and parent IDs, not names); approximate sizes; change timestamps; IP addresses.
+- **Public-key substitution:** a malicious server could hand an owner the wrong public key for a recipient. Mitigations: keys are pinned on first use, there's a key-change warning, and users can compare safety-number fingerprints. A key-transparency log is backlog.
+- **Web link viewer:** a browser-based viewer is only as trustworthy as the JavaScript/WASM the server delivers. Mitigations: static, versioned, integrity-hashed assets, a strict Content-Security-Policy, published asset hashes, and desktop apps can open DataSynx links natively.
+- Anyone holding a **public link URL** can read what it points to. That's the purpose of a public link.
 
 ## 2. Key hierarchy
 
 ```mermaid
 flowchart TD
-  PW["Password<br/>(never leaves device)"] --> A2["Argon2id<br/>salt = per-account random<br/>params stored per account"]
+  PW["Password<br/>(never leaves device)"] --> A2["Argon2id<br/>per-account salt + params"]
   A2 --> ST["Stretched secret (64 B)"]
-  ST -- "HKDF 'dsx/auth/v1'" --> AUTH["AuthKey<br/>sent to server at login"]
-  ST -- "HKDF 'dsx/kek/v1'" --> PKEK["Password KEK<br/>never leaves device"]
-  RK["Recovery Key<br/>(256-bit, shown once as 24 words)"] -- "HKDF 'dsx/rkek/v1'" --> RKEK["Recovery KEK"]
-  AMK["Account Master Key (AMK)<br/>random 256-bit, created on device at sign-up"]
-  PKEK -- "AES-256-GCM wrap" --> W1["Wrapped AMK #1<br/>(stored on server)"]
-  RKEK -- "AES-256-GCM wrap" --> W2["Wrapped AMK #2<br/>(stored on server)"]
-  AMK --> W1
-  AMK --> W2
-  AMK -- "HKDF 'dsx/chunk-id/v1'" --> CIK["ChunkIdKey<br/>(keyed BLAKE3)"]
-  AMK -- "HKDF 'dsx/content/v1'" --> CKR["ContentKeyRoot"]
-  AMK -- "HKDF 'dsx/meta/v1'" --> MK["MetadataKey<br/>(names, manifests)"]
-  AMK -- "HKDF 'dsx/name-index/v1'" --> NIK["NameIndexKey<br/>(HMAC of names for uniqueness)"]
-  CKR -- "HKDF(info = chunkId)" --> CK["Per-chunk key"]
+  ST -- "HKDF 'dsx/auth/v1'" --> AUTH["AuthKey → sent to server<br/>(server stores peppered hash)"]
+  ST -- "HKDF 'dsx/kek/v1'" --> PKEK["Password KEK"]
+  RK["Recovery Key (24 words)"] -- "HKDF 'dsx/rkek/v1'" --> RKEK["Recovery KEK"]
+  PKEK -- wraps --> AMK["Account Master Key (AMK)<br/>random 256-bit"]
+  RKEK -- wraps --> AMK
+  AMK -- wraps --> IDK["Account identity keys<br/>X25519 (receive shares) + Ed25519 (sign)"]
+  AMK -- wraps --> ROOT["Root folder key"]
+  ROOT -- wraps --> FA["Folder key A"]
+  ROOT -- wraps --> FB["Folder key B"]
+  FA -- wraps --> F1["File key 1"]
+  FA -- wraps --> FC["Folder key C"]
+  FC -- wraps --> F2["File key 2"]
+  F1 -- "HKDF" --> CK["ContentKey · ChunkIdKey ·<br/>ManifestKey · VersionMacKey"]
+  FA -- "HKDF" --> NK["NameKey · NameIndexKey<br/>(for children's names)"]
+  IDK -. "sealed box" .-> SH["Share grant to another user<br/>(wraps folder key A)"]
+  LS["Link secret<br/>(in URL #fragment only)"] -. "HKDF → wraps" .-> FC
 ```
 
+**Per-node key tree:** every folder and every file has its own random 256-bit **node key**, wrapped by its parent folder's key. The root folder key is wrapped by the AMK. This design lets any file or folder be shared, instantly and without re-encrypting anything. Handing over one node key gives access to that node and everything below it, and nothing else.
+
+| Key | Scope | Used for |
+|---|---|---|
+| AMK | Account | Wraps identity keys and the root folder key. Wrapped by Password KEK and Recovery KEK. |
+| Identity keys (X25519 + Ed25519) | Account | Receiving shares; signing share grants and file versions. Public halves published by the server. |
+| Device keys (X25519 + Ed25519) | Device | Approving a new device without a password; device-bound tokens. Private keys live in the OS keychain. |
+| Folder key | Folder | Wraps child node keys. Derives `NameKey` and `NameIndexKey` for its children's names. |
+| File key | File lineage | Derives `ContentKey`, `ChunkIdKey`, `ManifestKey` and `VersionMacKey`. Stays the same across versions, so versions de-duplicate. Copies made inside DataSynx reuse it, so copies de-duplicate too. |
+| Link secret | One public link | Wraps the linked node's key. Never sent to the server. |
+
 Notes:
-- **Server-side verification of AuthKey:** the server stores `HMAC-SHA256(serverPepper, Argon2id-light(AuthKey))`. AuthKey is high entropy, so a fast KDF is enough. The pepper lives in the secret store, not the DB.
-- **Key epoch:** the AMK carries a `keyEpoch`. Rotation (e.g. after a device revoke) creates a new AMK. New data uses the new epoch. Old epochs stay wrapped under the new AMK so history remains readable. Re-encrypting old data is an optional background job.
-- **Device keys:** each device generates an X25519 (encryption) and Ed25519 (signing) key pair at registration. Private keys live in the OS keychain. This allows "approve new device from an existing device" (AMK wrapped to the new device's public key) without typing the password, and is the foundation for future sharing.
-- **On the device**, the unwrapped AMK is cached in the OS keychain (macOS Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`; Windows DPAPI scoped to the user) so the agent can sync after reboot without a password prompt.
+- **Server-side verification of AuthKey:** the server stores `HMAC-SHA256(serverPepper, AuthKey)`. The AuthKey is already Argon2id-stretched. The pepper comes from the server's secret provider, not the DB.
+- **Moves** re-wrap the moved node's key under the new parent and re-encrypt its name with the new parent's `NameKey`. That's a few hundred bytes, whatever the folder size.
+- On the device, the unwrapped AMK and identity private keys are cached in the OS keychain (macOS Keychain `ThisDeviceOnly`; Windows DPAPI, current user), so the agent can sync after reboot without a password prompt.
 
-## 3. Why the chunk ID is keyed and the chunk key is derived
+## 3. Chunk IDs, chunk keys and de-duplication
 
-- **Chunk ID** = `BLAKE3-keyed(ChunkIdKey, plaintextChunk)`. Because it is keyed per account, the server cannot run a "do you have this known file?" confirmation attack, and two accounts storing the same file produce unrelated IDs. **De-duplication is therefore per account only.** That's the price of zero knowledge, and it's accepted.
-- **Chunk key** = `HKDF(ContentKeyRoot, info = "dsx/chunk/v1" ‖ chunkId)`. Any device in the account can rebuild the key for an existing chunk from its ID alone. That is what makes de-dup work: a new file can reference an existing chunk without fetching or storing its key.
-- **Nonce** = **96-bit random per encryption, never derived.** Compression output isn't guaranteed to be byte-identical across zstd versions, so a deterministic nonce could repeat with different plaintext under the same key. That would be catastrophic for GCM. De-dup works at the chunk-ID level, so ciphertext doesn't need to be deterministic.
+- **Chunk ID** = `BLAKE3-keyed(ChunkIdKey_file, plaintextChunk)`. It's keyed per file lineage, so the server can't test "does anyone have this known file?", and identical content in unrelated files produces unrelated IDs.
+- **Chunk key** = `HKDF(ContentKey_file, info = "dsx/chunk/v1" ‖ chunkId)`. Anyone holding the file key (owner, share recipients, link holders) can derive the key for any chunk of that file.
+- **Nonce** = **96-bit random per encryption, never derived.** zstd output isn't guaranteed byte-stable across versions, so a derived nonce could repeat with different plaintext under one key. That would be catastrophic for GCM.
+- **De-duplication scope = a file lineage:** all versions of a file, plus copies made inside DataSynx. An edit to a large file re-uploads only changed chunks, and copying a 50 GB file costs one manifest. Identical content added separately in two places is stored twice. That's the price of making every node shareable on its own without leaking across share boundaries (D-26).
 
 ## 4. Formats (all versioned)
 
@@ -58,44 +78,75 @@ offset  size  field
 4       1     format version (1)
 5       1     algorithm (1 = AES-256-GCM)
 6       1     flags (bit0 = zstd-compressed)
-7       1     key epoch
+7       1     key generation (incremented when a file is re-keyed, §6.3)
 8       12    nonce (random)
 20      n     ciphertext
 20+n    16    GCM tag
 AAD = bytes[0..20) ‖ chunkId(32)
 ```
-Binding the chunk ID into the AAD means the server can't substitute one chunk for another undetected.
 
 ### 4.2 Pack v1
-A pack is a plain concatenation of chunk envelopes plus a **plaintext footer** of `(chunkId, offset, length)` entries, a footer length and the magic `"DSXP"`. Chunk IDs are already known to the server (they're keyed hashes), so the footer leaks nothing new. It lets workers **compact packs without any keys**, and lets the chunk index be rebuilt from storage alone in a disaster.
+A concatenation of chunk envelopes plus a **plaintext footer** of `(chunkId, offset, length)`, footer length and magic `"DSXP"`. Chunk IDs are opaque keyed hashes, so the footer leaks nothing. Workers can compact packs without keys, and the chunk index can be rebuilt from storage alone.
 
-### 4.3 File manifest v1 (encrypted with MetadataKey)
-Contains the ordered chunk list `(chunkId, plaintextLength)`, the whole-file BLAKE3 hash, size, mtime, POSIX mode / Windows attributes, and selected extended attributes. Manifests over 1 MiB (roughly files over 50 GB) are **paged**: the root manifest lists encrypted manifest pages, which are stored as blobs. This keeps multi-TB files practical.
+### 4.3 File manifest v1 (encrypted with `ManifestKey`)
+The ordered chunk list `(chunkId, plaintextLength)`, the whole-file BLAKE3 hash, size, mtime, POSIX mode / Windows attributes, and selected extended attributes. Manifests over 1 MiB (roughly files over 50 GB) are **paged** into encrypted manifest pages stored as blobs.
 
 ### 4.4 Encrypted names
-`encName = AES-256-GCM(MetadataKey, NFC(name))` with AAD = `nodeId ‖ parentId`, so a name can't be moved onto another node.
-`nameIndex = HMAC-SHA256(NameIndexKey, casefold(NFC(name)))` lets the server enforce "no two entries in a folder with the same case-insensitive name" (needed for macOS/Windows) without seeing names.
+`encName = AES-256-GCM(NameKey_parent, NFC(name))` with AAD = `nodeId ‖ parentId`.
+`nameIndex = HMAC-SHA256(NameIndexKey_parent, casefold(NFC(name)))` lets the server enforce case-insensitive uniqueness per folder without seeing names.
 
-### 4.5 Version integrity
-Each committed version includes `versionMac = HMAC(MetadataKey, nodeId ‖ versionId ‖ manifestHash ‖ baseVersionId)`. Clients verify it before applying, so a malicious server can't forge or splice versions. It can still withhold or roll them back, which is a documented limitation.
+### 4.5 Version integrity & authorship
+Each committed version carries:
+- `versionMac = HMAC(VersionMacKey, nodeId ‖ versionId ‖ manifestHash ‖ baseVersionId)`, which stops the server forging or splicing versions;
+- `authorSig = Ed25519(authorIdentityKey, same fields ‖ authorAccountId)`. Clients check that the author had edit permission at that time, using the owner-signed share grants (§6.1), and show who made each change.
 
-## 5. Account lifecycle and its consequences
+The server can still withhold or roll back versions. That's a documented limitation.
+
+### 4.6 Wrapped key record
+`wrapped = AES-256-GCM(wrappingKey, nodeKey)` with AAD = `"dsx/wrap/v1" ‖ nodeId ‖ wrappingKeyRef`, so a wrapped key can't be re-attached to another node.
+
+### 4.7 Share grant (sealed to recipient)
+`grant = { shareId, nodeId, permission, canReshare, recipientAccountId, recipientKeyFingerprint, expiresAt? }`, signed with the owner's Ed25519 key. `sealedNodeKey = X25519-ECDH(ephemeral, recipientX25519) → HKDF → AES-256-GCM(nodeKey)`, with AAD = hash(grant).
+
+## 5. Account lifecycle
 
 | Event | What happens to keys |
 |---|---|
-| Sign-up | Device creates AMK and Recovery Key. It uploads AuthKey verifier material, Wrapped AMK #1 and #2, KDF params and the device public keys. The user **must confirm** they've saved the recovery key before continuing. |
-| Login on a new device | Fetch KDF params, derive AuthKey, authenticate (+ MFA), receive Wrapped AMK #1, unwrap locally. Or approve from an existing device. |
-| Change password | The client re-wraps the AMK under the new Password KEK and replaces the AuthKey verifier. No data is re-encrypted. |
-| Forgot password, has recovery key | Unwrap via the Recovery KEK, set a new password, re-wrap. |
-| Forgot password, **no** recovery key, no logged-in device | **Data is unrecoverable.** This is inherent to the requirement, and accepted: no escrow (D-20). |
-| Revoke device | Refresh tokens are invalidated immediately. Optionally the AMK is rotated to a new epoch so future data is unreadable even with keys copied off that device. |
-| Delete account | Metadata is deleted. Blobs are queued for GC. |
+| Sign-up | Device creates AMK, Recovery Key, identity keys and root folder key. It uploads the verifier, wrapped AMK (×2), wrapped identity private keys, public identity keys and wrapped root key. The user **must confirm** they've saved the recovery key. |
+| Login on a new device | Derive AuthKey → authenticate (+ MFA) → receive the wrapped AMK → unwrap locally. Or approve from an existing device. |
+| Change password | Re-wrap AMK under the new Password KEK and replace the verifier. No data or shares are touched. |
+| Forgot password, has recovery key | Unwrap via Recovery KEK, set a new password, re-wrap. |
+| Forgot password, no recovery key, no logged-in device | **Data is unrecoverable** (D-20). Shares *received* are also lost, but the sharer can re-share. |
+| Revoke device | Refresh tokens invalidated immediately. Optional re-key of the account root (§6.3). |
+| Delete account | Shares the account granted are revoked. Metadata deleted. Blobs queued for GC. |
 
-## 6. Implementation rules (also in GUARDRAILS)
+## 6. Sharing
 
-- All crypto goes through `DataSynx.Core.Crypto`. That is the only namespace allowed to call `AesGcm`, `HKDF`, libsodium, `RandomNumberGenerator`, and so on. It exposes misuse-resistant operations (`SealChunk`, `OpenChunk`, `WrapKey`…), not primitives.
-- Every format has **golden test vectors** checked into the repo. A change that alters the bytes must bump the format version.
-- Secrets are held in pinned buffers where practical and zeroed after use (`CryptographicOperations.ZeroMemory`). They are never logged, never serialised into exceptions and never sent in telemetry.
-- MACs and tags are compared in constant time (`CryptographicOperations.FixedTimeEquals`).
-- An automated **"server is blind" test** (F-8.4) writes files containing canary strings and names, then scans every byte in Postgres, the blob stores and the server logs for the canaries. It must find none.
-- Cryptographic design gets an external review before v1.0 (F-8.4).
+### 6.1 Sharing with another DataSynx user
+1. The owner chooses a file or folder, recipient email(s) and a permission: **Viewer** (read) or **Editor** (read + write), optionally with **can re-share** and an **expiry**.
+2. The owner's client fetches the recipient's public identity keys. Keys are pinned on first use, and a change triggers a warning. Fingerprints can be compared in the app.
+3. The client seals the node key to the recipient (§4.7) and signs the grant. The server stores the share as *pending*. If the recipient doesn't have an account yet, they get an invite email, and the owner's agent completes the seal automatically once they've signed up.
+4. The recipient accepts. The shared item appears in their tree as a **mount** (by default under a top-level `Shared with me` folder, which they can move). Their agent unwraps the node key with their identity key and syncs the subtree like any other.
+5. Writes by editors are stored in the **owner's** storage and count against the **owner's** quota. Edits are signed (§4.5).
+6. **Permissions are enforced server-side** (viewers can't commit, nobody gets tickets outside their grants) and checked client-side via the signed grants.
+
+### 6.2 Public links
+1. The owner creates a link to a file or folder. The client generates a 256-bit **link secret S**.
+2. `LinkKEK = HKDF(S, "dsx/link-kek/v1")` wraps the node key. `LinkAuth = HKDF(S, "dsx/link-auth/v1")`, and the server stores only `SHA-256(LinkAuth)`. With an **optional password**, `S' = HKDF(S ‖ Argon2id(password, linkSalt))` replaces S in both derivations.
+3. URL: `https://<host>/l/<linkId>#<base64url(S)>`. **The `#fragment` is never sent to the server** by browsers.
+4. Opening the link: the web link viewer (or the desktop app) derives LinkAuth and presents it. The server checks it, plus expiry and revocation, and returns the wrapped node key, the encrypted subtree metadata and download tickets. Decryption happens in the browser or app.
+5. Because the link wraps the *node key*, **folder links are live**: they show the folder's current contents.
+6. Options: expiry date, password, download-only (no preview), revoke at any time (takes effect immediately). Access is logged for the owner (time, approximate location, no content).
+
+### 6.3 Revocation & re-keying
+- Revoking a share or link stops the server serving it immediately: no metadata, no tickets.
+- A former recipient may still hold keys for content they could reach before. The owner's client therefore **re-keys** the shared node: it generates a new node key (incremented key generation) and re-wraps direct children. New versions use the new keys. Existing chunks stay as they are. Optionally, the owner can run **"re-encrypt existing content"** as a background job (re-upload of the subtree).
+
+## 7. Implementation rules (also in GUARDRAILS)
+
+- All crypto goes through `DataSynx.Core.Crypto`, which exposes operations (`SealChunk`, `WrapNodeKey`, `SealShareGrant`, `DeriveLinkKeys`…), not primitives.
+- Every format has **golden test vectors**. A byte change means bumping the format version.
+- Secrets are held in `SecretBytes`, zeroed after use, never logged, never put in exceptions or telemetry.
+- Constant-time comparison for MACs, tags and verifiers.
+- **"Server is blind" test** (F-9.4): write files, names, shares and links containing canary strings, then scan every byte in Postgres, all blob stores and all server logs. It must find none. Link secrets must never appear in server access logs.
+- External cryptographic review before v1.0 (F-9.4).

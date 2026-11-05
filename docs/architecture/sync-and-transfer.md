@@ -60,7 +60,13 @@ Both versions are kept. The incoming remote version takes the original name. The
 Users can exclude folders on a device. Excluded folders stay in the Remote tree but are never materialised locally. Local deletion of a folder because it was excluded is not a "delete".
 
 ### 1.9 On-demand files (post-v1.0, D-16)
-This comes after v1.0, as Phase 7. It uses Apple's **File Provider** (`NSFileProviderReplicatedExtension`) and Windows' **Cloud Files API** (placeholders that hydrate on open). The three-tree engine is designed to support it: "Local" gains a *dehydrated* state. Nothing earlier in the plan needs rework.
+This comes after v1.0, as Phase 10. It uses Apple's **File Provider** (`NSFileProviderReplicatedExtension`) and Windows' **Cloud Files API** (placeholders that hydrate on open). The three-tree engine is designed to support it: "Local" gains a *dehydrated* state. Nothing earlier in the plan needs rework.
+
+### 1.10 Shared folders (mounts)
+- A received share appears as a **mount node** in the recipient's tree (default under `Shared with me`, which the user can move). The agent treats a mount like any folder, using the shared node key to reach its subtree.
+- The change feed and download tickets cover the owner's subtree for as long as the grant is valid. Losing access (revoke or expiry) removes the mount. Local copies go to the DataSynx local trash, never silently deleted (G2.3).
+- **Viewer mounts** are materialised read-only (read-only attribute / POSIX mode). If the user changes a file there anyway, the change is saved as a copy in their own space and they're notified. It's never uploaded into the owner's folder.
+- **Editor** changes commit into the owner's namespace and count against the owner's quota. Conflicts between collaborators are handled exactly as between one user's devices (§1.4), with the author's name in the conflicted-copy label.
 
 ## 2. Transfer engine
 

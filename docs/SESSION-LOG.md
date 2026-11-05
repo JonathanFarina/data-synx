@@ -36,3 +36,17 @@ Newest entry at the bottom. Template:
 **Decisions:** D-19 to D-25 (see DECISIONS.md).
 **Blockers / needs Jon:** Action A1: confirm the AWS key, Azure storage keys and VM SSH key have been rotated/revoked. Until then F-0.1 (purge + force-push) can't complete, and F-0.2 onwards waits on it.
 **Next:** F-0.1 as soon as A1 is confirmed, then F-0.2 → F-0.3.
+
+## 2026-11-05 — Session 3 (Jon's explicit answers)
+**Goal:** Fold in the answers Jon wrote into OPEN-QUESTIONS.md (Q1, Q4, Q5, Q6, Q10, Q14, Q18), which session 2 had missed.
+**Done:**
+- **Sharing in v1 (Q5):** redesigned the key model as a per-node key tree (D-26) so any file or folder can be shared without re-encryption. Added user-to-user shares with Viewer/Editor permissions, public links with the key in the URL fragment, a browser link viewer, and re-key on revoke. New Phase 6 (Sharing & links) and Phase 7 (Web: link viewer + admin console).
+- **Multi-cloud (Q4):** stores are registered at runtime in admin settings, with credentials encrypted under a server master key (F-2.6, F-2.7). Cross-cloud replication/failover moved to the backlog (D-27).
+- **Cloud-agnostic control plane (Q6):** portable building blocks only (containers, Helm, compose, any Postgres, SMTP, OTLP, pluggable key provider). Portability is proven on two clouds + on-prem k3s (D-29, F-9.1). The Azure-specific hosting decision (D-23) is superseded.
+- **Usage metering (Q1 edit):** daily per-account usage snapshots for future billing (D-31, F-3.8).
+- **Work directly on `main`, no PRs (Q10, D-30).** PR #1 closed. Guardrails and CLAUDE.md updated.
+- **Credentials rotated (Q18):** A1 done, so F-0.1 is unblocked.
+- PLAN renumbered: 94 items, 91 for v1.0. Desktop apps are now Phase 8, production readiness Phase 9, on-demand files Phase 10.
+**Decisions:** D-26 – D-31. D-09 and D-21 – D-24 superseded.
+**New open question:** Q21 (key model trade-off). Default applied.
+**Next:** F-0.1 (history purge + force-push, approved via Q18), then F-0.2 → F-0.3.

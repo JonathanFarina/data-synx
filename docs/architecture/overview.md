@@ -6,7 +6,8 @@
 
 1. **The server is not trusted with content.** All encryption and decryption happen on the client. The server stores ciphertext and opaque identifiers only.
 2. **The server is not in the data path.** Clients move bytes directly to and from the cloud object store, using short-lived, scoped transfer tickets (pre-signed URLs) that the server issues. The server only coordinates metadata. This is how we get full bandwidth and horizontal scale without paying for traffic twice.
-3. **Cloud providers are interchangeable.** Provider SDKs live behind one interface (`IBlobStore`) in one assembly per provider. Client code and all other server code never see a provider type.
+3. **Cloud providers are interchangeable, and so is where the control plane runs.** Provider SDKs live behind one interface (`IBlobStore`) in one assembly per provider. Client code and all other server code never see a provider type. Stores are configured by admins at runtime. The control plane uses only portable building blocks (containers, PostgreSQL, SMTP, OTLP), so it runs on any cloud or on-premise (D-27, D-29).
+7. **Sharing hands over keys, never access to plaintext.** Every file and folder has its own key. Sharing seals that key to the recipient, and public links carry it in the URL fragment (D-26, D-28).
 4. **Stream everything.** Memory use stays fixed whatever the file size. No code path loads a whole file.
 5. **Content addressing and immutability.** Chunks and packs are immutable once written. Mutation happens only in metadata, which is versioned and append-only via a journal.
 6. **Every on-disk and wire format is versioned** from day one.
@@ -31,8 +32,12 @@ flowchart LR
 
   subgraph Control["DataSynx control plane (stateless, horizontally scaled)"]
     API["DataSynx API<br/>ASP.NET Core · gRPC + REST"]
-    Workers["Background workers<br/>GC · compaction · replication · scrub"]
+    Workers["Background workers<br/>GC · compaction · scrub · usage metering"]
+    Web["DataSynx.Web<br/>public link viewer · admin console"]
   end
+
+  Browser(["Browser<br/>link recipients · admins"]) --> Web
+  Browser == "encrypted packs (link downloads,<br/>decrypted in the browser)" ==> S3
 
   PG[("PostgreSQL<br/>accounts · namespace · journal · chunk index")]
 
@@ -62,7 +67,7 @@ flowchart LR
 | `DataSynx.Sync` | .NET 10 class library | Local state DB, file-system watching, three-tree reconciliation, planner, conflict handling. |
 | `DataSynx.Transfer` | .NET 10 class library | Upload and download pipelines, pack builder, adaptive concurrency, priority lanes, resume. Executes provider-agnostic transfer tickets. |
 | `DataSynx.Agent` | .NET 10 executable | Headless background process. Hosts Sync and Transfer, talks to the API, and exposes a local gRPC API to the UI. Runs per user. |
-| `DataSynx.Desktop` | Avalonia UI (.NET) | One shared UI codebase for macOS and Windows: tray/menu-bar, onboarding, login, recovery key, preferences, activity, conflicts, version history, devices. |
+| `DataSynx.Desktop` | Avalonia UI (.NET) | One shared UI codebase for macOS and Windows: tray/menu-bar, onboarding, login, recovery key, preferences, activity, conflicts, version history, devices, **sharing and links**. |
 | macOS integration | Swift (small) | Finder Sync extension (badges, context menu). Post-v1.0: File Provider extension for on-demand files (D-16). |
 | Windows integration | .NET + Win32 (CsWin32) | Explorer status icons and context menu. Post-v1.0: Cloud Files API placeholders for on-demand files (D-16). |
 
@@ -71,11 +76,12 @@ flowchart LR
 | Component | Tech | Responsibility |
 |---|---|---|
 | `DataSynx.Protocol` | Protobuf / gRPC contracts | Versioned client↔server API (keeps the original project's name). |
-| `DataSynx.Api` | ASP.NET Core (.NET 10) | Accounts, auth, devices, namespace/journal, commit protocol, chunk index, transfer-ticket issuance, change notifications. Stateless. |
+| `DataSynx.Api` | ASP.NET Core (.NET 10) | Accounts, auth, devices, namespace/journal, commit protocol, chunk index, transfer-ticket issuance, change notifications, **sharing, public links, admin API**. Stateless. |
 | `DataSynx.Storage` | .NET 10 library | `IBlobStore` contract plus the conformance test suite. |
 | `DataSynx.Storage.S3` / `.Azure` / `.Gcs` / `.FileSystem` | Provider SDKs | The **only** assemblies allowed to reference a cloud SDK. |
-| `DataSynx.Workers` | .NET worker service | Garbage collection, pack compaction, cross-cloud replication, integrity scrubbing, quota recalculation. |
-| PostgreSQL | Azure Database for PostgreSQL Flexible Server (D-23) | System of record for metadata. LISTEN/NOTIFY fans change notifications out across API instances. |
+| `DataSynx.Workers` | .NET worker service | Garbage collection, pack compaction, integrity scrubbing, quota recalculation, daily usage metering. |
+| `DataSynx.Web` | Static web app + ASP.NET Core host | **Public link viewer** (opens links in any browser, decrypting client-side with the key from the URL fragment) and **admin console** (stores, profiles, tiers, users, flags, usage export, link takedown). Tech chosen in spike F-7.1. |
+| PostgreSQL | Any PostgreSQL 16+, managed or self-hosted (D-29) | System of record for metadata. LISTEN/NOTIFY fans change notifications out across API instances. |
 
 ## 4. End-to-end flows (summary)
 
@@ -91,7 +97,12 @@ flowchart LR
 2. It decrypts the names and manifest, works out which chunks it lacks locally, and requests download tickets (ranged GETs into packs, with adjacent ranges merged).
 3. It decrypts, decompresses and verifies each chunk, assembles the file in a temp location on the same volume, checks the whole-file hash, then swaps it into place atomically.
 
-### 4.3 Small edit latency path
+### 4.3 Sharing a folder
+1. The owner's client fetches the recipient's public identity key, seals the folder's node key to it, signs the grant and sends it.
+2. The recipient accepts. The folder mounts in their tree and their agent syncs it like any other folder. Edits by editors land in the owner's storage and are signed by their author.
+3. Public links carry a secret in the URL `#fragment` that unlocks the node key in the browser. The server never sees it. Details: [encryption.md §6](encryption.md#6-sharing).
+
+### 4.4 Small edit latency path
 For a small change to a small file, the target is **about 1–2 seconds** from save on device A to updated file on device B (same region). See [sync-and-transfer.md](sync-and-transfer.md#latency) for the budget.
 
 ## 5. Repository layout (target)
@@ -112,6 +123,7 @@ For a small change to a small file, the target is **about 1–2 seconds** from s
   /DataSynx.Storage.Gcs
   /DataSynx.Storage.FileSystem
   /DataSynx.Workers
+  /DataSynx.Web            (link viewer + admin console)
   /native
     /macos/FinderSync      (Swift / Xcode)
     /windows/ShellIntegration
@@ -122,7 +134,7 @@ For a small change to a small file, the target is **about 1–2 seconds** from s
   /DataSynx.Sync.Tests
   /DataSynx.E2E            (multi-device simulations against a real server + real/emulated stores)
   /DataSynx.Benchmarks
-/deploy                    (docker compose for dev, IaC for prod)
+/deploy                    (docker compose, Helm chart, reference Terraform — any cloud or on-prem)
 /legacy                    (removed from main; preserved via git tag — see assessment)
 ```
 
@@ -143,5 +155,9 @@ The full rationale is in [DECISIONS.md](../DECISIONS.md).
 | Compression | **zstd** (level 3 default; skipped for incompressible data) |
 | Encryption | **AES-256-GCM** (.NET built-in, hardware accelerated). **Argon2id** and **X25519/Ed25519** via libsodium. **HKDF-SHA256**. |
 | Auto-update | **Velopack** (macOS + Windows) |
-| Observability | OpenTelemetry (traces, metrics, logs) |
+| Observability | OpenTelemetry (OTLP, vendor-neutral) |
+| Deployment | OCI containers · Helm chart (any Kubernetes) · docker compose (single host / on-prem) |
+| Server secrets | `IServerKeyProvider`: file/env/K8s secrets, optional Vault / cloud KMS adapters |
+| Email | SMTP (any provider) |
+| Web | Link viewer + admin console; Blazor WASM vs TypeScript decided in F-7.1 |
 | CI | GitHub Actions (Linux for core/server; macOS and Windows runners for clients) |

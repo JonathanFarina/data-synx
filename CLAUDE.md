@@ -5,6 +5,6 @@ Before doing anything in this repo:
 2. Read the last entry of `docs/SESSION-LOG.md` and the unticked items in `docs/PLAN.md`.
 3. Check `docs/OPEN-QUESTIONS.md` for anything still unanswered that affects the next item.
 
-Then follow the session loop in `docs/README.md`: pick the next PLAN item whose deps are ticked, build it on a `feat/F-x.y-*` branch, prove it with tests, tick it, and log the session.
+Then follow the session loop in `docs/README.md`: pick the next PLAN item whose deps are ticked, build it **directly on `main`** (no PRs, D-30), prove it with tests, tick it, and log the session. A red `main` is fixed before any new work.
 
 Never tick a PLAN item unless it meets the Definition of Done (GUARDRAILS §G5). Never force-push, rewrite history, touch real cloud accounts or credentials, or publish a release without Jon's explicit confirmation in the current session.

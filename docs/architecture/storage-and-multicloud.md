@@ -20,8 +20,8 @@ The original code split files into fixed 4 MB blocks keyed by position. With fix
 Parameters (min 512 KiB / avg 2 MiB / max 8 MiB) are the starting point. F-1.1 benchmarks dedup ratio against throughput on a representative corpus and fixes them. The values are recorded in the chunker's format version, so they can never change silently.
 
 ### 1.2 De-duplication
-- Scope: **per account** (see [encryption.md §3](encryption.md#3-why-the-chunk-id-is-keyed-and-the-chunk-key-is-derived)).
-- Within a file, across files, across versions, and across all of the account's devices.
+- Scope: **per file lineage** (D-26; see [encryption.md §3](encryption.md#3-chunk-ids-chunk-keys-and-de-duplication)): within a file, across all its versions, across copies made inside DataSynx, and across every device and share participant.
+- Not across unrelated files: identical content added separately in two places is stored twice. That keeps every file and folder independently shareable.
 - Mechanism: the server keeps a chunk index `(accountId, chunkId) → (packId, offset, length)`. Before uploading, clients ask in batches of up to 10,000 IDs which chunks are missing.
 - Renames and moves upload nothing. Copying a 50 GB file within DataSynx costs one manifest.
 
@@ -85,15 +85,16 @@ The file-system provider is for development, tests and self-hosting. It uses the
 ### 2.3 Conformance suite
 `DataSynx.Storage.Conformance` is one test suite that every provider must pass, run against real emulators in CI: **MinIO** (S3), **Azurite** (Azure), **fake-gcs-server** (GCS), and the local FS. Coverage includes ticket expiry, checksum rejection of corrupted uploads, ranged reads, missing-object behaviour, list paging, delete idempotency, and large objects. A provider isn't "done" until it passes 100%. Nightly jobs also run the suite against real AWS, Azure and GCP test accounts.
 
-### 2.4 Placement & redundancy (in v1 scope, D-21)
-- A **storage profile** maps to an ordered list of `StoreId`s: one primary and zero or more replicas, which can be in different clouds.
-- New packs are written to the primary. The **replication worker** copies ciphertext to each replica (server-side stream, no decryption) and marks the location `replicated`.
-- Download tickets go to the healthiest location that holds the pack (health checks plus error-rate circuit breaker), giving **read failover across clouds**.
-- Profiles are assigned per account (for example to meet data-residency needs: UK customer → UK regions).
-- Migrating an account between clouds means adding the target as a replica, waiting for it to catch up, promoting it to primary and dropping the old location. No downtime and no client involvement.
+### 2.4 Store registry & storage profiles (D-27)
+- **Stores are configured in the admin console** (or admin API), not in code or deployment files. An admin picks a provider type and enters its endpoint, bucket/container, region and credentials (or chooses workload identity where the host supports it). The server runs a connectivity and permission probe before saving.
+- Store credentials are **encrypted at rest** under the server master key from `IServerKeyProvider` (F-2.6). Changes hot-reload across API and worker instances (Postgres NOTIFY), with no restart.
+- A **storage profile** names the store new packs are written to. Profiles are assigned per tier or per account (e.g. data residency: UK customers → a UK region), with a system default.
+- Each pack records the store it lives in (`pack_locations`), so changing a profile only affects new data. Existing data stays readable from its original store.
+- **Migration** between stores (e.g. moving an account from Azure to on-prem MinIO) is an admin-triggered background copy of ciphertext, followed by a location switch. No decryption, no client involvement.
+- *Backlog:* keeping a live replica in a second store with automatic read failover. The `pack_locations` model already allows several locations per pack.
 
 ### 2.5 Credentials
-Provider credentials come only from configuration bound to a secret store: AWS IAM role / Azure Managed Identity / GCP Workload Identity in production, and `dotnet user-secrets` or `.env` (git-ignored) in development. **Never** from source code. CI runs secret scanning (gitleaks), and a committed credential fails the build. (The legacy repo contains hard-coded AWS, GCP and SSH credentials. See the assessment.)
+Provider credentials come only from the admin-managed store registry (encrypted at rest), or from the host's workload identity (AWS IAM role, Azure Managed Identity, GCP Workload Identity) where available. In development they come from `dotnet user-secrets` or a git-ignored `.env`. **Never** from source code. CI runs secret scanning (gitleaks), and a committed credential fails the build. (The legacy repo contains hard-coded AWS, GCP and SSH credentials. See the assessment.)
 
 ### 2.6 Defence in depth
-Buckets: private, block public access, provider-side SSE enabled (on top of our E2EE), versioning off (we manage immutability), lifecycle rule to abort incomplete multipart uploads after 1 day, access logging on.
+Buckets: private, block public access, a **CORS rule allowing GET/HEAD from the DataSynx web origin only** (needed for the browser link viewer to download directly; checked by the admin store probe), provider-side SSE enabled (on top of our E2EE), versioning off (we manage immutability), lifecycle rule to abort incomplete multipart uploads after 1 day, access logging on.

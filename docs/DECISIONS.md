@@ -1,6 +1,6 @@
 # Decision Log
 
-All decisions D-01–D-25 were accepted on 2026-11-05 (Jon: "assume the defaults").
+D-01–D-25 were accepted on 2026-11-05 (Jon: "assume the defaults"). The same day Jon explicitly answered Q1, Q4, Q5, Q6, Q10, Q14 and Q18, giving D-26–D-31, which supersede D-09 and D-21–D-24.
 
 Status values: **Proposed** (awaiting Jon), **Accepted**, **Superseded by D-xx**.
 To change a decision, add a new entry that supersedes it. Never edit history.
@@ -15,7 +15,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 | D-06 | Data goes direct to cloud via transfer tickets; server is metadata-only | Accepted |
 | D-07 | FastCDC content-defined chunking + keyed BLAKE3 IDs | Accepted |
 | D-08 | Chunks stored in ~32 MiB immutable packs | Accepted |
-| D-09 | De-duplication is per account only | Accepted |
+| D-09 | De-duplication is per account only | Superseded by D-26 |
 | D-10 | PostgreSQL replaces MongoDB | Accepted |
 | D-11 | gRPC (HTTP/2) for the client↔server control plane | Accepted |
 | D-12 | Three-tree sync model, optimistic concurrency, conflicted copies | Accepted |
@@ -25,13 +25,19 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 | D-16 | v1 = full-sync folder + selective sync; on-demand files in a later phase | Accepted (Q3) |
 | D-17 | Namespaces `DataSynx.*` (no `Wckdrzr.` prefix) | Accepted |
 | D-18 | Login via split-key derivation (AuthKey / KEK), not OPAQUE, for v1 | Accepted |
-| D-19 | Commercial-grade multi-tenant service; no billing in v1 | Accepted (Q1) |
+| D-19 | Commercial-grade multi-tenant service; no billing in v1 | Accepted (Q1), amended by D-31 |
 | D-20 | No key escrow; lost password + lost recovery key = unrecoverable | Accepted (Q2) |
-| D-21 | Multi-cloud = provider choice + per-account placement + optional replication/failover; S3, Azure, GCS in v1 | Accepted (Q4) |
-| D-22 | No sharing, no web client in v1 | Accepted (Q5) |
-| D-23 | Control plane on Azure UK South; email via Azure Communication Services | Accepted (Q6, Q19) |
-| D-24 | Work via GitHub branches + PRs; Jon merges; history purge approved after rotation | Accepted (Q10, Q18) |
+| D-21 | Multi-cloud = provider choice + per-account placement + optional replication/failover; S3, Azure, GCS in v1 | Superseded by D-27 |
+| D-22 | No sharing, no web client in v1 | Superseded by D-28 |
+| D-23 | Control plane on Azure UK South; email via Azure Communication Services | Superseded by D-29 |
+| D-24 | Work via GitHub branches + PRs; Jon merges; history purge approved after rotation | Superseded by D-30 |
 | D-25 | v1 targets & policies (scale, OS, retention, file size, CI, signing, branding) | Accepted (Q7–Q9, Q11–Q13, Q20) |
+| D-26 | Per-node key tree; any file/folder shareable; dedup per file lineage | Accepted (Q5, Q21 default) |
+| D-27 | Multi-cloud = control plane on any cloud + stores configured in admin settings; replication moved to backlog | Accepted (Q4, Jon's answer) |
+| D-28 | Sharing in v1: user-to-user with permissions + public links + web link viewer; admin console on the web | Accepted (Q5, Jon's answer) |
+| D-29 | Cloud-agnostic control plane, deployable to any cloud or on-prem | Accepted (Q6, Jon's answer) |
+| D-30 | Work directly on `main` (no PRs) | Accepted (Q10, Jon's answer) |
+| D-31 | Usage metering recorded from v1 for future billing | Accepted (Q1, Jon's edit) |
 
 ---
 
@@ -99,7 +105,7 @@ Argon2id(password) is split by HKDF into an AuthKey (sent to the server) and a K
 **Trade-off:** If the DB *and* the pepper are stolen, an attacker can mount an offline dictionary attack, slowed by Argon2id. OPAQUE (an aPAKE) would remove that, but production-grade .NET implementations are scarce. This can be revisited post-v1 without changing the data format.
 
 ### D-19 Commercial-grade, multi-tenant
-DataSynx is built as a service other people can sign up to (WCKDRZR Ltd). This means GDPR-ready privacy notice and data handling (F-8.7), per-account isolation everywhere, and abuse controls (F-3.7). Open sign-up sits behind a feature flag, so it can run invite-only. Billing and payments are backlog.
+DataSynx is built as a service other people can sign up to (WCKDRZR Ltd). This means GDPR-ready privacy notice and data handling (F-9.7), per-account isolation everywhere, and abuse controls (F-3.7). Open sign-up sits behind a feature flag, so it can run invite-only. Billing and payments are backlog.
 
 ### D-20 No escrow
 The recovery key is mandatory at sign-up, and the user must confirm they've saved it. There is no operator or organisation key that can unwrap an AMK. Lost password + lost recovery key + no logged-in device = data unrecoverable. The UI says so plainly at sign-up.
@@ -126,4 +132,30 @@ Claude works in its own workspace on a clone of `github.com/JonathanFarina/data-
 | Large files | No design limit · 50 GB nightly test · 500 GB pre-release test |
 | CI | Linux on every PR · macOS/Windows on client/OS-specific PRs + nightly |
 | Signing | Apple Developer ID + notarisation · Azure Trusted Signing |
-| Branding | Claude proposes a design system in F-6.1 for Jon's approval |
+| Branding | Claude proposes a design system in F-8.1 for Jon's approval |
+
+### D-26 Per-node key tree (supersedes D-09)
+**Context:** Q5 puts sharing of individual files *and* folders in v1. With one account-wide content key (D-09), sharing any folder would hand over keys to everything, or require re-encrypting the folder first.
+**Decision:** Every folder and file has its own random node key, wrapped by its parent's key (root wrapped by the AMK). Sharing a node hands over that one key, sealed to the recipient or wrapped by a link secret. Content keys and chunk IDs are derived from the file key, so **de-duplication is per file lineage** (versions + copies made inside DataSynx). See [encryption.md](architecture/encryption.md).
+**Trade-off:** Identical content added separately in two places is stored twice. Accepted, because instant, leak-free sharing at any level is worth more.
+**Rejected:** Shared-namespace keys (Dropbox/Tresorit style): better dedup, but the first share of a sub-folder forces re-encrypting it, and single-file sharing is awkward.
+
+### D-27 Multi-cloud as admin-configured storage (supersedes D-21)
+Jon (Q4): *"the deployment of the control plane can be to any cloud with storage configured via settings to any available cloud (that has been configured in the admin settings)."*
+**Decision:** Stores (S3/S3-compatible incl. MinIO, Azure Blob, GCS, file system) are registered and edited at runtime by admins, with credentials encrypted at rest under the server master key (F-2.6, F-2.7). Storage profiles assign stores to tiers or accounts. Cross-cloud replication and failover move to the **backlog**; the pack-location model keeps them possible later.
+
+### D-28 Sharing, links and web in v1 (supersedes D-22)
+Jon (Q5): *"links can be shared to files or folders. If public then openly available via the link or users of the service can share with each other with permissions."*
+**Decision:** v1 includes (a) user-to-user sharing of files and folders with Viewer/Editor permissions, re-share control and expiry; (b) public links to files and folders with optional password, expiry and download-only; (c) a **browser link viewer** so people without the app can open public links; (d) a **web admin console** (needed for D-27). Editors' writes count against the owner's quota. A full web client for managing your own files remains backlog. Web tech is chosen in spike F-7.1.
+
+### D-29 Cloud-agnostic control plane (supersedes D-23)
+Jon (Q6): *"Create in a cloud agnostic way. The control plane can then be deployed to any cloud (or run on premise)."*
+**Decision:** Only portable building blocks: OCI containers; any PostgreSQL 16+; Postgres LISTEN/NOTIFY for fan-out; SMTP for email; OTLP for telemetry; secrets and master keys through `IServerKeyProvider` (file/env/K8s secrets, optional Vault/KMS adapters); TLS terminated by any ingress or reverse proxy. Shipped as a Helm chart and docker compose. No cloud-specific managed service is required. Proven by running the E2E suite on two clouds and on-prem k3s (F-9.1).
+
+### D-30 Commit directly to `main` (supersedes D-24)
+Jon (Q10): *"Do option a - but don't do PRs just work directly on Main."*
+**Decision:** Claude works in its own clone of `github.com/JonathanFarina/data-synx` and pushes directly to `main`, normally one commit (or a small series) per PLAN item, referenced when ticking. CI runs on every push. A red `main` is fixed before anything else. PR #1 is closed and its docs land on `main` in F-0.2. The history purge in F-0.1 is approved (Q18).
+
+### D-31 Usage metering (amends D-19)
+From Jon's edit to Q1: *"no billing in v1 but recording the amount of data stored for billing later."*
+**Decision:** Daily per-account snapshots of logical and physical stored bytes, plus transfer and link-download bytes. Retained 24 months and exportable (F-3.8).

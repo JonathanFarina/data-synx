@@ -20,6 +20,7 @@ flowchart LR
 | Tray / menu bar | Status (up to date, syncing *n* files, paused, offline, error), current transfers with speed and ETA, pause/resume, open folder, recent activity |
 | Preferences | Account and devices (rename, revoke), sync folder move, selective sync, bandwidth limits, metered/battery pausing, start at login, ignore patterns, proxy settings |
 | Problems | Conflicts list, "can't sync" items (illegal names, permissions, symlinks) with explanations |
+| Sharing | Share dialog (invite by email, Viewer/Editor, can re-share, expiry), create and manage public links (expiry, password, download-only, access log), incoming invitations, *Shared with me*, contact key fingerprints and key-change warnings, open DataSynx links natively |
 | History | Per-file version history and restore; Trash browser and restore |
 | Security | Change password, view/regenerate recovery key (requires password), approve new device |
 
@@ -30,16 +31,16 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 - **Targets:** Apple Silicon and Intel (separate arm64/x64 builds, or a universal bundle). Minimum **macOS 14 Sonoma** (D-25), to be checked against .NET 10's support matrix in F-0.3.
 - **Sync folder:** `~/DataSynx` by default (user-movable). No Full Disk Access is needed.
 - **Keychain** stores the AMK, device private keys and refresh token, using `ThisDeviceOnly` accessibility.
-- **Finder Sync extension** (Swift, built with Xcode): status badges (synced / syncing / error / excluded) and a context menu (View version history, Show in DataSynx, Exclude from sync). It talks to the agent over local IPC.
+- **Finder Sync extension** (Swift, built with Xcode): status badges (synced / syncing / error / excluded) and a context menu (Share…, Copy link, View version history, Show in DataSynx, Exclude from sync). It talks to the agent over local IPC.
 - **Packaging:** `.app` bundle → signed with a Developer ID → **notarised** → DMG. Auto-update via **Velopack**.
-- Requires an **Apple Developer Program** membership for signing and notarisation. Jon is getting this before F-6.11 (D-25).
+- Requires an **Apple Developer Program** membership for signing and notarisation. Jon is getting this before F-8.12 (D-25).
 
 ## 4. Windows specifics
 
 - **Targets:** Windows 11 and Windows 10 22H2, x64 and arm64 (D-25).
 - **Sync folder:** `%USERPROFILE%\DataSynx` by default. Pinned to the Explorer navigation pane.
 - **Secrets:** DPAPI (CurrentUser scope) + Windows Credential Manager.
-- **Explorer integration:** sync-root registration via the Cloud Files API. That gives native status icons and a navigation-pane entry without legacy overlay-icon slots, which are limited to 15 system-wide and fought over by OneDrive and Dropbox. Context menu via an `IExplorerCommand` handler.
+- **Explorer integration:** sync-root registration via the Cloud Files API. That gives native status icons and a navigation-pane entry without legacy overlay-icon slots, which are limited to 15 system-wide and fought over by OneDrive and Dropbox. Context menu (Share…, Copy link, Version history) via an `IExplorerCommand` handler.
 - **Long paths** enabled in the app manifest. `\\?\` prefixes are used internally.
 - **Packaging:** Velopack `Setup.exe` (per-user install, no admin), code-signed with Azure Trusted Signing (D-25).
 
@@ -49,5 +50,5 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 
 ## 6. Build reality check
 - macOS client builds, the Finder extension, signing and notarisation **need macOS + Xcode**. The Windows client and Explorer integration need **Windows**.
-- Plan: **GitHub Actions** `macos-latest` and `windows-latest` runners build, test and package every PR. Signing runs only on release tags, with secrets in GitHub encrypted secrets. macOS and Windows jobs run on PRs that touch client or OS-specific code, and nightly. Linux runs on everything (D-25).
+- Plan: **GitHub Actions** `macos-latest` and `windows-latest` runners build, test and package on pushes to `main` that touch client or OS-specific code, and nightly. Signing runs only on release tags, with secrets in GitHub encrypted secrets. Linux runs on everything (D-25).
 - Day-to-day, core, server and agent logic is built and tested on Linux. It's the same .NET code, and the OS-specific parts are behind interfaces with real implementations tested on the matching runner.
