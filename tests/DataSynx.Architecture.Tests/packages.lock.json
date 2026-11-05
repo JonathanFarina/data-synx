@@ -644,7 +644,10 @@
         }
       },
       "datasynx.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Blake3": "[3.0.2, )"
+        }
       },
       "datasynx.desktop": {
         "type": "Project",
@@ -778,6 +781,12 @@
         "dependencies": {
           "Avalonia": "12.1.5"
         }
+      },
+      "Blake3": {
+        "type": "CentralTransitive",
+        "requested": "[3.0.2, )",
+        "resolved": "3.0.2",
+        "contentHash": "THvWhdj8ErSdrGamTqjshCU1ImANfr7ieKY6eFqeMsRenvXEKut9qGm5/MA4SUk8IYvAahf67jSh0yVj9jTPzg=="
       },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",

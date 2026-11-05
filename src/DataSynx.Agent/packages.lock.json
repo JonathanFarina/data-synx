@@ -313,7 +313,10 @@
         "contentHash": "O/RzNwWoDzehkLlAG9hR8xooY5L41U7VUaYlcKvE3+FhHohBJqF10oLUzuv0v59VeJ62hv3uw9VoeX12zej7Sg=="
       },
       "datasynx.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Blake3": "[3.0.2, )"
+        }
       },
       "datasynx.hosting": {
         "type": "Project",
@@ -349,6 +352,12 @@
           "DataSynx.Keys": "[1.0.0, )",
           "DataSynx.Protocol": "[1.0.0, )"
         }
+      },
+      "Blake3": {
+        "type": "CentralTransitive",
+        "requested": "[3.0.2, )",
+        "resolved": "3.0.2",
+        "contentHash": "THvWhdj8ErSdrGamTqjshCU1ImANfr7ieKY6eFqeMsRenvXEKut9qGm5/MA4SUk8IYvAahf67jSh0yVj9jTPzg=="
       },
       "OpenTelemetry.Exporter.OpenTelemetryProtocol": {
         "type": "CentralTransitive",

@@ -498,7 +498,10 @@
         }
       },
       "datasynx.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Blake3": "[3.0.2, )"
+        }
       },
       "datasynx.hosting": {
         "type": "Project",
@@ -553,6 +556,12 @@
           "Microsoft.Extensions.Diagnostics.Testing": "[10.11.0, )",
           "xunit.v3.assert": "[4.0.2, )"
         }
+      },
+      "Blake3": {
+        "type": "CentralTransitive",
+        "requested": "[3.0.2, )",
+        "resolved": "3.0.2",
+        "contentHash": "THvWhdj8ErSdrGamTqjshCU1ImANfr7ieKY6eFqeMsRenvXEKut9qGm5/MA4SUk8IYvAahf67jSh0yVj9jTPzg=="
       },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",
