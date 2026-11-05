@@ -1,0 +1,41 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 15
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataSynx_Server", "DataSynx_Server\DataSynx_Server.csproj", "{1FD3F5A7-7D97-4063-A804-96AF0E33635E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataSynx_Client", "DataSynx_Client\DataSynx_Client.csproj", "{E3166F9A-6AAC-41BB-A021-E7B28D8B7FF0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataSynx_FinderExtension", "DataSynx_FinderExtension\DataSynx_FinderExtension.csproj", "{A80309CE-78F1-4EA7-9792-42C5C09DCC65}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{1FD3F5A7-7D97-4063-A804-96AF0E33635E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1FD3F5A7-7D97-4063-A804-96AF0E33635E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1FD3F5A7-7D97-4063-A804-96AF0E33635E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1FD3F5A7-7D97-4063-A804-96AF0E33635E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E3166F9A-6AAC-41BB-A021-E7B28D8B7FF0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E3166F9A-6AAC-41BB-A021-E7B28D8B7FF0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E3166F9A-6AAC-41BB-A021-E7B28D8B7FF0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E3166F9A-6AAC-41BB-A021-E7B28D8B7FF0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A80309CE-78F1-4EA7-9792-42C5C09DCC65}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A80309CE-78F1-4EA7-9792-42C5C09DCC65}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A80309CE-78F1-4EA7-9792-42C5C09DCC65}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A80309CE-78F1-4EA7-9792-42C5C09DCC65}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(MonoDevelopProperties) = preSolution
+		Policies = $0
+		$0.DotNetNamingPolicy = $1
+		$1.DirectoryNamespaceAssociation = PrefixedHierarchical
+		$0.TextStylePolicy = $2
+		$2.FileWidth = 80
+		$2.TabsToSpaces = True
+		$2.scope = text/x-csharp
+		$0.CSharpFormattingPolicy = $3
+		$3.scope = text/x-csharp
+		$0.StandardHeader = $4
+	EndGlobalSection
+EndGlobal
