@@ -61,10 +61,25 @@ public sealed class ApiHostTests
         await using var factory = Factory(("Telemetry:TraceSamplingRatio", "7"));
         var ex = Record.Exception(() => factory.CreateClient());
         Assert.NotNull(ex);
+
+        // Start-up failures may arrive wrapped (InnerException) or aggregated (AggregateException),
+        // depending on timing, so walk the whole exception tree.
         var chain = new List<Exception>();
-        for (var e = ex; e is not null; e = e.InnerException)
+        var pending = new Stack<Exception>([ex]);
+        while (pending.TryPop(out var e))
         {
             chain.Add(e);
+            if (e is AggregateException agg)
+            {
+                foreach (var inner in agg.InnerExceptions)
+                {
+                    pending.Push(inner);
+                }
+            }
+            else if (e.InnerException is not null)
+            {
+                pending.Push(e.InnerException);
+            }
         }
 
         Assert.Contains(chain, e => e is OptionsValidationException);
