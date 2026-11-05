@@ -1,0 +1,121 @@
+# Sync Engine & Transfer Engine
+
+## 1. Sync model
+
+### 1.1 Server side: namespace + journal
+- Each account has one **namespace**: a tree of **nodes** (folders and files) with stable `nodeId`s (UUIDv7).
+- Every change is an entry in an append-only **journal** with a strictly increasing per-account sequence number (`seq`). A client's position is its **cursor**.
+- File content changes create a new immutable **version** (manifest + chunk refs). Renames and moves change only `parentId`/`encName`, never content.
+- Deletes are **tombstones**. The node goes to Trash and keeps its versions for the retention period (**30 days** by default, configurable per tier, D-25), so it can be restored.
+
+### 1.2 Client side: three trees (merge base)
+The agent stores three views of the namespace in SQLite:
+
+| Tree | Meaning |
+|---|---|
+| **Remote** | The server's state as of our cursor |
+| **Local** | What is on disk, as last observed |
+| **Synced** | The last state on which Local and Remote agreed (the merge base) |
+
+The **planner** diffs Local vs Synced and Remote vs Synced per node and emits operations:
+
+| Local vs Synced | Remote vs Synced | Action |
+|---|---|---|
+| changed | unchanged | upload / remote move / remote delete |
+| unchanged | changed | download / local move / local delete |
+| changed | changed, same content | adopt, no transfer |
+| changed | changed, different | **conflict** → keep both |
+| deleted | changed | resurrect: remote edit wins, file is re-downloaded |
+| changed | deleted | resurrect: local edit is re-uploaded |
+
+This model is the industry-standard approach for sync engines (it's how Dropbox's rewritten "Nucleus" engine works). It makes sync **convergent and restart-safe**: after a crash the planner re-derives what's left from the three trees, with no fragile in-memory state.
+
+### 1.3 Commit protocol (optimistic concurrency)
+`Commit(ops[])` is atomic. Each op carries the `baseVersionId`/`baseSeq` it was derived from. If the server's current state for that node differs, the op is rejected with `CONFLICT` and the current state. The client then fetches, re-plans, and either merges or writes a conflicted copy. The server never silently picks a winner. (The legacy engine used "newest timestamp wins", which loses data when clocks drift.)
+
+### 1.4 Conflicts
+Both versions are kept. The incoming remote version takes the original name. The local one is renamed `Report (Jon's MacBook Pro conflicted copy 2026-11-04).docx` and uploaded as a new file. Conflicts appear in the UI.
+
+### 1.5 Detecting local changes
+- **Watchers are hints, scans are truth.** FSEvents (macOS) and ReadDirectoryChangesW (Windows) mark paths dirty. A reconciliation scan of dirty subtrees confirms them. A full scan runs at startup, on watcher overflow, and periodically (default every 6h) as a safety net.
+- A file is considered changed when `(size, mtime, fileId)` differs from the local DB. Content is only re-hashed when those differ, which keeps rescans of millions of files cheap.
+- **Settling:** a file is only read once it's been stable for a short window (300 ms, extended while it's still growing). On Windows the agent opens with share-deny-write, and backs off if the file is locked. After reading, the agent re-stats. If the file changed mid-read, the result is discarded and retried.
+- **Move detection:** match by file ID (inode on APFS, `FileId` on NTFS) so renames and moves never re-upload.
+
+### 1.6 Cross-platform name and path rules
+- Names are stored **NFC-normalised**. macOS paths are NFD on disk, so they're mapped on read and write.
+- Folders are **case-insensitive / case-preserving** across the namespace. The server enforces uniqueness via the `nameIndex` HMAC.
+- Names illegal on Windows (`<>:"/\|?*`, trailing dot or space, `CON`, `PRN`, `AUX`, `NUL`, `COM1`…) are synced, but **not materialised** on Windows. The UI lists them as "can't sync on this device" rather than renaming the user's files.
+- Windows long paths (> 260 chars) are supported via `\\?\` paths.
+- **Default ignore list**: `.DS_Store`, `Thumbs.db`, `desktop.ini`, `~$*` (Office lock files), `.~lock.*`, `*.tmp` inside the sync root, and `Icon\r`. The list is user-extendable.
+- **Symlinks** are not followed. They're shown as unsynced in v1 (D-15).
+
+### 1.7 Safety rails
+- **Never destroy local data that the server doesn't have.** A remote delete or overwrite of a file with unsynced local edits becomes a conflict, never a loss.
+- Local deletes caused by sync go to a **local DataSynx cache/trash** (kept 7 days), not straight to oblivion.
+- **Mass-delete guard:** if a local change set would delete more than 1,000 files or more than 25% of the namespace, sync pauses and the UI asks the user to confirm. This protects against an unmounted drive or a script gone wrong.
+- Downloads are written to a temp file on the same volume, verified against the manifest's whole-file hash, then swapped in atomically (`rename`/`ReplaceFile`).
+
+### 1.8 Selective sync
+Users can exclude folders on a device. Excluded folders stay in the Remote tree but are never materialised locally. Local deletion of a folder because it was excluded is not a "delete".
+
+### 1.9 On-demand files (post-v1.0, D-16)
+This comes after v1.0, as Phase 10. It uses Apple's **File Provider** (`NSFileProviderReplicatedExtension`) and Windows' **Cloud Files API** (placeholders that hydrate on open). The three-tree engine is designed to support it: "Local" gains a *dehydrated* state. Nothing earlier in the plan needs rework.
+
+### 1.10 Shared folders (mounts)
+- A received share appears as a **mount node** in the recipient's tree (default under `Shared with me`, which the user can move). The agent treats a mount like any folder, using the shared node key to reach its subtree.
+- The change feed and download tickets cover the owner's subtree for as long as the grant is valid. Losing access (revoke or expiry) removes the mount. Local copies go to the DataSynx local trash, never silently deleted (G2.3).
+- **Viewer mounts** are materialised read-only (read-only attribute / POSIX mode). If the user changes a file there anyway, the change is saved as a copy in their own space and they're notified. It's never uploaded into the owner's folder.
+- **Editor** changes commit into the owner's namespace and count against the owner's quota. Conflicts between collaborators are handled exactly as between one user's devices (§1.4), with the author's name in the conflicted-copy label.
+
+## 2. Transfer engine
+
+### 2.1 Pipeline
+```mermaid
+flowchart LR
+  subgraph Upload
+    direction LR
+    R["Read<br/>(1 MiB buffers, ArrayPool)"] --> CH["Chunk (FastCDC)"] --> HS["Hash<br/>(BLAKE3)"] --> Q{"missing?"} --> CZ["Compress"] --> EN["Encrypt"] --> PK["Pack builder"] --> UP["PUT workers<br/>(adaptive N)"]
+  end
+```
+- Stages are connected by **bounded `System.Threading.Channels`**. When the network is the bottleneck, back-pressure stops reading. **Memory is fixed no matter the file size** (target < 300 MB RSS at peak).
+- CPU stages (hash, compress, encrypt) run in parallel across cores. Chunking is sequential per file, but many files are chunked at once.
+- Throughput target for the local pipeline: **≥ 1 GB/s on Apple Silicon** (BLAKE3 and AES-GCM are hardware-fast; zstd-3 is the limiter, and it's skipped for incompressible data).
+- Downloads mirror this pipeline: ranged GET workers → verify tag → decrypt → decompress → verify chunk ID → positional write into a sparse temp file.
+
+### 2.2 Maximising bandwidth
+- **Parallel connections.** A single TCP stream's throughput is capped by its window and the round-trip time. Uploading several packs at once over separate connections fills the pipe, even for one huge file.
+- **Adaptive concurrency (AIMD):** start at 4 concurrent transfers. Increase while aggregate throughput rises by more than 5% per step. Halve on timeouts, 5xx or 503 SlowDown. Cap at 32 (configurable).
+- Connection pooling via a tuned `SocketsHttpHandler` (keep-alive, HTTP/2 to providers that support it, large send/receive buffers).
+- **Range coalescing** on download: neighbouring chunks in the same pack become one GET.
+- No double hop: bytes go **straight to the cloud**, never through DataSynx servers.
+
+### 2.3 Minimising latency <a id="latency"></a>
+- **Priority lanes:** an *interactive* lane (small files, files the user just touched, metadata) has reserved slots that bulk transfers can never take. A document save doesn't queue behind a 200 GB upload.
+- **Fewer round trips:** "which chunks are missing?" and "give me upload tickets for them" are one call. The change feed includes download tickets for small files, so device B can fetch immediately.
+- **Push, not poll:** each device keeps a server stream open (`WatchChanges`). Notifications fan out across API instances via Postgres LISTEN/NOTIFY.
+- **Packs flush when idle**, so a lone small change goes immediately.
+
+Latency budget for a small edit (same region, ~30 ms RTT):
+
+| Step | Budget |
+|---|---|
+| FS event + settle | 350 ms |
+| Chunk/hash/encrypt (small file) | 10 ms |
+| Missing-chunks + tickets (1 RTT) | 40 ms |
+| PUT pack (1 RTT + transfer) | 80 ms |
+| Commit (1 RTT) | 40 ms |
+| Notify device B (stream) | 30 ms |
+| Device B: list changes incl. tickets (1 RTT) | 40 ms |
+| Device B: GET + decrypt + atomic write | 80 ms |
+| **Total** | **≈ 0.7 s** → targets **p50 < 2 s, p95 < 5 s** |
+
+### 2.4 Very large files
+- No size limit in the design. Manifests are paged (see encryption.md §4.3).
+- **Resumable at pack granularity:** at most 32 MiB is redone after an interruption. The agent's transfer journal in SQLite records completed packs. On restart it re-asks the server for the missing set (the server is the source of truth) and continues.
+- Downloads record completed ranges of the sparse temp file, and resume where they stopped.
+- The file can be edited mid-upload. Detection: re-stat after read. Chunks already uploaded are kept (dedup makes them useful), and the planner re-runs.
+- Test targets: **50 GB in nightly CI, 500 GB manual pre-release** (D-25).
+
+### 2.5 User controls
+Pause/resume, upload and download bandwidth caps (token bucket), "pause on metered network" (Windows metered connection, macOS Low Data Mode), and "pause on battery below X%".

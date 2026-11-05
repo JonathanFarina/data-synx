@@ -1,0 +1,41 @@
+# --- OS ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- IDEs ---
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.user
+*.suo
+xcuserdata/
+*.xcuserstate
+
+# --- .NET build output ---
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+BenchmarkDotNet.Artifacts/
+*.nupkg
+coverage*/
+
+# --- Swift / Xcode ---
+DerivedData/
+.build/
+
+# --- Secrets & local config (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+appsettings.*.local.json
+secrets/
+
+# --- Local dev data ---
+.dev-data/

@@ -1,0 +1,54 @@
+# Desktop Clients (macOS & Windows)
+
+## 1. Process model
+
+```mermaid
+flowchart LR
+  UI["DataSynx.Desktop<br/>(Avalonia UI process)"] <-- "gRPC over Unix domain socket<br/>(macOS) / named pipe (Windows)" --> AG["DataSynx.Agent<br/>(headless sync process)"]
+  EXT["Finder Sync ext (Swift) /<br/>Explorer integration"] <-- "local IPC" --> AG
+```
+
+- **The agent is headless and owns all state.** It runs per user and starts at login: `SMAppService` login item / LaunchAgent on macOS, a per-user startup entry on Windows. The UI can crash, restart or close without affecting sync.
+- The local IPC endpoint is accessible **only to the same OS user**. That means socket file permissions `0600` on macOS and a pipe ACL for the current SID on Windows. It is also authenticated with a per-boot random token stored in the user's keychain.
+- **About 95% of the code is shared .NET.** Platform-specific code sits behind small interfaces: `IFileSystemWatcher`, `IFileIdentity`, `ISecretStore`, `IPowerAndNetworkState`, `ILoginItem`, `IShellIntegration`.
+
+## 2. UI scope (shared Avalonia app)
+
+| Area | Features |
+|---|---|
+| Onboarding | Create account, log in (+ MFA), **recovery key display and confirmation** (must re-enter 3 random words), choose sync folder location, selective sync on first run |
+| Tray / menu bar | Status (up to date, syncing *n* files, paused, offline, error), current transfers with speed and ETA, pause/resume, open folder, recent activity |
+| Preferences | Account and devices (rename, revoke), sync folder move, selective sync, bandwidth limits, metered/battery pausing, start at login, ignore patterns, proxy settings |
+| Problems | Conflicts list, "can't sync" items (illegal names, permissions, symlinks) with explanations |
+| Sharing | Share dialog (invite by email, Viewer/Editor, can re-share, expiry), create and manage public links (expiry, password, download-only, access log), incoming invitations, *Shared with me*, contact key fingerprints and key-change warnings, open DataSynx links natively |
+| History | Per-file version history and restore; Trash browser and restore |
+| Security | Change password, view/regenerate recovery key (requires password), approve new device |
+
+The design language follows each OS's conventions (menu-bar extra on macOS, notification-area icon on Windows) with light and dark themes.
+
+## 3. macOS specifics
+
+- **Targets:** Apple Silicon and Intel (separate arm64/x64 builds, or a universal bundle). Minimum **macOS 14 Sonoma** (D-25), to be checked against .NET 10's support matrix in F-0.3.
+- **Sync folder:** `~/DataSynx` by default (user-movable). No Full Disk Access is needed.
+- **Keychain** stores the AMK, device private keys and refresh token, using `ThisDeviceOnly` accessibility.
+- **Finder Sync extension** (Swift, built with Xcode): status badges (synced / syncing / error / excluded) and a context menu (Share…, Copy link, View version history, Show in DataSynx, Exclude from sync). It talks to the agent over local IPC.
+- **Packaging:** `.app` bundle → signed with a Developer ID → **notarised** → DMG. Auto-update via **Velopack**.
+- Requires an **Apple Developer Program** membership for signing and notarisation. Jon is getting this before F-8.12 (D-25).
+
+## 4. Windows specifics
+
+- **Targets:** Windows 11 and Windows 10 22H2, x64 and arm64 (D-25).
+- **Sync folder:** `%USERPROFILE%\DataSynx` by default. Pinned to the Explorer navigation pane.
+- **Secrets:** DPAPI (CurrentUser scope) + Windows Credential Manager.
+- **Explorer integration:** sync-root registration via the Cloud Files API. That gives native status icons and a navigation-pane entry without legacy overlay-icon slots, which are limited to 15 system-wide and fought over by OneDrive and Dropbox. Context menu (Share…, Copy link, Version history) via an `IExplorerCommand` handler.
+- **Long paths** enabled in the app manifest. `\\?\` prefixes are used internally.
+- **Packaging:** Velopack `Setup.exe` (per-user install, no admin), code-signed with Azure Trusted Signing (D-25).
+
+## 5. Updates, crash reporting, telemetry
+- Velopack update channels: `stable` and `beta`. Delta updates. Signature verification before applying.
+- Crash reports and telemetry are **opt-in** and contain **no file names, paths or content**. Only counts, timings, error codes and versions. They go through the same OpenTelemetry pipeline.
+
+## 6. Build reality check
+- macOS client builds, the Finder extension, signing and notarisation **need macOS + Xcode**. The Windows client and Explorer integration need **Windows**.
+- Plan: **GitHub Actions** `macos-latest` and `windows-latest` runners build, test and package on pushes to `main` that touch client or OS-specific code, and nightly. Signing runs only on release tags, with secrets in GitHub encrypted secrets. Linux runs on everything (D-25).
+- Day-to-day, core, server and agent logic is built and tested on Linux. It's the same .NET code, and the OS-specific parts are behind interfaces with real implementations tested on the matching runner.
