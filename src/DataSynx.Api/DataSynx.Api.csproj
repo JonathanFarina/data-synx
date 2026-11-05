@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Control-plane API (stateless). Never receives plaintext or user keys (GUARDRAILS G1.2). -->
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
+    <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.Gcs/DataSynx.Storage.Gcs.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.FileSystem/DataSynx.Storage.FileSystem.csproj" />
+  </ItemGroup>
+</Project>

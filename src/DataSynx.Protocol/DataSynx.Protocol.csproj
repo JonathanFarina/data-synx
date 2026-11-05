@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Versioned gRPC/Protobuf contracts: client-server API and the agent's local IPC API. -->
+</Project>

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Enforces GUARDRAILS G1.2, G1.3, G3.1, G3.2, G3.6 and G3.7. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="TngTech.ArchUnitNET" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Agent/DataSynx.Agent.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Api/DataSynx.Api.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Desktop/DataSynx.Desktop.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Keys/DataSynx.Keys.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Protocol/DataSynx.Protocol.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Storage.FileSystem/DataSynx.Storage.FileSystem.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Storage.Gcs/DataSynx.Storage.Gcs.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Storage/DataSynx.Storage.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Sync/DataSynx.Sync.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Transfer/DataSynx.Transfer.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Web/DataSynx.Web.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Workers/DataSynx.Workers.csproj" />
+  </ItemGroup>
+</Project>

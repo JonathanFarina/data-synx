@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared macOS/Windows desktop UI (Avalonia). Holds no sync logic: talks to the agent over
+       local IPC only (GUARDRAILS G3.5), so it references DataSynx.Protocol and nothing else. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Client sync engine: local state DB, watchers, three-tree planner, conflicts. -->
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../DataSynx.Keys/DataSynx.Keys.csproj" />
+    <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
+  </ItemGroup>
+</Project>

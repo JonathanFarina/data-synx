@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Azure blob-store provider. The only kind of project allowed to reference a cloud SDK (GUARDRAILS G3.1). -->
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+  </ItemGroup>
+</Project>

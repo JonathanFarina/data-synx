@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- IBlobStore contract and transfer tickets. Provider-neutral. -->
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -9,7 +9,7 @@ Changing a guardrail requires a new entry in [DECISIONS.md](DECISIONS.md) approv
 ## G1. Security & privacy (non-negotiable)
 
 1. **Plaintext never leaves the client.** File contents, file names, folder names and extended attributes are encrypted on the device before any network call. 🤖 *"Server is blind" canary test (F-9.4).*
-2. **The server can never decrypt.** Server-side code (Api, Workers, the Web *host* and admin console) doesn't reference `DataSynx.Core.Crypto` key-unwrapping APIs, and no server component receives the password, the KEK, the AMK, an unwrapped node key or a link secret. Only code that runs on the user's side (agent, desktop app, the in-browser link viewer bundle) may decrypt. 🤖 *Architecture test: `DataSynx.Api` and `DataSynx.Workers` can't depend on key-handling namespaces.*
+2. **The server can never decrypt.** Server-side code (Api, Workers, the Web *host* and admin console) never references **`DataSynx.Keys`**, the project that holds the user key hierarchy (key unwrapping, node keys, chunk keys, share and link keys), and no server component receives the password, the KEK, the AMK, an unwrapped node key or a link secret. Only code that runs on the user's side (agent, desktop app, the in-browser link viewer bundle) may decrypt. 🤖 *Architecture test: `DataSynx.Api` and `DataSynx.Workers` can't depend on key-handling namespaces.*
 3. **Crypto only via `DataSynx.Core.Crypto`.** No other namespace calls `AesGcm`, `HKDF`, `RandomNumberGenerator`, libsodium, or any hash used for security. No home-grown primitives. 🤖 *Architecture test + banned-API analyzer.*
 4. **Sharing is key handover, never server access.** Shares are sealed to the recipient's identity key. Public-link secrets live only in the URL `#fragment` and are never sent to, logged by or stored on the server. Permissions are enforced server-side *and* verified client-side via signed grants.
 5. **Nonces are random and keys are single-purpose.** Never derive or reuse a GCM nonce. Every derived key uses a unique, versioned HKDF `info` label.
@@ -37,7 +37,7 @@ Changing a guardrail requires a new entry in [DECISIONS.md](DECISIONS.md) approv
 4. **OS-specific code lives behind interfaces** (`IFileSystemWatcher`, `ISecretStore`, `IFileIdentity`, …), and there's a real implementation per OS. A fake is acceptable only in tests.
 5. **The UI holds no sync logic.** All behaviour is in the agent and reached through the local API.
 6. **The control plane stays cloud-agnostic** (D-29). Nothing outside an optional adapter assembly may require a cloud-specific service (managed queue, cloud KMS, cloud email…). Each such adapter has a portable default. 🤖 *Architecture test.*
-7. **Dependency direction:** `Core` ← `Sync`/`Transfer` ← `Agent` ← `Desktop` (via IPC only); `Core` ← `Api`/`Workers` → `Storage`. No cycles. 🤖
+7. **Dependency direction** (explicit allow-list in `tests/DataSynx.Architecture.Tests/ArchitectureRules.cs`): `Core` ← `Keys` ← `Sync`/`Transfer` ← `Agent`. `Desktop` and `Web` reference only `Protocol` (they talk to the agent and API over gRPC). `Core` ← `Storage` ← `Storage.<Provider>` ← `Api`/`Workers` (composition roots). A new project fails the build until it's added to the allow-list deliberately. 🤖
 
 ## G4. Performance & resource budgets
 

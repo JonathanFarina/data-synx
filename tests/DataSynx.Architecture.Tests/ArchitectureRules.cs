@@ -1,0 +1,128 @@
+using System.Text.RegularExpressions;
+
+namespace DataSynx.Architecture.Tests;
+
+/// <summary>
+/// The architecture rules from GUARDRAILS, as pure functions over a project graph so that each rule
+/// can be proven against both the real graph and a planted violation.
+/// </summary>
+public static partial class ArchitectureRules
+{
+    private const string Core = "DataSynx.Core";
+    private const string Keys = "DataSynx.Keys";
+    private const string Protocol = "DataSynx.Protocol";
+    private const string Storage = "DataSynx.Storage";
+    private const string Sync = "DataSynx.Sync";
+    private const string Transfer = "DataSynx.Transfer";
+
+    private static readonly string[] StorageProviders =
+        ["DataSynx.Storage.S3", "DataSynx.Storage.Azure", "DataSynx.Storage.Gcs", "DataSynx.Storage.FileSystem"];
+
+    /// <summary>
+    /// G3.7 dependency direction, as an explicit allow-list: any project reference not listed here is a
+    /// violation, and so is any project missing from this map (new projects must be placed deliberately).
+    /// Encodes G1.2 (server-side projects never reference DataSynx.Keys) and G3.2 (client-side projects
+    /// never reference DataSynx.Storage*).
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlySet<string>> AllowedProjectReferences { get; } =
+        new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
+        {
+            [Core] = Set(),
+            [Keys] = Set(Core),
+            [Protocol] = Set(),
+            [Storage] = Set(Core),
+            ["DataSynx.Storage.S3"] = Set(Storage, Core),
+            ["DataSynx.Storage.Azure"] = Set(Storage, Core),
+            ["DataSynx.Storage.Gcs"] = Set(Storage, Core),
+            ["DataSynx.Storage.FileSystem"] = Set(Storage, Core),
+            // Client side
+            [Sync] = Set(Core, Keys, Protocol),
+            [Transfer] = Set(Core, Keys, Protocol),
+            ["DataSynx.Agent"] = Set(Core, Keys, Protocol, Sync, Transfer),
+            ["DataSynx.Desktop"] = Set(Protocol),
+            // Server side (composition roots may reference storage providers)
+            ["DataSynx.Api"] = Set([Core, Protocol, Storage, .. StorageProviders]),
+            ["DataSynx.Workers"] = Set([Core, Storage, .. StorageProviders]),
+            ["DataSynx.Web"] = Set(Protocol),
+        };
+
+    /// <summary>Server-side projects (G1.2): must never reach the user key hierarchy.</summary>
+    public static IReadOnlySet<string> ServerSideProjects { get; } =
+        Set("DataSynx.Api", "DataSynx.Workers", "DataSynx.Web");
+
+    /// <summary>Client-side projects (G3.2): must never know which storage provider is in use.</summary>
+    public static IReadOnlySet<string> ClientSideProjects { get; } =
+        Set(Sync, Transfer, "DataSynx.Agent", "DataSynx.Desktop");
+
+    /// <summary>G3.7 (+ G1.2, G3.2): project references must follow the allow-list.</summary>
+    public static IEnumerable<string> ProjectReferenceViolations(IEnumerable<ProjectNode> projects)
+    {
+        foreach (var p in projects)
+        {
+            if (!AllowedProjectReferences.TryGetValue(p.Name, out var allowed))
+            {
+                yield return $"{p.Name}: not in the dependency allow-list. Add it deliberately to ArchitectureRules (G3.7).";
+                continue;
+            }
+
+            foreach (var r in p.ProjectReferences.Where(r => !allowed.Contains(r)).Order(StringComparer.Ordinal))
+            {
+                var why = ServerSideProjects.Contains(p.Name) && r == Keys
+                    ? "server-side code must never reference the user key hierarchy (G1.2)"
+                    : ClientSideProjects.Contains(p.Name) && r.StartsWith(Storage, StringComparison.Ordinal)
+                        ? "client-side code must never know the storage provider (G3.2)"
+                        : "reference not allowed by the dependency direction (G3.7)";
+                yield return $"{p.Name} -> {r}: {why}";
+            }
+        }
+    }
+
+    /// <summary>
+    /// G3.1 + G3.6: cloud-vendor SDK packages only in storage provider projects or optional adapter
+    /// projects (named <c>DataSynx.*.Adapters.*</c>).
+    /// </summary>
+    public static IEnumerable<string> CloudSdkViolations(IEnumerable<ProjectNode> projects)
+    {
+        foreach (var p in projects)
+        {
+            if (StorageProviders.Contains(p.Name, StringComparer.Ordinal) || AdapterProject().IsMatch(p.Name))
+            {
+                continue;
+            }
+
+            foreach (var pkg in p.PackageReferences.Where(IsCloudVendorPackage).Order(StringComparer.OrdinalIgnoreCase))
+            {
+                yield return $"{p.Name} uses cloud SDK '{pkg}': only DataSynx.Storage.<Provider> or adapter projects may (G3.1/G3.6)";
+            }
+        }
+    }
+
+    /// <summary>G1.3: third-party cryptography libraries only in DataSynx.Core.</summary>
+    public static IEnumerable<string> CryptoPackageViolations(IEnumerable<ProjectNode> projects)
+    {
+        foreach (var p in projects.Where(p => p.Name != Core))
+        {
+            foreach (var pkg in p.PackageReferences.Where(IsCryptoPackage).Order(StringComparer.OrdinalIgnoreCase))
+            {
+                yield return $"{p.Name} uses crypto library '{pkg}': only DataSynx.Core (DataSynx.Core.Crypto) may (G1.3)";
+            }
+        }
+    }
+
+    public static bool IsCloudVendorPackage(string id) =>
+        CloudVendorPackage().IsMatch(id);
+
+    public static bool IsCryptoPackage(string id) =>
+        CryptoPackage().IsMatch(id);
+
+    [GeneratedRegex(@"^(AWSSDK\.|Azure\.|Microsoft\.Azure\.|Google\.Cloud\.|Google\.Apis)", RegexOptions.IgnoreCase)]
+    private static partial Regex CloudVendorPackage();
+
+    [GeneratedRegex(@"^(NSec\.|libsodium|Sodium\.|Geralt|BouncyCastle|Portable\.BouncyCastle|Konscious\.Security\.Cryptography|Blake3)", RegexOptions.IgnoreCase)]
+    private static partial Regex CryptoPackage();
+
+    [GeneratedRegex(@"^DataSynx\.[A-Za-z]+\.Adapters\.[A-Za-z0-9]+$")]
+    private static partial Regex AdapterProject();
+
+    private static HashSet<string> Set(params string[] items) => new(items, StringComparer.Ordinal);
+}

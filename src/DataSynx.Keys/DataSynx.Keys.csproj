@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- CLIENT-SIDE ONLY: user key hierarchy (AMK, identity keys, node key tree, chunk keys, share grants, link keys). Server projects must never reference this (GUARDRAILS G1.2). -->
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+  </ItemGroup>
+</Project>

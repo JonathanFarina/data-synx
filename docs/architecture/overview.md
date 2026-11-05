@@ -63,7 +63,8 @@ flowchart LR
 
 | Component | Tech | Responsibility |
 |---|---|---|
-| `DataSynx.Core` | .NET 10 class library | Chunking (FastCDC), hashing (BLAKE3), compression (zstd), crypto wrapper, key hierarchy, file formats (chunk envelope, pack, manifest). No I/O to the network. Shared with the server where formats are needed. |
+| `DataSynx.Core` | .NET 10 class library | Chunking (FastCDC), hashing (BLAKE3), compression (zstd), the crypto primitive wrapper (`DataSynx.Core.Crypto`), file formats (chunk envelope, pack, manifest). No I/O to the network. Shared with the server where formats are needed. |
+| `DataSynx.Keys` | .NET 10 class library | **Client-side only.** The user key hierarchy: AMK, identity keys, per-node key tree, chunk-key derivation, share-grant sealing, link keys. Server projects are forbidden from referencing it (G1.2, enforced by architecture tests). |
 | `DataSynx.Sync` | .NET 10 class library | Local state DB, file-system watching, three-tree reconciliation, planner, conflict handling. |
 | `DataSynx.Transfer` | .NET 10 class library | Upload and download pipelines, pack builder, adaptive concurrency, priority lanes, resume. Executes provider-agnostic transfer tickets. |
 | `DataSynx.Agent` | .NET 10 executable | Headless background process. Hosts Sync and Transfer, talks to the API, and exposes a local gRPC API to the UI. Runs per user. |
@@ -111,6 +112,7 @@ For a small change to a small file, the target is **about 1–2 seconds** from s
 /docs                     ← this folder
 /src
   /DataSynx.Core
+  /DataSynx.Keys            (client-side only: user key hierarchy — never referenced by server projects, G1.2)
   /DataSynx.Protocol
   /DataSynx.Sync
   /DataSynx.Transfer
@@ -128,6 +130,7 @@ For a small change to a small file, the target is **about 1–2 seconds** from s
     /macos/FinderSync      (Swift / Xcode)
     /windows/ShellIntegration
 /tests
+  /DataSynx.Architecture.Tests   (guardrail enforcement: G1.2, G1.3, G3.1, G3.2, G3.6, G3.7)
   /DataSynx.Core.Tests
   /DataSynx.Storage.Conformance
   /DataSynx.Api.Tests

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Client transfer engine: upload/download pipelines, packs, scheduling. Executes provider-agnostic transfer tickets only (GUARDRAILS G3.2). -->
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../DataSynx.Keys/DataSynx.Keys.csproj" />
+    <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
+  </ItemGroup>
+</Project>
