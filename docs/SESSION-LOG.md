@@ -89,6 +89,8 @@ Newest entry at the bottom. Template:
 ## 2026-11-05 — Session 6 (Phase 1 starts: F-1.1, F-1.2)
 **Done:**
 - **F-1.1 ✅** FastCDC chunker (normalised level 2, gear table v1, default 512 KiB/2 MiB/8 MiB), with golden vectors from an independent Python reference, property tests, a 1 GiB bounded-memory test and benchmarks (~1.5 GB/s). **Criterion revised:** "a 1-byte edit changes ≤ 2 chunks" isn't a FastCDC property. Measured distribution: median 1, p99 7, worst 17 small chunks, mean 1.31× average chunk re-uploaded. The criterion is now statistical on bytes re-uploaded (docs/benchmarks/F-1.1-chunker.md). The chunk-size study confirmed 2 MiB average.
-- **F-1.2 (pending CI):** BLAKE3 via the managed SIMD `Blake3` 3.0.2 package. All 35 official vectors pass (plain + keyed, full XOF). ~5.5 GB/s whole-file, ~3.8 GB/s keyed chunk IDs.
+- **F-1.2 ✅** BLAKE3 via the managed SIMD `Blake3` 3.0.2 package. All 35 official vectors pass (plain + keyed, full XOF). ~5.5 GB/s whole-file, ~3.8 GB/s keyed chunk IDs. CI run 42019469934 green on all OSes.
+- **F-1.3 (pending CI on 4919e55):** zstd via `ZstdSharp.Port` 0.8.8 (managed). ≥ 5% saving rule, 64 KiB level-1 probe, exact-length bounded decompression. Real JPEG/MP4/ZIP samples (generated with ImageMagick/ffmpeg/zip) are detected as incompressible, text/JSON < 50%. ~510 MB/s compress, ~1.2 GB/s decompress per core.
+- The new pre-push hook did its job on F-1.3: it blocked a push with stale lock files (Core gained a dependency again). The commit was amended before anything reached GitHub.
 **Incident:** c44cf45 was pushed while `scripts/check.sh` was failing (stale lock files after Core gained a dependency). The failure was hidden by command chaining in Claude's session, not by the check itself. Fixed in cb4b37b. Prevention: new `.githooks/pre-push` runs the full check and blocks the push on failure.
-**Next:** F-1.3 zstd compression.
+**Next:** F-1.4 crypto module (AES-256-GCM, HKDF, Argon2id, X25519, Ed25519, SecretBytes, banned-API analyzer). Candidate library: NSec (libsodium), to be confirmed at the start of F-1.4.
