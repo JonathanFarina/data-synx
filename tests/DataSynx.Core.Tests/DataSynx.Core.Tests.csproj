@@ -4,5 +4,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="golden/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="vectors/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

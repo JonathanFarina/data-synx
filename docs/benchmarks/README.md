@@ -13,3 +13,4 @@ Each study records the machine it ran on. Cloud CI machines are much slower than
 | Study | Item |
 |---|---|
 | [F-1.1-chunker.md](F-1.1-chunker.md) | FastCDC throughput, edit locality, choice of chunk sizes |
+| [F-1.2-blake3.md](F-1.2-blake3.md) | BLAKE3 correctness and throughput |

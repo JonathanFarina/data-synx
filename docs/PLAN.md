@@ -12,7 +12,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | Phase | Items | Done |
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
-| 1 · Core formats & crypto | 10 | 0 |
+| 1 · Core formats & crypto | 10 | 1 |
 | 2 · Storage & multi-cloud | 8 | 0 |
 | 3 · Accounts, auth & admin | 10 | 0 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **6** |
+| **Total** | **94** (91 for v1.0) | **7** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -57,7 +57,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 ## Phase 1 — Core formats & crypto (`DataSynx.Core`)
 
-- [ ] **F-1.1 FastCDC content-defined chunker** · deps: F-0.3
+- [x] **F-1.1 FastCDC content-defined chunker** · deps: F-0.3 · ✅ 2026-11-05 · f81e549 (CI run 42018931115 green on Linux, macOS, Windows)
   - Streaming with bounded memory. Boundaries deterministic, with golden vectors from an independent reference implementation. Benchmark recorded. Parameters finalised, documented and versioned.
   - Edit locality, measured on bytes re-uploaded (criterion revised 2026-11-05: "at most 2 chunks" isn't a FastCDC property, see [study](benchmarks/F-1.1-chunker.md)): for 1-byte inserts/deletes, median ≤ 1 chunk changed, p90 ≤ 2, and mean re-upload ≤ 1.5 × average chunk.
 - [ ] **F-1.2 BLAKE3 hashing (keyed + incremental)** · deps: F-0.3

@@ -35,3 +35,42 @@ public class ChunkerBenchmarks
         return total;
     }
 }
+
+/// <summary>BLAKE3 throughput (PLAN F-1.2).</summary>
+[MemoryDiagnoser]
+public class Blake3Benchmarks
+{
+    private byte[] _data = [];
+    private byte[] _key = [];
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _data = new byte[64 << 20];
+        new Random(42).NextBytes(_data);
+        _key = new byte[32];
+        new Random(7).NextBytes(_key);
+    }
+
+    /// <summary>Whole-file hash of 64 MiB (multi-threaded for large inputs).</summary>
+    [Benchmark]
+    public Core.Crypto.Hash256 Hash_64MiB()
+    {
+        using var h = Core.Crypto.Blake3Hasher.Create();
+        h.Append(_data);
+        return h.GetHash();
+    }
+
+    /// <summary>Keyed chunk IDs over 64 MiB in 2 MiB chunks (the per-chunk ID path).</summary>
+    [Benchmark]
+    public int KeyedChunkIds_64MiB_in_2MiB()
+    {
+        var n = 0;
+        for (var off = 0; off < _data.Length; off += 2 << 20)
+        {
+            n ^= Core.Crypto.Blake3Hashing.KeyedHash(_key, _data.AsSpan(off, 2 << 20)).GetHashCode();
+        }
+
+        return n;
+    }
+}
