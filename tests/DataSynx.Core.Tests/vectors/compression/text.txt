@@ -1,0 +1,1747 @@
+# Decision Log
+
+D-01–D-25 were accepted on 2026-11-05 (Jon: "assume the defaults"). The same day Jon explicitly answered Q1, Q4, Q5, Q6, Q10, Q14 and Q18, giving D-26–D-31, which supersede D-09 and D-21–D-24.
+
+Status values: **Proposed** (awaiting Jon), **Accepted**, **Superseded by D-xx**.
+To change a decision, add a new entry that supersedes it. Never edit history.
+
+| ID | Decision | Status |
+|---|---|---|
+| D-01 | Clean rewrite; legacy code preserved via git tag only | Accepted |
+| D-02 | C# / .NET 10 LTS for client core, agent and server | Accepted |
+| D-03 | Avalonia for the shared desktop UI; small native extensions per OS | Accepted |
+| D-04 | Client-side zero-knowledge E2EE of content *and* names | Accepted |
+| D-05 | AES-256-GCM, derived per-chunk keys, random nonces; libsodium for Argon2id/X25519/Ed25519 | Accepted |
+| D-06 | Data goes direct to cloud via transfer tickets; server is metadata-only | Accepted |
+| D-07 | FastCDC content-defined chunking + keyed BLAKE3 IDs | Accepted |
+| D-08 | Chunks stored in ~32 MiB immutable packs | Accepted |
+| D-09 | De-duplication is per account only | Superseded by D-26 |
+| D-10 | PostgreSQL replaces MongoDB | Accepted |
+| D-11 | gRPC (HTTP/2) for the client↔server control plane | Accepted |
+| D-12 | Three-tree sync model, optimistic concurrency, conflicted copies | Accepted |
+| D-13 | Headless agent + separate UI process | Accepted |
+| D-14 | Velopack for installers and auto-update | Accepted |
+| D-15 | Symlinks are not followed or synced in v1 | Accepted |
+| D-16 | v1 = full-sync folder + selective sync; on-demand files in a later phase | Accepted (Q3) |
+| D-17 | Namespaces `DataSynx.*` (no `Wckdrzr.` prefix) | Accepted |
+| D-18 | Login via split-key derivation (AuthKey / KEK), not OPAQUE, for v1 | Accepted |
+| D-19 | Commercial-grade multi-tenant service; no billing in v1 | Accepted (Q1), amended by D-31 |
+| D-20 | No key escrow; lost password + lost recovery key = unrecoverable | Accepted (Q2) |
+| D-21 | Multi-cloud = provider choice + per-account placement + optional replication/failover; S3, Azure, GCS in v1 | Superseded by D-27 |
+| D-22 | No sharing, no web client in v1 | Superseded by D-28 |
+| D-23 | Control plane on Azure UK South; email via Azure Communication Services | Superseded by D-29 |
+| D-24 | Work via GitHub branches + PRs; Jon merges; history purge approved after rotation | Superseded by D-30 |
+| D-25 | v1 targets & policies (scale, OS, retention, file size, CI, signing, branding) | Accepted (Q7–Q9, Q11–Q13, Q20) |
+| D-26 | Per-node key tree; any file/folder shareable; dedup per file lineage | Accepted (Q5, Q21 default) |
+| D-27 | Multi-cloud = control plane on any cloud + stores configured in admin settings; replication moved to backlog | Accepted (Q4, Jon's answer) |
+| D-28 | Sharing in v1: user-to-user with permissions + public links + web link viewer; admin console on the web | Accepted (Q5, Jon's answer) |
+| D-29 | Cloud-agnostic control plane, deployable to any cloud or on-prem | Accepted (Q6, Jon's answer) |
+| D-30 | Work directly on `main` (no PRs) | Accepted (Q10, Jon's answer) |
+| D-31 | Usage metering recorded from v1 for future billing | Accepted (Q1, Jon's edit) |
+| D-32 | Work within Claude's GitHub access limits: legacy kept as a branch; Jon does tags, settings and releases | Accepted (constraint) |
+| D-33 | SeaweedFS replaces MinIO as the S3-compatible dev/test store and on-prem reference | Accepted (MinIO archived) |
+
+---
+
+### D-01 Clean rewrite
+**Context:** The existing code has insecure and non-functional crypto, doesn't compile in places, targets dead frameworks (Xamarin.Mac, net5/6), and has no tests. See [assessment](assessment/existing-code.md).
+**Decision:** New solution on a new `main` branch. Old code is reachable via branch `legacy-2022` (see D-32).
+**Rejected:** Incremental refactor. Nearly every file would be replaced, and carrying it along drags in the custom TCP protocol and the insecure crypto API shape.
+
+### D-02 .NET 10 LTS
+**Why:** One language across client core, agent, server and tests, which matches Jon's existing stack and skills. LTS support to Nov 2028. Modern .NET performs well for this workload (`Span<T>`, SIMD, `System.IO.Pipelines`, hardware AES-GCM, `Channels`).
+**Rejected:** *Rust core + native UIs*. Marginally faster with lower memory, and it's what Dropbox did at enormous scale. But it means two or three languages and an FFI boundary. It can be revisited if benchmarks miss targets, because the core is isolated behind `DataSynx.Core`. *Go server*: adds a language for no decisive gain.
+
+### D-03 Avalonia UI
+**Why:** One UI codebase for macOS and Windows with tray/menu-bar support, mature and actively maintained. The UI is a thin client of the agent, so it's low-risk.
+**Rejected:** *Native SwiftUI + WinUI 3*: best native feel, roughly double the UI effort (could be revisited for v2). *.NET MAUI*: Mac Catalyst based, weak for menu-bar and tray desktop utilities. *Electron*: heavy footprint for a resident background app.
+
+### D-04 Zero-knowledge E2EE
+**Why:** Direct requirement: blobs must not be decryptable without the client account. Server compromise must not expose content or names. See [encryption.md](architecture/encryption.md).
+**Consequence:** Losing both password and recovery key loses the data (Q2). No server-side search, thumbnails or virus scanning of content. No cross-account dedup.
+
+### D-05 Crypto primitives
+AES-256-GCM is built into .NET on all three OSes, hardware accelerated, with a 16-byte tag and 12-byte nonce supported everywhere (Apple CryptoKit restricts tags to 16 bytes). HKDF-SHA256 is built in. Argon2id, X25519 and Ed25519 aren't in the base library, so they come from libsodium via a maintained binding (candidate: NSec, confirmed in F-1.4). Nonces are **random**, never deterministic (see encryption.md §3 for why).
+
+### D-06 Direct-to-cloud transfer
+**Why:** It maximises bandwidth (no relay hop), scales without servers in the data path, and avoids paying ingress/egress twice. It also keeps the client code identical across providers, since the client only executes `{method, url, headers}`.
+**Rejected:** The legacy *Block Server* relay (a bottleneck, and doubled traffic cost). The server-proxied path remains only for the local file-system provider.
+
+### D-07 FastCDC + BLAKE3
+**Why:** Content-defined boundaries survive inserts and deletes, so large files with small edits re-upload little. BLAKE3 is very fast (multi-GB/s, SIMD) and has a native keyed mode for chunk IDs.
+**Rejected:** Fixed blocks (no dedup after an insert). rsync-style deltas against the server copy (needs plaintext on the server).
+
+### D-08 Packs
+**Why:** Per-object costs and per-request latency dominate for small files. Packs give few, large objects and ranged reads, and allow keyless compaction.
+
+### D-09 Per-account dedup
+Cross-account dedup would let the server or other users confirm file contents, which breaks D-04.
+
+### D-10 PostgreSQL
+**Why:** The commit path needs multi-row ACID transactions across journal, versions, chunk refcounts and quotas. It also needs per-account sequences and partial unique constraints (folder name uniqueness via `name_index`). Postgres is available as a managed service on AWS, Azure and GCP, and LISTEN/NOTIFY gives notification fan-out without another moving part.
+**Rejected:** MongoDB (legacy). Multi-document transactions exist but are a weaker fit for this relational, constraint-heavy model.
+
+### D-11 gRPC
+Strongly typed, versioned Protobuf contracts. Efficient binary encoding. First-class server streaming for change notifications. Excellent .NET support on client and server. It replaces the legacy custom TCP protocol.
+
+### D-12 Three-tree sync
+A convergent, restart-safe design that never silently drops a concurrent edit. Details are in [sync-and-transfer.md](architecture/sync-and-transfer.md).
+
+### D-13 Agent / UI split
+Sync survives UI crashes. The agent is testable headless on Linux in CI. Finder and Explorer extensions talk to the same local API.
+
+### D-14 Velopack
+Cross-platform installer and delta auto-update for .NET apps (macOS + Windows), replacing the separate Sparkle and Squirrel/MSIX tool chains.
+
+### D-15 Symlinks
+Following symlinks risks syncing data outside the sync root and creating loops, and the semantics differ between macOS and Windows. In v1 symlinks are listed under "can't sync". Revisit later.
+
+### D-16 Full-sync first
+On-demand placeholders (File Provider / Cloud Files API) are a large, OS-specific feature. Delivering a robust full-sync engine first gives a working product sooner, and the engine is designed so placeholders slot in later. **Accepted 2026-11-05 (Q3): on-demand files are Phase 7, after v1.0.**
+
+### D-17 Namespaces
+The legacy code mixed `DataSynx.*` and `Wckdrzr.DataSynx.*`. Proposal: `DataSynx.*` for namespaces and assemblies, with company metadata (`WCKDRZR Ltd`) in assembly attributes, bundle IDs (`com.wckdrzr.datasynx`) and signing.
+
+### D-18 Split-key login (not OPAQUE) for v1
+Argon2id(password) is split by HKDF into an AuthKey (sent to the server) and a KEK (never sent). The server stores a peppered hash of the AuthKey. The server never receives anything that can unwrap the AMK.
+**Trade-off:** If the DB *and* the pepper are stolen, an attacker can mount an offline dictionary attack, slowed by Argon2id. OPAQUE (an aPAKE) would remove that, but production-grade .NET implementations are scarce. This can be revisited post-v1 without changing the data format.
+
+### D-19 Commercial-grade, multi-tenant
+DataSynx is built as a service other people can sign up to (WCKDRZR Ltd). This means GDPR-ready privacy notice and data handling (F-9.7), per-account isolation everywhere, and abuse controls (F-3.7). Open sign-up sits behind a feature flag, so it can run invite-only. Billing and payments are backlog.
+
+### D-20 No escrow
+The recovery key is mandatory at sign-up, and the user must confirm they've saved it. There is no operator or organisation key that can unwrap an AMK. Lost password + lost recovery key + no logged-in device = data unrecoverable. The UI says so plainly at sign-up.
+
+### D-21 Multi-cloud scope for v1
+All three of: (a) any deployment can use any provider; (b) storage profiles place each account in a chosen cloud/region; (c) profiles can add replicas in other clouds, with automatic read failover (F-2.7). Providers in v1: AWS S3 + S3-compatible, Azure Blob, Google Cloud Storage, plus the local file system for dev/self-host. Replication is a per-profile switch because it roughly doubles storage cost.
+
+### D-22 v1 is single-user, multi-device
+No shared folders, public links or web client in v1. Device X25519/Ed25519 keys (D-04/D-05) are the foundation for E2EE sharing later.
+
+### D-23 Azure UK South as the home cloud
+Azure Container Apps (API + workers), Azure Database for PostgreSQL Flexible Server, Key Vault, Front Door / Application Gateway (HTTP/2 + TLS), Azure Communication Services for email (`IEmailSender`). Terraform modules stay portable so AWS or GCP hosting remains possible. Object storage can be in any cloud regardless (D-21).
+
+### D-24 Way of working
+Claude works in its own workspace on a clone of `github.com/JonathanFarina/data-synx`, pushes `feat/F-x.y-*` branches and opens PRs. GitHub Actions builds and tests on Linux, macOS and Windows. Jon reviews and merges. The history purge and force-push in F-0.1 are approved, but only once Jon confirms the leaked credentials have been rotated.
+
+### D-25 v1 targets & policies
+| Area | Target / policy |
+|---|---|
+| Scale (design + load test) | 10k accounts · 1M files per account · 100 TB total |
+| macOS | 14 Sonoma+, Apple Silicon + Intel |
+| Windows | 11 and 10 22H2, x64 + arm64 |
+| Version history & trash | 30 days, configurable per tier |
+| Large files | No design limit · 50 GB nightly test · 500 GB pre-release test |
+| CI | Linux on every PR · macOS/Windows on client/OS-specific PRs + nightly |
+| Signing | Apple Developer ID + notarisation · Azure Trusted Signing |
+| Branding | Claude proposes a design system in F-8.1 for Jon's approval |
+
+### D-26 Per-node key tree (supersedes D-09)
+**Context:** Q5 puts sharing of individual files *and* folders in v1. With one account-wide content key (D-09), sharing any folder would hand over keys to everything, or require re-encrypting the folder first.
+**Decision:** Every folder and file has its own random node key, wrapped by its parent's key (root wrapped by the AMK). Sharing a node hands over that one key, sealed to the recipient or wrapped by a link secret. Content keys and chunk IDs are derived from the file key, so **de-duplication is per file lineage** (versions + copies made inside DataSynx). See [encryption.md](architecture/encryption.md).
+**Trade-off:** Identical content added separately in two places is stored twice. Accepted, because instant, leak-free sharing at any level is worth more.
+**Rejected:** Shared-namespace keys (Dropbox/Tresorit style): better dedup, but the first share of a sub-folder forces re-encrypting it, and single-file sharing is awkward.
+
+### D-27 Multi-cloud as admin-configured storage (supersedes D-21)
+Jon (Q4): *"the deployment of the control plane can be to any cloud with storage configured via settings to any available cloud (that has been configured in the admin settings)."*
+**Decision:** Stores (S3/S3-compatible, e.g. SeaweedFS or Ceph RGW (D-33), Azure Blob, GCS, file system) are registered and edited at runtime by admins, with credentials encrypted at rest under the server master key (F-2.6, F-2.7). Storage profiles assign stores to tiers or accounts. Cross-cloud replication and failover move to the **backlog**; the pack-location model keeps them possible later.
+
+### D-28 Sharing, links and web in v1 (supersedes D-22)
+Jon (Q5): *"links can be shared to files or folders. If public then openly available via the link or users of the service can share with each other with permissions."*
+**Decision:** v1 includes (a) user-to-user sharing of files and folders with Viewer/Editor permissions, re-share control and expiry; (b) public links to files and folders with optional password, expiry and download-only; (c) a **browser link viewer** so people without the app can open public links; (d) a **web admin console** (needed for D-27). Editors' writes count against the owner's quota. A full web client for managing your own files remains backlog. Web tech is chosen in spike F-7.1.
+
+### D-29 Cloud-agnostic control plane (supersedes D-23)
+Jon (Q6): *"Create in a cloud agnostic way. The control plane can then be deployed to any cloud (or run on premise)."*
+**Decision:** Only portable building blocks: OCI containers; any PostgreSQL 16+; Postgres LISTEN/NOTIFY for fan-out; SMTP for email; OTLP for telemetry; secrets and master keys through `IServerKeyProvider` (file/env/K8s secrets, optional Vault/KMS adapters); TLS terminated by any ingress or reverse proxy. Shipped as a Helm chart and docker compose. No cloud-specific managed service is required. Proven by running the E2E suite on two clouds and on-prem k3s (F-9.1).
+
+### D-30 Commit directly to `main` (supersedes D-24)
+Jon (Q10): *"Do option a - but don't do PRs just work directly on Main."*
+**Decision:** Claude works in its own clone of `github.com/JonathanFarina/data-synx` and pushes directly to `main`, normally one commit (or a small series) per PLAN item, referenced when ticking. CI runs on every push. A red `main` is fixed before anything else. PR #1 is closed and its docs land on `main` in F-0.2. The history purge in F-0.1 is approved (Q18).
+
+### D-31 Usage metering (amends D-19)
+From Jon's edit to Q1: *"no billing in v1 but recording the amount of data stored for billing later."*
+**Decision:** Daily per-account snapshots of logical and physical stored bytes, plus transfer and link-download bytes. Retained 24 months and exportable (F-3.8).
+
+### D-32 Working within Claude's GitHub access limits
+**Context (found during F-0.1/F-0.2):** from Claude's environment, `git push` of branches, including `.github/workflows/` files, works. **Pushing tags and deleting branches are blocked**, and the GitHub REST API refuses **repository-settings writes** (default branch, branch protection) and file writes via the contents API.
+**Decision:**
+- Legacy code is preserved as **branch** `legacy-2022` rather than a tag.
+- Repository settings (default branch, branch protection, secrets for CI) and branch deletion are Jon's actions, listed in OPEN-QUESTIONS.
+- **Releases (F-8.12):** the release workflow triggers on `workflow_dispatch` (manual run with a version input) as well as on tags. Claude prepares everything, and Jon starts the release by running the workflow or pushing a tag.
+
+### D-33 SeaweedFS instead of MinIO
+**Context:** MinIO's community edition stopped publishing images (Oct 2025), was declared unmaintained (Feb 2026) and was archived (Apr 2026). It no longer gets security fixes.
+**Decision:** Use **SeaweedFS** (Apache-2.0, actively maintained since 2012) as the S3-compatible store for local dev, CI conformance tests and the on-prem reference deployment. DataSynx stays store-agnostic: any S3-compatible store (Ceph RGW, Garage, cloud S3 clones) can be registered by admins. A store's capabilities (e.g. checksum headers) are discovered by the admin probe (F-2.7) and covered by the conformance suite.
+**Rejected:** Pinning the last MinIO image (unpatched). RustFS (promising but pre-1.0 at the time).
+# Guardrails
+
+These rules apply to every line of DataSynx, whoever writes it (Jon, Claude, or any future contributor). A change that breaks a guardrail isn't merged, even if it "works". Where possible each rule is **enforced by automation**, marked 🤖.
+
+Changing a guardrail requires a new entry in [DECISIONS.md](DECISIONS.md) approved by Jon.
+
+---
+
+## G1. Security & privacy (non-negotiable)
+
+1. **Plaintext never leaves the client.** File contents, file names, folder names and extended attributes are encrypted on the device before any network call. 🤖 *"Server is blind" canary test (F-9.4).*
+2. **The server can never decrypt.** Server-side code (Api, Workers, the Web *host* and admin console) never references **`DataSynx.Keys`**, the project that holds the user key hierarchy (key unwrapping, node keys, chunk keys, share and link keys), and no server component receives the password, the KEK, the AMK, an unwrapped node key or a link secret. Only code that runs on the user's side (agent, desktop app, the in-browser link viewer bundle) may decrypt. 🤖 *Architecture test: `DataSynx.Api` and `DataSynx.Workers` can't depend on key-handling namespaces.*
+3. **Crypto only via `DataSynx.Core.Crypto`.** No other namespace calls `AesGcm`, `HKDF`, `RandomNumberGenerator`, libsodium, or any hash used for security. No home-grown primitives. 🤖 *Architecture test + banned-API analyzer.*
+4. **Sharing is key handover, never server access.** Shares are sealed to the recipient's identity key. Public-link secrets live only in the URL `#fragment` and are never sent to, logged by or stored on the server. Permissions are enforced server-side *and* verified client-side via signed grants.
+5. **Nonces are random and keys are single-purpose.** Never derive or reuse a GCM nonce. Every derived key uses a unique, versioned HKDF `info` label.
+6. **Secrets are never logged**, put in exception messages, serialised to telemetry, or written to disk unencrypted. On devices, secrets live only in the OS keychain/DPAPI. 🤖 *Log-scrubbing tests; Roslyn analyzer flags logging of `SecretBytes`-typed values.*
+7. **No credentials in the repo. Ever.** Cloud keys, connection strings, signing certs and `.env` files come from the admin store registry (encrypted), secret providers or untracked local config. 🤖 *gitleaks in pre-commit and CI; the build fails on a hit.*
+8. **Constant-time comparison** for MACs, tags, tokens and verifiers (`CryptographicOperations.FixedTimeEquals`).
+9. **TLS everywhere**, with certificate validation on. There is no "ignore cert errors" flag, even in debug builds. Development uses mkcert or real certificates.
+10. **Least privilege.** Transfer tickets are scoped to one object, one method and a TTL of 15 minutes or less. Cloud credentials used by the API can't list or delete. Only workers can.
+11. **Formats are versioned and covered by golden test vectors.** Changing bytes on disk or on the wire means bumping the version and keeping a reader for every previous version. 🤖 *Golden-file tests.*
+
+## G2. Data safety
+
+1. **Never lose user data.** No code path deletes or overwrites local data the server doesn't already hold a version of. Ambiguity becomes a *conflicted copy*, never a silent overwrite.
+2. **Atomic writes only**: temp file on the same volume → verify the whole-file hash → atomic rename/replace.
+3. **Sync-initiated local deletes go to the DataSynx local trash** (7 days), not to permanent deletion.
+4. **Server deletes are soft.** Version history and trash are retained for the policy period. Physical blob deletion happens only in GC, after a grace period.
+5. **The mass-delete guard can't be disabled** by configuration in release builds.
+6. **Verify everything on read**: GCM tag, chunk ID recomputed from the plaintext, whole-file hash, and version MAC.
+
+## G3. Architecture boundaries
+
+1. **Cloud SDKs only in `DataSynx.Storage.<Provider>`.** No other project references AWSSDK, Azure.Storage or Google.Cloud.Storage. 🤖 *Architecture test.*
+2. **The client never knows the provider.** It executes `TransferTicket`s only. 🤖 *`DataSynx.Transfer` can't reference `DataSynx.Storage.*`.*
+3. **Every provider passes 100% of the storage conformance suite** before it's marked done, and on every CI run after that.
+4. **OS-specific code lives behind interfaces** (`IFileSystemWatcher`, `ISecretStore`, `IFileIdentity`, …), and there's a real implementation per OS. A fake is acceptable only in tests.
+5. **The UI holds no sync logic.** All behaviour is in the agent and reached through the local API.
+6. **The control plane stays cloud-agnostic** (D-29). Nothing outside an optional adapter assembly may require a cloud-specific service (managed queue, cloud KMS, cloud email…). Each such adapter has a portable default. 🤖 *Architecture test.*
+7. **Dependency direction** (explicit allow-list in `tests/DataSynx.Architecture.Tests/ArchitectureRules.cs`): `Core` ← `Keys` ← `Sync`/`Transfer` ← `Agent`. `Desktop` references only `Protocol` and `Web` only `Protocol` + `Hosting` (they talk to the agent and API over gRPC). `Hosting` (shared telemetry/config bootstrap) references nothing in DataSynx and is used by every host process. `Core` ← `Storage` ← `Storage.<Provider>` ← `Api`/`Workers` (composition roots). A new project fails the build until it's added to the allow-list deliberately. 🤖
+
+## G4. Performance & resource budgets
+
+1. **Streaming only.** No API reads a whole file into memory. Buffers come from `ArrayPool`/`MemoryPool`, and channels are bounded.
+2. **Agent memory < 300 MB RSS** during a 50 GB upload. 🤖 *Nightly large-file test asserts it.*
+3. **Local pipeline ≥ 1 GB/s** for incompressible data on Apple Silicon, and **≥ 500 MB/s** on a CI runner. 🤖 *BenchmarkDotNet; a regression over 10% fails the nightly run.*
+4. **Small-edit end-to-end p95 < 5 s** (target p50 < 2 s). 🤖 *E2E latency test.*
+5. **Idle agent:** < 1% CPU, no polling loops. Wake-ups are driven by events or the server stream.
+
+## G5. Definition of Done (for ticking any PLAN item)
+
+A PLAN item can only be ticked when **all** of these are true:
+
+- [ ] The acceptance criteria in PLAN.md are met **and demonstrated by automated tests** (unit + integration; E2E where the item touches sync behaviour).
+- [ ] CI is green on all relevant OS runners.
+- [ ] No `TODO`, `NotImplementedException`, stub, hard-coded value or mock standing in for real behaviour in production code. Anything deferred is a new PLAN item.
+- [ ] Docs are updated if behaviour, format or architecture changed (including DECISIONS.md if a decision was made).
+- [ ] Security-relevant changes were checked against G1, and the commit message says so.
+- [ ] `PLAN.md` is ticked with the date and commit SHA, and `SESSION-LOG.md` has an entry.
+
+"Fully working, not a prototype" means exactly this: **every ticked item is production-quality and proven by tests.**
+
+## G6. Code quality
+
+- .NET 10, C# latest, **nullable enabled, warnings as errors**, analyzers on (`AnalysisLevel=latest-recommended`), `.editorconfig` enforced. 🤖
+- Central package management (`Directory.Packages.props`). Dependencies are pinned, licensed MIT/Apache-2.0/BSD (or Jon approves), actively maintained, and scanned for known vulnerabilities. 🤖
+- Public APIs have XML docs. Complex algorithms (chunker, planner, GC) have design notes in `docs/architecture`.
+- Async all the way, `CancellationToken` on every async API, no `.Result`/`.Wait()`.
+- Structured logging with event IDs. Never string-concatenated logs.
+- Tests are deterministic. Time, randomness and file-system and network faults are injectable.
+
+## G7. Process
+
+- **Work goes directly to `main`, with no PRs (D-30).** Commits are small, with messages prefixed by the PLAN item (`F-1.1: …`). Run the fast local checks (build, unit tests, architecture tests, gitleaks) before every push. CI runs on every push. **A red `main` is fixed before any new work starts.**
+- Every clone runs `scripts/setup-dev.sh` once. It enables the gitleaks pre-commit hook (G1.7) and a pre-push hook that runs `scripts/check.sh` and blocks the push if it fails.
+- **Destructive or irreversible actions need Jon's explicit confirmation in the session:** force-push, history rewrite, deleting branches/tags, anything touching production infrastructure or real cloud accounts, rotating or revoking real credentials, and publishing signed releases.
+- Scope changes go through PLAN.md first. If a session discovers that an item is bigger than expected, it is split, not half-ticked.
+- Each session ends with a SESSION-LOG entry, even if nothing was ticked.
+# Open Questions
+
+New questions go under *Open*, each with a recommended default. **Jon's rule (2026-11-05): defaults apply unless a question is explicitly answered.** Answered questions move to *Answered* with the resulting decision (D-xx in [DECISIONS.md](DECISIONS.md)).
+
+## Open
+
+**Q21. Key model for sharing.** Sharing individual files *and* folders needs a key per file and folder. The cost is that de-duplication only works within one file's versions and copies, not across unrelated identical files. The alternative (shared-folder namespaces) dedups better, but sharing a sub-folder for the first time means re-encrypting it, and single-file sharing becomes awkward.
+*Default (applied, D-26):* **per-node key tree.** Say if you'd rather optimise for storage dedup.
+
+## Actions waiting on Jon
+
+| # | Action | Unblocks | Status |
+|---|---|---|---|
+| A1 | Rotate the leaked AWS key, Azure storage keys and VM SSH key | F-0.1 | ✅ Done (Q18, 2026-11-05) |
+| A2 | Provide environments: AWS, Azure and GCP test accounts with a bucket each (nightly real-cloud tests), and somewhere to run staging/production (any cloud or on-prem Kubernetes) | F-2.3–F-2.5 nightly, F-9.1, F-9.2 | Needed by Phase 2 nightly / Phase 9 |
+| A3 | Apple Developer Program membership and a Windows signing identity (e.g. Azure Trusted Signing) | F-8.12 | Needed by Phase 8 |
+| A4 | Arrange an external crypto review and pen-test | F-9.4 | Needed by Phase 9 |
+| A5 | **Set `main` as the default branch** (GitHub → Settings → General → Default branch). Repository-settings writes are blocked from Claude's environment. Optionally add branch protection that requires the `secret-scan` check. | F-0.2 | ✅ Done 2026-11-05 |
+| A6 | *(Optional)* Ask GitHub Support to remove the cached `refs/pull/1/head` and PR #1 views, which still reference pre-purge commits | — | Optional (keys rotated) |
+| A7 | Delete the old branches `master`, `init` and `docs/plan-and-guardrails` (Jon asked for this 2026-11-05; branch deletion is blocked from Claude's environment, D-32). Run: `git push origin --delete master init docs/plan-and-guardrails` | — | ✅ Done 2026-11-05 |
+| A9 | **Try the quickstart on your Mac** (README → Quickstart: `make setup`, `make check`, `make up`, `make smoke`) and tell Claude whether it worked. It's proven on Linux CI, but Claude can't run Docker on macOS. | F-0.5 | ✅ Done 2026-11-05 |
+| A8 | **Re-clone the repo on your Mac.** History was rewritten, so your existing local copy (with its untracked `docs/`) no longer matches GitHub. Then run `scripts/setup-dev.sh` and `brew install gitleaks`. | — | ✅ Done 2026-11-05 |
+
+## Answered
+
+### Explicitly answered by Jon (2026-11-05)
+| Q | Jon's answer (verbatim) | Decision |
+|---|---|---|
+| Q1 | Edited default: *"no billing in v1 but recording the amount of data stored for billing later"* | D-19, D-31 |
+| Q4 | *"Multi cloud means the deployment of the control plane can be to any cloud with storage configured via settings to any available cloud (that has been configured in the admin settings)"* | D-27 |
+| Q5 | *"Yes links can be shared to files or folders. If public then openly available via the link or users of the service can share with each other with permissions"* | D-26, D-28 |
+| Q6 | *"Create in a cloud agnostic way. The control plane can then be deployed to to any cloud (or run on premise)"* | D-29 |
+| Q10 | *"Do option a - but don't do PRs just work directly on Main."* | D-30 |
+| Q14 | *"Done"*: build tool hosts allowed (verified reachable) | — |
+| Q18 | *"Done"*: credentials rotated; history purge + force-push approved | D-30 |
+
+### Defaults accepted (2026-11-05)
+| Q | Question | Answer | Decision |
+|---|---|---|---|
+| Q2 | Unrecoverable data if password + recovery key are lost? | Accepted. Recovery key mandatory. No escrow. | D-20 |
+| Q3 | On-demand files in v1? | No. Full sync + selective sync. On-demand after v1.0 (Phase 10). | D-16 |
+| Q7 | Scale targets | 10k accounts, 1M files per account, 100 TB total. | D-25 |
+| Q8 | Signing identities | Apple Developer Program + Windows signing (action A3). | D-25 |
+| Q9 | Minimum OS / architectures | macOS 14+ (Apple Silicon + Intel). Windows 11 and 10 22H2 (x64 + arm64). | D-25 |
+| Q11 | Retention | 30 days of versions and trash, configurable per tier. | D-25 |
+| Q12 | Largest file | No design limit. 50 GB nightly, 500 GB pre-release. | D-25 |
+| Q13 | CI cost policy | Linux on every push. macOS/Windows when client/OS paths change, plus nightly. | D-25 |
+| Q15 | Stack | C#/.NET 10 + Avalonia + small Swift Finder extension. | D-02, D-03 |
+| Q16 | Postgres instead of Mongo | Yes. | D-10 |
+| Q19 | Email provider | Generic **SMTP** behind `IEmailSender` (the original "home cloud's option" default no longer fits Q6). | D-29 |
+| Q20 | Branding | Claude proposes a design system in F-8.1 for Jon's approval. | D-25 |
+# DataSynx Build Plan
+
+The master checklist. Work proceeds top to bottom, respecting `deps`. An item is ticked only when it meets the **Definition of Done** in [GUARDRAILS.md §G5](GUARDRAILS.md#g5-definition-of-done-for-ticking-any-plan-item).
+
+**How to tick:** change `- [ ]` to `- [x]` and append `· ✅ YYYY-MM-DD · <commit sha>`.
+**Markers:** 👤 = needs an action by Jon.
+
+*Revised 2026-11-05 for Jon's answers: sharing and public links in v1, cloud-agnostic control plane, admin-configured storage, usage metering, work directly on `main`. Phases were renumbered (see SESSION-LOG, session 3).*
+
+## Progress
+
+| Phase | Items | Done |
+|---|---|---|
+| 0 · Foundations | 6 | 6 |
+| 1 · Core formats & crypto | 10 | 1 |
+| 2 · Storage & multi-cloud | 8 | 0 |
+| 3 · Accounts, auth & admin | 10 | 0 |
+| 4 · Namespace, journal & transfer coordination | 10 | 0 |
+| 5 · Sync agent | 13 | 0 |
+| 6 · Sharing & public links | 8 | 0 |
+| 7 · Web (link viewer + admin console) | 4 | 0 |
+| 8 · Desktop apps | 14 | 0 |
+| 9 · Production readiness & v1.0 | 8 | 0 |
+| 10 · On-demand files *(post-v1.0)* | 3 | 0 |
+| **Total** | **94** (91 for v1.0) | **7** |
+
+**Milestones**
+- **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
+- **M2 — Sharing works:** Phases 6–7. Users share with each other with permissions, and public links open in a browser.
+- **M3 — Installable apps:** Phase 8. Signed, auto-updating macOS and Windows apps.
+- **M4 — v1.0:** Phase 9.
+- **M5 — On-demand files:** Phase 10 (post-v1.0).
+
+Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can start once F-1.4/F-1.5 land. Phase 7's link viewer can start once Phase 1 formats are frozen.
+
+---
+
+## Phase 0 — Foundations
+
+- [x] **F-0.1 Credential clean-up & secret scanning** · deps: — · ✅ 2026-11-05 · history rewrite + e3fb6b2 (CI run 42010508669 green)
+  - Jon has confirmed rotation (Q18, 2026-11-05). History is purged of the leaked AWS key, Azure storage keys, SSH key, `chromedriver` and build output with `git filter-repo`, and force-pushed.
+  - gitleaks runs as a pre-commit hook and a CI job. A planted test secret fails the build.
+- [x] **F-0.2 Archive legacy & create clean `main`** · deps: F-0.1 · ✅ 2026-11-05 · 844216b (default branch switched to `main` by Jon)
+  - Legacy code preserved on branch `legacy-2022` (tag pushes are blocked from Claude's environment, D-32). New `main` (fresh history) contains `/docs`, `CLAUDE.md`, `.gitignore`, `.editorconfig` and the secret-scanning set-up (the solution skeleton follows in F-0.3), and becomes the GitHub default branch. PR #1 is closed (D-30).
+- [x] **F-0.3 Solution skeleton & architecture tests** · deps: F-0.1 (needs `main` to exist; not blocked by the default-branch switch) · ✅ 2026-11-05 · 0826d65 (CI run 42011882128: Linux, macOS, Windows green, 24/24 tests)
+  - Every `src/` project in [overview §5](architecture/overview.md#5-repository-layout-target) exists and builds on .NET 10 (`DataSynx.slnx`). Test projects are created alongside their first real tests, and `native/` in Phase 8, so no empty placeholders.
+  - `global.json`, `Directory.Build.props` (nullable, warnings-as-errors, analyzers, NuGet audit, lock files), `Directory.Packages.props`, `.editorconfig`.
+  - Architecture tests encode G1.2, G1.3, G3.1, G3.2, G3.6 and G3.7. Each rule has a planted-violation test, and a planted breach in the real tree turns the suite red.
+- [x] **F-0.4 CI pipeline** · deps: F-0.3 · ✅ 2026-11-05 · c8a211b (CI run 42011882128 green)
+  - GitHub Actions on every push to `main`: Linux build + test. macOS/Windows build + test when client or OS-specific paths change, and nightly.
+  - Coverage, NuGet vulnerability audit, gitleaks, nightly workflow skeleton. A red `main` is fixed before any new work (G7).
+- [x] **F-0.5 Local dev environment** · deps: F-0.3 · ✅ 2026-11-05 · 6a6985c (Linux CI run 42012551886 + Jon's macOS quickstart)
+  - `make up` (docker compose) brings up Postgres, SeaweedFS (S3), Azurite, fake-gcs-server and Mailpit, all health-checked, and `make smoke` proves each one works (CI job `dev-env`). Task-runner targets: `build`, `test`, `check`, `up`, `down`, `reset`, `smoke`. The quickstart works from a clean clone on macOS.
+- [x] **F-0.6 Observability & configuration baseline** · deps: F-0.3 · ✅ 2026-11-05 · 20caf7c (CI run 42013403142 green on Linux, macOS, Windows; 43/43 tests)
+  - `DataSynx.Hosting`: OpenTelemetry (OTLP, vendor-neutral) traces, metrics and logs in Api, Workers, Web and Agent. Options validated at start-up, so invalid config stops the process.
+  - `tests/DataSynx.Testing` log-leak detector (canaries, secret-shaped values, emails), proven against planted leaks. The API is shown not to log secrets from config, auth headers or cookies.
+
+## Phase 1 — Core formats & crypto (`DataSynx.Core`)
+
+- [x] **F-1.1 FastCDC content-defined chunker** · deps: F-0.3 · ✅ 2026-11-05 · f81e549 (CI run 42018931115 green on Linux, macOS, Windows)
+  - Streaming with bounded memory. Boundaries deterministic, with golden vectors from an independent reference implementation. Benchmark recorded. Parameters finalised, documented and versioned.
+  - Edit locality, measured on bytes re-uploaded (criterion revised 2026-11-05: "at most 2 chunks" isn't a FastCDC property, see [study](benchmarks/F-1.1-chunker.md)): for 1-byte inserts/deletes, median ≤ 1 chunk changed, p90 ≤ 2, and mean re-upload ≤ 1.5 × average chunk.
+- [ ] **F-1.2 BLAKE3 hashing (keyed + incremental)** · deps: F-0.3
+  - Official test vectors pass on all three OSes. Benchmark recorded.
+- [ ] **F-1.3 zstd compression with incompressibility detection** · deps: F-0.3
+  - Round-trip property tests. "Keep only if it saves at least 5%" rule holds. Heuristic validated on jpg/mp4/zip/text.
+- [ ] **F-1.4 Crypto module** · deps: F-0.3
+  - Misuse-resistant API over AES-256-GCM, HKDF-SHA256, Argon2id, X25519, Ed25519 and a CSPRNG, plus `SecretBytes`. NIST GCM, RFC 5869/9106/7748/8032 vectors pass on Linux, macOS and Windows. Banned-API analyzer active.
+- [ ] **F-1.5 Account keys & node key tree** · deps: F-1.4
+  - AMK, recovery key (24 words), identity keys, device keys, root key, per-node folder/file keys. Wrap, unwrap, and re-wrap on move.
+  - Every row of [encryption.md §5](architecture/encryption.md#5-account-lifecycle) is tested. A wrong password or recovery key fails cleanly. Golden vectors.
+- [ ] **F-1.6 Chunk envelope v1** · deps: F-1.2, F-1.3, F-1.4
+  - Seal and open. Swapping the chunk ID or any header byte fails authentication. Golden vectors.
+- [ ] **F-1.7 Pack format v1** · deps: F-1.6
+  - The reader works from range reads alone. Corrupt or truncated footers detected. Golden vectors.
+- [ ] **F-1.8 File manifest v1 (with paging)** · deps: F-1.6
+  - A 1,000,000-chunk manifest round-trips with bounded memory.
+- [ ] **F-1.9 Encrypted names, name index, version MAC & author signature** · deps: F-1.5
+  - NFC/NFD and case-folding tests (Turkish ı/İ, ß, emoji). AAD stops a name moving to another node. Forged MAC or signature rejected.
+- [ ] **F-1.10 Share-grant sealing & link-key derivation** · deps: F-1.5
+  - Sealed grants open only with the recipient's key. A tampered grant or wrong recipient fails. Link derivation with and without password. Golden vectors.
+
+## Phase 2 — Storage & multi-cloud (`DataSynx.Storage.*`)
+
+- [ ] **F-2.1 `IBlobStore`, `TransferTicket`, ticket executor, conformance suite** · deps: F-0.3
+  - Contract per [storage doc §2.1](architecture/storage-and-multicloud.md#21-the-contract). The conformance suite covers expiry, checksum rejection, ranges, missing objects, list paging, idempotent delete and large objects.
+- [ ] **F-2.2 File-system provider (+ server-proxied ticket endpoint)** · deps: F-2.1
+  - 100% conformance.
+- [ ] **F-2.3 S3 provider (AWS + S3-compatible, incl. on-prem stores)** · deps: F-2.1
+  - 100% conformance against SeaweedFS in CI (D-33). Nightly against a real AWS bucket 👤.
+- [ ] **F-2.4 Azure Blob provider** · deps: F-2.1
+  - 100% conformance against Azurite in CI. Nightly against real Azure 👤.
+- [ ] **F-2.5 Google Cloud Storage provider** · deps: F-2.1
+  - 100% conformance against fake-gcs-server in CI. Nightly against real GCS 👤.
+- [ ] **F-2.6 Server secret & master-key provider (cloud-agnostic)** · deps: F-0.6
+  - `IServerKeyProvider` with file/env/Kubernetes-secret implementations, plus optional adapters: HashiCorp Vault, Azure Key Vault, AWS KMS, GCP KMS.
+  - Envelope encryption for store credentials, auth pepper and token-signing keys. Key rotation tested.
+- [ ] **F-2.7 Admin-managed store registry & storage profiles** · deps: F-2.2, F-2.6, F-3.10
+  - Admins add, edit and disable stores (provider, endpoint, bucket, region, credentials) at runtime. Credentials are encrypted at rest (F-2.6). A connectivity and permission probe runs on save. Changes hot-reload without restart.
+  - Profiles map stores to tiers or accounts, with a default profile.
+  - Switching an account's profile to another provider changes **no** client or API code (proven by running the E2E suite against each provider).
+- [ ] **F-2.8 Store provisioning guides & reference modules** · deps: F-2.3, F-2.4, F-2.5
+  - Documented least-privilege set-up for S3, Azure, GCS and self-hosted S3-compatible stores (SeaweedFS reference; private, SSE, abort-incomplete-multipart lifecycle, access logging), plus optional Terraform modules.
+
+## Phase 3 — Accounts, auth & admin (`DataSynx.Api`)
+
+- [ ] **F-3.1 Postgres schema, migrations & test harness** · deps: F-0.5
+- [ ] **F-3.2 Registration & email verification** · deps: F-3.1, F-1.5
+  - Keys are created on the client; the server stores only the verifier, wrapped keys and public keys. Email goes through `IEmailSender` over **SMTP** (any provider; Mailpit in dev). Uploads are blocked until the email is verified. Open sign-up sits behind a feature flag.
+- [ ] **F-3.3 Login, tokens, device registration** · deps: F-3.2
+  - PreLogin resists enumeration. Split-key login. Rotating refresh tokens with reuse detection. Device-bound tokens. Token-signing keys come from F-2.6.
+- [ ] **F-3.4 MFA (TOTP + backup codes)** · deps: F-3.3
+- [ ] **F-3.5 Change password & recovery-key reset** · deps: F-3.3
+  - All earlier data and received shares stay decryptable afterwards (tested).
+- [ ] **F-3.6 Device management & approval** · deps: F-3.3
+- [ ] **F-3.7 Abuse controls & audit log** · deps: F-3.3
+- [ ] **F-3.8 Tiers, quotas & usage metering** · deps: F-3.1
+  - Daily per-account snapshots of stored bytes (logical and physical after dedup), plus upload/download bytes and link-download bytes. Retained 24 months and exportable (CSV/JSON) for future billing (D-31).
+- [ ] **F-3.9 Account deletion** · deps: F-4.7, F-6.6
+  - 7-day window, then shares revoked, metadata purged and blobs GC'd (verified empty).
+- [ ] **F-3.10 Admin accounts, roles & admin API** · deps: F-3.3
+  - System admins are separate from end users, with mandatory MFA. Roles: `owner`, `operator`, `support`.
+  - Covers stores and profiles, tiers and quotas, users (search, suspend, quota override, usage), feature flags, link takedown, usage export. Every admin action is audited.
+  - **Admins can never see content or names**: proven by test.
+
+## Phase 4 — Namespace, journal & transfer coordination
+
+- [ ] **F-4.1 Protocol v1 contracts** · deps: F-0.3
+  - `.proto` files for every service in [server doc §1](architecture/server-and-ops.md#1-api-surface-datasynxprotocol-v1-grpc). Versioning policy. Breaking-change check in CI.
+- [ ] **F-4.2 Namespace model & change feed** · deps: F-3.1, F-4.1
+  - Nodes with wrapped node keys, versions, journal. Paged `GetSnapshot`/`ListChanges`. Per-account sequence gap-free under concurrency.
+- [ ] **F-4.3 Commit protocol** · deps: F-4.2, F-1.9
+  - Atomic multi-op, base-version conflicts, name uniqueness, idempotency keys, moves with key re-wrap. 50-way concurrency test.
+- [ ] **F-4.4 Upload/download coordination** · deps: F-4.2, F-2.7
+  - `PrepareUpload` (missing chunks + tickets in one call), `ConfirmPack`, `GetDownloadTickets`, chunk pins, transactional refcounts.
+- [ ] **F-4.5 Change notifications** · deps: F-4.2
+  - `WatchChanges` stream. Fan-out across ≥ 2 API instances via Postgres LISTEN/NOTIFY. p95 < 500 ms.
+- [ ] **F-4.6 Version history, trash & restore** · deps: F-4.3
+  - 30-day default retention, configurable per tier.
+- [ ] **F-4.7 GC, compaction & upload janitor** · deps: F-4.4
+  - Randomised GC-vs-upload race test: no live chunk is ever lost.
+- [ ] **F-4.8 Quota accounting** · deps: F-4.3, F-3.8
+- [ ] **F-4.9 Scrub worker** · deps: F-4.4
+- [ ] **F-4.10 Encrypted namespace export for DR** · deps: F-4.3
+
+## Phase 5 — Sync agent (`DataSynx.Sync`, `DataSynx.Transfer`, `DataSynx.Agent`)
+
+- [ ] **F-5.1 Local state DB (three trees)** · deps: F-0.3
+  - SQLite WAL. Survives `kill -9` at any point (fault-injection test).
+- [ ] **F-5.2 Agent session & secret storage** · deps: F-3.3, F-5.1
+  - macOS Keychain and Windows DPAPI implementations tested on matching runners.
+- [ ] **F-5.3 Watchers, scanner, settle logic, file identity** · deps: F-5.1
+- [ ] **F-5.4 Planner** · deps: F-5.1
+  - A model-based test of random operation sequences on two replicas always converges, with no data loss.
+- [ ] **F-5.5 Upload pipeline** · deps: F-1.7, F-1.8, F-4.4, F-5.4
+  - Memory under 300 MB during a 50 GB upload.
+- [ ] **F-5.6 Download pipeline** · deps: F-5.5
+- [ ] **F-5.7 Transfer scheduler** · deps: F-5.5, F-5.6
+  - At least 90% of available link throughput on a shaped 1 Gbps link. Small-file sync unaffected by a concurrent 20 GB transfer.
+- [ ] **F-5.8 Resume after crash / network loss** · deps: F-5.7
+- [ ] **F-5.9 Conflicts & safety rails** · deps: F-5.4, F-5.6
+- [ ] **F-5.10 Cross-platform naming, ignore list, symlink policy** · deps: F-5.3
+- [ ] **F-5.11 Selective sync** · deps: F-5.4
+- [ ] **F-5.12 Local IPC API** · deps: F-5.1
+- [ ] **F-5.13 Multi-device E2E suite** · deps: F-5.9
+  - Concurrent edits, rename storms, deletes, offline, crash-kill, clock skew, 50 GB nightly, latency targets (G4.4).
+  - **→ M1** once this passes against a deployed staging server and real cloud storage.
+
+## Phase 6 — Sharing & public links
+
+- [ ] **F-6.1 Identity key directory, pinning & fingerprints** · deps: F-1.10, F-3.3
+  - Publish and fetch public identity keys. Pin on first use. Key-change warnings. Safety-number fingerprints.
+- [ ] **F-6.2 Share grants API** · deps: F-6.1, F-4.2
+  - Create, accept, decline, list, change permission, set expiry, revoke. Viewer/Editor plus can-reshare. Pending invites for non-users (email), completed automatically after sign-up.
+- [ ] **F-6.3 Mounts & cross-account authorization** · deps: F-6.2
+  - Shared nodes mount in the recipient's tree (default `Shared with me`). The change feed and tickets cover mounted subtrees. Authorization is checked on every RPC; a randomised test proves no access outside grants.
+- [ ] **F-6.4 Editor writes** · deps: F-6.3, F-4.3
+  - Commits into the owner's namespace, charged to the owner's quota, author-signed. Viewer writes are rejected. Clients reject versions whose author lacked edit rights.
+- [ ] **F-6.5 Agent sharing support** · deps: F-6.3, F-5.13
+  - Syncs mounts. Viewer mounts are read-only on disk. A local edit in a viewer mount is saved as a copy in the user's own space, with a notification. Permission changes apply live.
+- [ ] **F-6.6 Revocation & re-key** · deps: F-6.3
+  - Revocation is immediate. Re-key of the shared node. Optional "re-encrypt existing content" job.
+- [ ] **F-6.7 Public links** · deps: F-1.10, F-6.3
+  - Create links to files and folders with expiry, optional password and download-only. LinkAuth verification. Live folder links. Owner-visible access log. Revoke. Admin takedown.
+  - Link secrets never reach server logs (tested).
+- [ ] **F-6.8 Sharing E2E suite** · deps: F-6.4, F-6.5, F-6.6, F-6.7
+  - Multi-user scenarios: share/accept, editor edits, viewer write rejected, revoke mid-sync, re-share rules, link open/expire/revoke/password. "Server is blind" checks extended to shares and links.
+
+## Phase 7 — Web (`DataSynx.Web`)
+
+- [ ] **F-7.1 Web stack spike & skeleton** · deps: F-1.10
+  - Decide between Blazor WebAssembly reusing `DataSynx.Core` (crypto via WebCrypto interop) and a TypeScript implementation of the formats. Criteria: golden vectors pass in Chrome, Safari, Firefox and Edge; bundle size; throughput. Record the decision.
+- [ ] **F-7.2 Public link viewer** · deps: F-7.1, F-6.7
+  - Open a link, enter a password if set, browse a folder, preview images, PDF, text, audio and video (decrypted in the browser), download files and stream-zip folders. A 5 GB download works with bounded memory.
+- [ ] **F-7.3 Admin console** · deps: F-7.1, F-3.10, F-2.7
+  - Web UI over the admin API: stores (with "test connection"), profiles, tiers, users, feature flags, usage export, link takedown, system health.
+- [ ] **F-7.4 Web security hardening** · deps: F-7.2, F-7.3
+  - Strict CSP, Subresource Integrity, no third-party scripts, published asset hashes, rate limiting on link endpoints, abuse-report flow for public links.
+  - **→ M2** (with Phase 6)
+
+## Phase 8 — Desktop apps (`DataSynx.Desktop` + native)
+
+- [ ] **F-8.1 Avalonia app shell, IPC client, design system** · deps: F-5.12
+- [ ] **F-8.2 Onboarding** · deps: F-8.1
+  - Sign-up, login, MFA, recovery key shown and confirmed, folder choice, initial selective sync.
+- [ ] **F-8.3 Tray / menu-bar status & activity** · deps: F-8.1
+- [ ] **F-8.4 Preferences** · deps: F-8.1
+- [ ] **F-8.5 Problems, version history & trash UI** · deps: F-8.1, F-4.6
+- [ ] **F-8.6 Security screens** · deps: F-8.1, F-3.5, F-3.6
+  - Change password, recovery key, device approval, contact key fingerprints.
+- [ ] **F-8.7 Sharing UI** · deps: F-8.1, F-6.8
+  - Share dialog (invite by email, permission, expiry), manage shares and links, incoming invitations, Shared with me, open DataSynx links natively.
+- [ ] **F-8.8 macOS host integration** · deps: F-8.1
+- [ ] **F-8.9 macOS Finder Sync extension** · deps: F-8.8
+  - Badges, plus a context menu: Share…, Copy link, Version history.
+- [ ] **F-8.10 Windows host integration** · deps: F-8.1
+- [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
+  - Status, plus a context menu: Share…, Copy link, Version history.
+- [ ] **F-8.12 Packaging & signing** 👤 · deps: F-8.8, F-8.10
+  - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
+- [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
+- [ ] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
+  - **→ M3**
+
+## Phase 9 — Production readiness & v1.0
+
+- [ ] **F-9.1 Cloud-agnostic deployment artifacts** · deps: M1
+  - OCI images; a **Helm chart** for any Kubernetes (AKS, EKS, GKE, on-prem k3s/RKE); **docker compose** for single-host or on-prem installs. Reference Terraform for one managed Kubernetes + Postgres per cloud.
+  - The full E2E suite passes on **at least two different clouds and one on-prem k3s** install (D-29).
+- [ ] **F-9.2 CD pipeline (staging → prod, migrations, rollback)** 👤 · deps: F-9.1
+  - Jon chooses where staging and production run (action A2).
+- [ ] **F-9.3 Dashboards, alerts, SLOs, synthetic canary** · deps: F-9.2
+  - Vendor-neutral: OTLP → reference Prometheus/Grafana/Loki/Tempo bundle in the Helm chart. Any OTLP backend works.
+- [ ] **F-9.4 Security hardening** 👤 · deps: M2
+  - "Server is blind" canary test passes. SAST and dependency scans clean. Threat model re-reviewed. External crypto review and pen-test (action A4) with findings fixed.
+- [ ] **F-9.5 Load, soak & chaos testing** · deps: F-9.2
+  - Many agents, a 1M-file account, heavy sharing fan-out, instance kills, DB failover, store outage.
+- [ ] **F-9.6 Backup & DR drill** · deps: F-4.10, F-9.1
+- [ ] **F-9.7 User help, admin & install guide, ops runbook, privacy notice** · deps: M3
+  - The privacy notice states the metadata the server can see, and how sharing and links work.
+- [ ] **F-9.8 Beta → v1.0 release** 👤 · deps: Phases 0–8 and F-9.1–F-9.7
+  - **→ M4**
+
+## Phase 10 — On-demand files (post-v1.0)
+
+- [ ] **F-10.1 macOS File Provider (replicated) extension** · deps: M4
+- [ ] **F-10.2 Windows Cloud Files placeholders & hydration** · deps: M4
+- [ ] **F-10.3 Pin/unpin & eviction policy** · deps: F-10.1, F-10.2
+
+---
+
+## Backlog (not in v1 unless promoted)
+Cross-cloud replication with automatic read failover (removed from v1 by Q4) · full web client (browse/upload your own files in a browser) · iOS/Android · Linux client · LAN sync · team/organisation workspaces · billing & payments (metering is in v1) · OPAQUE login · key-transparency log · encrypted device names · HTTP/3 transfers · upload-only "file request" links.
+# DataSynx — Project Docs
+
+DataSynx is an end-to-end encrypted file sync service, similar to Dropbox, with:
+
+- **Desktop clients** for macOS and Windows
+- **User accounts** (sign-up, login, MFA, devices) and an **admin console**
+- **Sharing**: files and folders shared between users with Viewer/Editor permissions, plus **public links** that open in any browser, all end-to-end encrypted
+- **Zero-knowledge encryption**: stored blobs and metadata can only be decrypted with keys that exist on the account holder's devices
+- **Very large file support**: streaming, content-defined chunking, resumable transfers, no file-size ceiling in the design
+- **Efficient storage**: chunk-level de-duplication, compression, packing of small chunks
+- **Multi-cloud**: the control plane runs on any cloud or on-premise, and storage (AWS S3 / any S3-compatible store such as SeaweedFS or Ceph, Azure Blob, Google Cloud Storage) is configured by admins at runtime behind one provider-agnostic abstraction
+- **Fast sync**: saturates bandwidth for bulk transfers and keeps small edits propagating within seconds
+
+This folder is the single source of truth for **what** we are building, **how**, and **how far along we are**.
+
+## Map of the docs
+
+| File | Purpose |
+|---|---|
+| [PLAN.md](PLAN.md) | **The master checklist.** Every feature, in build order, with acceptance criteria. Ticked off as each one is completed. |
+| [GUARDRAILS.md](GUARDRAILS.md) | Rules that can't be broken while building (security, data safety, architecture boundaries, definition of done). |
+| [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) | Decisions that need Jon's input. Each has a recommended default. |
+| [DECISIONS.md](DECISIONS.md) | Architecture decision log: what was decided, why, and what was rejected. |
+| [SESSION-LOG.md](SESSION-LOG.md) | One entry per working session: what was done, what's next, any blockers. |
+| [architecture/overview.md](architecture/overview.md) | System context, components, and how data flows end to end. |
+| [architecture/encryption.md](architecture/encryption.md) | Threat model, key hierarchy, cryptographic formats, sharing and public links. |
+| [architecture/storage-and-multicloud.md](architecture/storage-and-multicloud.md) | Chunking, packs, the blob-store abstraction, admin-managed stores, garbage collection. |
+| [architecture/sync-and-transfer.md](architecture/sync-and-transfer.md) | The sync model, conflict handling, and the transfer engine (bandwidth and latency). |
+| [architecture/clients.md](architecture/clients.md) | macOS and Windows client structure, OS integration, packaging, updates. |
+| [architecture/server-and-ops.md](architecture/server-and-ops.md) | Server API, database schema, accounts and auth, deployment, observability. |
+| [assessment/existing-code.md](assessment/existing-code.md) | Review of the 2020–2022 code base and what (little) carries forward. |
+
+## How we work across sessions
+
+The build happens over many sessions. Every session follows the same loop so nothing gets lost between them:
+
+1. **Start**: read `GUARDRAILS.md`, the last entry in `SESSION-LOG.md`, and `PLAN.md`.
+2. **Pick**: take the next unticked item in `PLAN.md` whose dependencies are all ticked. (Jon can override the order.)
+3. **Build**: implement it directly on `main` (D-30), following the guardrails.
+4. **Prove**: the item's acceptance criteria are demonstrated by automated tests that pass in CI. Nothing is ticked on the strength of "it compiles."
+5. **Tick**: mark the item `[x]` in `PLAN.md` with the date and commit SHA.
+6. **Log**: append a `SESSION-LOG.md` entry covering what was done, decisions made, anything deferred, and the next item.
+
+If a session uncovers new work, it is added to `PLAN.md` as a new item, in the right phase and with acceptance criteria. Silent scope creep isn't allowed, and neither are hidden TODOs.
+
+## Status
+
+**Plan accepted (2026-11-05), revised the same day for Jon's explicit answers** (sharing, cloud-agnostic, admin-configured storage, metering, direct-to-`main`). All decisions are in [DECISIONS.md](DECISIONS.md). The credentials have been rotated, so the build starts at **F-0.1**.
+# Session Log
+
+Newest entry at the bottom. Template:
+
+```
+## YYYY-MM-DD — Session N
+**Goal:**
+**Done:** (PLAN items ticked, with PR refs)
+**Decisions:** (new D-xx entries)
+**Deferred / discovered work:** (new PLAN items added)
+**Blockers / needs Jon:**
+**Next:**
+```
+
+---
+
+## 2026-11-04 — Session 1 (planning)
+**Goal:** Assess the existing data-synx code and produce the plan and guardrails.
+**Done:**
+- Reviewed the existing code base. Recommendation: clean rewrite ([assessment](assessment/existing-code.md)).
+- Found committed credentials in pushed history (AWS key, Azure storage key, SSH private key). Flagged as urgent (F-0.1).
+- Wrote `/docs`: README, PLAN (79 items across 9 phases), GUARDRAILS, DECISIONS (D-01–D-18, all *Proposed*), OPEN-QUESTIONS, architecture docs.
+**Decisions:** none accepted yet. All proposed, pending Jon's review.
+**Blockers / needs Jon:**
+- Answers to [OPEN-QUESTIONS](OPEN-QUESTIONS.md), especially Q1–Q6, Q10, Q14 and Q18.
+- Rotate the leaked credentials.
+**Next:** Incorporate Jon's feedback, mark decisions Accepted, then start **F-0.1**.
+
+## 2026-11-05 — Session 2 (plan sign-off)
+**Goal:** Fold in Jon's feedback on the plan.
+**Done:**
+- Jon accepted every default in OPEN-QUESTIONS. Recorded as Answered, with decisions D-19–D-25 added. D-01–D-18 marked Accepted.
+- Resolved all ⚠️ markers in PLAN and the architecture docs. On-demand files (Phase 7) are now post-v1.0 (M4). v1.0 scope is 76 items.
+- Confirmed Claude's workspace can now reach NuGet, .NET downloads, MCR and Docker Hub (Q14 resolved).
+- Attached `JonathanFarina/data-synx` to the session. The docs are pushed as a PR into `init` (working mode per D-24).
+**Decisions:** D-19 to D-25 (see DECISIONS.md).
+**Blockers / needs Jon:** Action A1: confirm the AWS key, Azure storage keys and VM SSH key have been rotated/revoked. Until then F-0.1 (purge + force-push) can't complete, and F-0.2 onwards waits on it.
+**Next:** F-0.1 as soon as A1 is confirmed, then F-0.2 → F-0.3.
+
+## 2026-11-05 — Session 3 (Jon's explicit answers)
+**Goal:** Fold in the answers Jon wrote into OPEN-QUESTIONS.md (Q1, Q4, Q5, Q6, Q10, Q14, Q18), which session 2 had missed.
+**Done:**
+- **Sharing in v1 (Q5):** redesigned the key model as a per-node key tree (D-26) so any file or folder can be shared without re-encryption. Added user-to-user shares with Viewer/Editor permissions, public links with the key in the URL fragment, a browser link viewer, and re-key on revoke. New Phase 6 (Sharing & links) and Phase 7 (Web: link viewer + admin console).
+- **Multi-cloud (Q4):** stores are registered at runtime in admin settings, with credentials encrypted under a server master key (F-2.6, F-2.7). Cross-cloud replication/failover moved to the backlog (D-27).
+- **Cloud-agnostic control plane (Q6):** portable building blocks only (containers, Helm, compose, any Postgres, SMTP, OTLP, pluggable key provider). Portability is proven on two clouds + on-prem k3s (D-29, F-9.1). The Azure-specific hosting decision (D-23) is superseded.
+- **Usage metering (Q1 edit):** daily per-account usage snapshots for future billing (D-31, F-3.8).
+- **Work directly on `main`, no PRs (Q10, D-30).** PR #1 closed. Guardrails and CLAUDE.md updated.
+- **Credentials rotated (Q18):** A1 done, so F-0.1 is unblocked.
+- PLAN renumbered: 94 items, 91 for v1.0. Desktop apps are now Phase 8, production readiness Phase 9, on-demand files Phase 10.
+**Decisions:** D-26 – D-31. D-09 and D-21 – D-24 superseded.
+**New open question:** Q21 (key model trade-off). Default applied.
+**Next:** F-0.1 (history purge + force-push, approved via Q18), then F-0.2 → F-0.3.
+
+## 2026-11-05 — Session 4 (build starts: F-0.1, F-0.2)
+**Goal:** Jon said "go". Purge leaked credentials, add secret scanning, create a clean `main`.
+**Done:**
+- **F-0.1 ✅** Backup bundle taken, then a full-history gitleaks scan (4 findings: AWS key, Azure key ×2 incl. committed build output, SSH private key). `git filter-repo` across all branches removed the key file, `chromedriver`, build output, NuGet package caches and `xcuserdata`, and redacted the AWS and Azure secret values (57 MB → 0.6 MB). Re-scan clean, and no secret value present in any object. Force-pushed `master`, `init` and `docs/plan-and-guardrails` (approved). Added `.gitleaks.toml`, `.githooks/pre-commit`, `scripts/setup-dev.sh`, `scripts/test-secret-scanning.sh` and the `secret-scan` workflow. CI run 42010508669 is green and shows all four self-test checks passing.
+- **F-0.2 (nearly):** `main` created with fresh history (docs, CLAUDE.md, .gitignore, .editorconfig, scanning). Legacy preserved on branch `legacy-2022`. Not ticked: the default branch must be switched by Jon (A5).
+**Decisions:** D-32: tags and repo-settings writes are blocked from Claude's environment, so legacy is kept as a branch and Jon handles settings and release triggers.
+**Discovered:** GitHub's read-only `refs/pull/1/head` still references pre-purge commits (A6, optional). Jon's local clone must be replaced (A8).
+**Blockers / needs Jon:** A5 (default branch), A8 (re-clone). A7 (delete old branches?) is optional.
+**Next:** F-0.3 solution skeleton & architecture tests. It doesn't depend on A5, so work continues while that's pending.
+
+## 2026-11-05 — Session 4 (continued: F-0.3, F-0.4)
+**Done:**
+- **F-0.3 ✅** `DataSynx.slnx` with all 15 src projects on .NET 10 (SDK 10.0.403), with warnings-as-errors, analyzers, NuGet audit, lock files and central package management. The new `DataSynx.Keys` project isolates the user key hierarchy so server projects can be forbidden from referencing it. `DataSynx.Architecture.Tests` enforces G1.2, G1.3, G3.1, G3.2, G3.6 and G3.7, with a planted-violation test per rule (24 tests). A planted breach in the real tree (Api → Keys) turned the suite red. The planted test also caught a G1.3 rule that would have silently passed (ArchUnitNET type-set predicates don't see framework types), and it was fixed.
+- **F-0.4 ✅** `ci.yml`: Linux runs `scripts/check.sh` (locked restore, Release build, tests, vulnerable-package check, secret scan) plus coverage on every push. macOS/Windows run on client/OS-specific changes, nightly and on manual runs. CI run 42011882128 is green on all three OSes with 24/24 tests each.
+- Test runner: xUnit v3 on Microsoft.Testing.Platform (set in `global.json`).
+**Environment notes:** Claude's workspace has no Docker daemon, so container-based integration tests (Postgres, MinIO, Azurite, fake-gcs) will run in CI. They can't be run locally by Claude.
+**Blockers / needs Jon:** A5 (default branch → F-0.2), A8 (re-clone).
+**Next:** F-0.5 (local dev environment: docker compose), then F-0.6 (observability/config baseline). Phase 1 can start in parallel.
+
+## 2026-11-05 — Session 4 (continued: F-0.5, F-0.6)
+**Done:**
+- **F-0.5 (Linux-proven, awaiting macOS check):** `compose.yaml` (PostgreSQL 18.6, SeaweedFS 4.52, Azurite 3.37.0, fake-gcs-server 1.56.1, Mailpit v1.33.0, all pinned, health-checked and bound to localhost), `Makefile` (setup/build/test/check/up/down/reset/smoke/logs), `scripts/dev-env-smoke.sh`, and a root README quickstart. The CI `dev-env` job (run 42012551886) brought the stack up, passed every smoke check, reset, and passed again. Not ticked until Jon confirms the macOS quickstart (A9).
+- **D-33:** MinIO's community edition is archived (no images since Oct 2025, repo archived Apr 2026), so SeaweedFS replaces it for dev, CI and the on-prem reference. Docs updated.
+- **F-0.6:** new `DataSynx.Hosting` project (OTel tracing/metrics/logging, OTLP export when configured, `TelemetryOptions` validated on start) wired into Api, Web, Workers and Agent. `tests/DataSynx.Testing` provides `LogLeakDetector`. New `DataSynx.Hosting.Tests` and `DataSynx.Api.Tests` (43 tests total) prove: invalid config fails start-up, DataSynx activity sources are exported, the detector catches canaries in messages/state/scopes/exceptions plus secret-shaped values, and the API logs nothing from secret config, bearer tokens or cookies even at Trace level. **F-0.6 ✅** (CI run 42013403142 green on all three OSes).
+**Phase 0 status:** F-0.1, F-0.3, F-0.4, F-0.6 done. F-0.2 waits on A5 (default branch), F-0.5 on A9 (macOS quickstart check).
+**Next:** Phase 1 (core formats & crypto), starting with F-1.1 FastCDC chunker.
+
+## 2026-11-05 — Session 5 (Phase 0 complete)
+**Done:**
+- Jon reported `make check` failing on macOS. `global.json` pinned SDK 10.0.403 exactly, and his Mac has an earlier .NET 10 band. Fixed in 0412e32: `10.0.100` + `latestFeature` (any .NET 10 SDK), and CI installs the latest 10.0.x.
+- Jon re-cloned (A8), ran the macOS quickstart successfully (A9) and set `main` as the default branch (A5).
+- **F-0.2 ✅ and F-0.5 ✅. Phase 0 is complete (6/6).**
+**Open (optional):** A6 (GitHub Support purge of PR #1 refs), A7 (delete old branches `master`, `init`, `docs/plan-and-guardrails`).
+**Next:** Phase 1, starting with F-1.1 FastCDC chunker.
+
+## 2026-11-05 — Session 6 (Phase 1 starts: F-1.1, F-1.2)
+**Done:**
+- **F-1.1 ✅** FastCDC chunker (normalised level 2, gear table v1, default 512 KiB/2 MiB/8 MiB), with golden vectors from an independent Python reference, property tests, a 1 GiB bounded-memory test and benchmarks (~1.5 GB/s). **Criterion revised:** "a 1-byte edit changes ≤ 2 chunks" isn't a FastCDC property. Measured distribution: median 1, p99 7, worst 17 small chunks, mean 1.31× average chunk re-uploaded. The criterion is now statistical on bytes re-uploaded (docs/benchmarks/F-1.1-chunker.md). The chunk-size study confirmed 2 MiB average.
+- **F-1.2 (pending CI):** BLAKE3 via the managed SIMD `Blake3` 3.0.2 package. All 35 official vectors pass (plain + keyed, full XOF). ~5.5 GB/s whole-file, ~3.8 GB/s keyed chunk IDs.
+**Incident:** c44cf45 was pushed while `scripts/check.sh` was failing (stale lock files after Core gained a dependency). The failure was hidden by command chaining in Claude's session, not by the check itself. Fixed in cb4b37b. Prevention: new `.githooks/pre-push` runs the full check and blocks the push on failure.
+**Next:** F-1.3 zstd compression.
+# Desktop Clients (macOS & Windows)
+
+## 1. Process model
+
+```mermaid
+flowchart LR
+  UI["DataSynx.Desktop<br/>(Avalonia UI process)"] <-- "gRPC over Unix domain socket<br/>(macOS) / named pipe (Windows)" --> AG["DataSynx.Agent<br/>(headless sync process)"]
+  EXT["Finder Sync ext (Swift) /<br/>Explorer integration"] <-- "local IPC" --> AG
+```
+
+- **The agent is headless and owns all state.** It runs per user and starts at login: `SMAppService` login item / LaunchAgent on macOS, a per-user startup entry on Windows. The UI can crash, restart or close without affecting sync.
+- The local IPC endpoint is accessible **only to the same OS user**. That means socket file permissions `0600` on macOS and a pipe ACL for the current SID on Windows. It is also authenticated with a per-boot random token stored in the user's keychain.
+- **About 95% of the code is shared .NET.** Platform-specific code sits behind small interfaces: `IFileSystemWatcher`, `IFileIdentity`, `ISecretStore`, `IPowerAndNetworkState`, `ILoginItem`, `IShellIntegration`.
+
+## 2. UI scope (shared Avalonia app)
+
+| Area | Features |
+|---|---|
+| Onboarding | Create account, log in (+ MFA), **recovery key display and confirmation** (must re-enter 3 random words), choose sync folder location, selective sync on first run |
+| Tray / menu bar | Status (up to date, syncing *n* files, paused, offline, error), current transfers with speed and ETA, pause/resume, open folder, recent activity |
+| Preferences | Account and devices (rename, revoke), sync folder move, selective sync, bandwidth limits, metered/battery pausing, start at login, ignore patterns, proxy settings |
+| Problems | Conflicts list, "can't sync" items (illegal names, permissions, symlinks) with explanations |
+| Sharing | Share dialog (invite by email, Viewer/Editor, can re-share, expiry), create and manage public links (expiry, password, download-only, access log), incoming invitations, *Shared with me*, contact key fingerprints and key-change warnings, open DataSynx links natively |
+| History | Per-file version history and restore; Trash browser and restore |
+| Security | Change password, view/regenerate recovery key (requires password), approve new device |
+
+The design language follows each OS's conventions (menu-bar extra on macOS, notification-area icon on Windows) with light and dark themes.
+
+## 3. macOS specifics
+
+- **Targets:** Apple Silicon and Intel (separate arm64/x64 builds, or a universal bundle). Minimum **macOS 14 Sonoma** (D-25), to be checked against .NET 10's support matrix in F-0.3.
+- **Sync folder:** `~/DataSynx` by default (user-movable). No Full Disk Access is needed.
+- **Keychain** stores the AMK, device private keys and refresh token, using `ThisDeviceOnly` accessibility.
+- **Finder Sync extension** (Swift, built with Xcode): status badges (synced / syncing / error / excluded) and a context menu (Share…, Copy link, View version history, Show in DataSynx, Exclude from sync). It talks to the agent over local IPC.
+- **Packaging:** `.app` bundle → signed with a Developer ID → **notarised** → DMG. Auto-update via **Velopack**.
+- Requires an **Apple Developer Program** membership for signing and notarisation. Jon is getting this before F-8.12 (D-25).
+
+## 4. Windows specifics
+
+- **Targets:** Windows 11 and Windows 10 22H2, x64 and arm64 (D-25).
+- **Sync folder:** `%USERPROFILE%\DataSynx` by default. Pinned to the Explorer navigation pane.
+- **Secrets:** DPAPI (CurrentUser scope) + Windows Credential Manager.
+- **Explorer integration:** sync-root registration via the Cloud Files API. That gives native status icons and a navigation-pane entry without legacy overlay-icon slots, which are limited to 15 system-wide and fought over by OneDrive and Dropbox. Context menu (Share…, Copy link, Version history) via an `IExplorerCommand` handler.
+- **Long paths** enabled in the app manifest. `\\?\` prefixes are used internally.
+- **Packaging:** Velopack `Setup.exe` (per-user install, no admin), code-signed with Azure Trusted Signing (D-25).
+
+## 5. Updates, crash reporting, telemetry
+- Velopack update channels: `stable` and `beta`. Delta updates. Signature verification before applying.
+- Crash reports and telemetry are **opt-in** and contain **no file names, paths or content**. Only counts, timings, error codes and versions. They go through the same OpenTelemetry pipeline.
+
+## 6. Build reality check
+- macOS client builds, the Finder extension, signing and notarisation **need macOS + Xcode**. The Windows client and Explorer integration need **Windows**.
+- Plan: **GitHub Actions** `macos-latest` and `windows-latest` runners build, test and package on pushes to `main` that touch client or OS-specific code, and nightly. Signing runs only on release tags, with secrets in GitHub encrypted secrets. Linux runs on everything (D-25).
+- Day-to-day, core, server and agent logic is built and tested on Linux. It's the same .NET code, and the OS-specific parts are behind interfaces with real implementations tested on the matching runner.
+# Encryption, Key Management & Sharing
+
+> Requirement: *"Encrypt at rest with no ability for the stored blobs to be decrypted without the client account."*
+> Plus (Q5): users can share files and folders with each other, with permissions, and create public links.
+>
+> This calls for **client-side, zero-knowledge, end-to-end encryption, with sharing done by handing over keys, never by giving the server access.** The DataSynx operator, the cloud providers, and anyone who steals the database plus every bucket still can't read file contents or names. Only the account holder and the people they explicitly share with (or anyone holding a public link) can.
+
+## 1. Threat model
+
+| Adversary | Has | Must NOT be able to |
+|---|---|---|
+| Cloud provider / bucket thief | All blobs | Read file contents or names; tamper undetected |
+| DataSynx operator / DB thief | Postgres + all blobs + server code + logs | Read contents or names; recover passwords; forge a file version undetected; read publicly linked files without the link |
+| Network attacker | Traffic (TLS 1.2+ everywhere) | Anything beyond TLS guarantees; replay a ticket beyond its TTL and scope |
+| Another DataSynx user | Their own account | Access anything not shared with them; learn whether another account holds a given file |
+| Former share recipient | Keys for what was shared, from before revocation | Fetch anything after revocation (server stops serving it). Read content created after the owner re-keys (§6.3). |
+| Stolen *unlocked* device | Device + OS session | **Out of scope.** An unlocked device is the user. Mitigation: remote revoke + key rotation. |
+
+**Accepted limitations (documented to users):**
+- The server sees: account emails; who shares with whom and which nodes are shared or linked; folder *structure* (node and parent IDs, not names); approximate sizes; change timestamps; IP addresses.
+- **Public-key substitution:** a malicious server could hand an owner the wrong public key for a recipient. Mitigations: keys are pinned on first use, there's a key-change warning, and users can compare safety-number fingerprints. A key-transparency log is backlog.
+- **Web link viewer:** a browser-based viewer is only as trustworthy as the JavaScript/WASM the server delivers. Mitigations: static, versioned, integrity-hashed assets, a strict Content-Security-Policy, published asset hashes, and desktop apps can open DataSynx links natively.
+- Anyone holding a **public link URL** can read what it points to. That's the purpose of a public link.
+
+## 2. Key hierarchy
+
+```mermaid
+flowchart TD
+  PW["Password<br/>(never leaves device)"] --> A2["Argon2id<br/>per-account salt + params"]
+  A2 --> ST["Stretched secret (64 B)"]
+  ST -- "HKDF 'dsx/auth/v1'" --> AUTH["AuthKey → sent to server<br/>(server stores peppered hash)"]
+  ST -- "HKDF 'dsx/kek/v1'" --> PKEK["Password KEK"]
+  RK["Recovery Key (24 words)"] -- "HKDF 'dsx/rkek/v1'" --> RKEK["Recovery KEK"]
+  PKEK -- wraps --> AMK["Account Master Key (AMK)<br/>random 256-bit"]
+  RKEK -- wraps --> AMK
+  AMK -- wraps --> IDK["Account identity keys<br/>X25519 (receive shares) + Ed25519 (sign)"]
+  AMK -- wraps --> ROOT["Root folder key"]
+  ROOT -- wraps --> FA["Folder key A"]
+  ROOT -- wraps --> FB["Folder key B"]
+  FA -- wraps --> F1["File key 1"]
+  FA -- wraps --> FC["Folder key C"]
+  FC -- wraps --> F2["File key 2"]
+  F1 -- "HKDF" --> CK["ContentKey · ChunkIdKey ·<br/>ManifestKey · VersionMacKey"]
+  FA -- "HKDF" --> NK["NameKey · NameIndexKey<br/>(for children's names)"]
+  IDK -. "sealed box" .-> SH["Share grant to another user<br/>(wraps folder key A)"]
+  LS["Link secret<br/>(in URL #fragment only)"] -. "HKDF → wraps" .-> FC
+```
+
+**Per-node key tree:** every folder and every file has its own random 256-bit **node key**, wrapped by its parent folder's key. The root folder key is wrapped by the AMK. This design lets any file or folder be shared, instantly and without re-encrypting anything. Handing over one node key gives access to that node and everything below it, and nothing else.
+
+| Key | Scope | Used for |
+|---|---|---|
+| AMK | Account | Wraps identity keys and the root folder key. Wrapped by Password KEK and Recovery KEK. |
+| Identity keys (X25519 + Ed25519) | Account | Receiving shares; signing share grants and file versions. Public halves published by the server. |
+| Device keys (X25519 + Ed25519) | Device | Approving a new device without a password; device-bound tokens. Private keys live in the OS keychain. |
+| Folder key | Folder | Wraps child node keys. Derives `NameKey` and `NameIndexKey` for its children's names. |
+| File key | File lineage | Derives `ContentKey`, `ChunkIdKey`, `ManifestKey` and `VersionMacKey`. Stays the same across versions, so versions de-duplicate. Copies made inside DataSynx reuse it, so copies de-duplicate too. |
+| Link secret | One public link | Wraps the linked node's key. Never sent to the server. |
+
+Notes:
+- **Server-side verification of AuthKey:** the server stores `HMAC-SHA256(serverPepper, AuthKey)`. The AuthKey is already Argon2id-stretched. The pepper comes from the server's secret provider, not the DB.
+- **Moves** re-wrap the moved node's key under the new parent and re-encrypt its name with the new parent's `NameKey`. That's a few hundred bytes, whatever the folder size.
+- On the device, the unwrapped AMK and identity private keys are cached in the OS keychain (macOS Keychain `ThisDeviceOnly`; Windows DPAPI, current user), so the agent can sync after reboot without a password prompt.
+
+## 3. Chunk IDs, chunk keys and de-duplication
+
+- **Chunk ID** = `BLAKE3-keyed(ChunkIdKey_file, plaintextChunk)`. It's keyed per file lineage, so the server can't test "does anyone have this known file?", and identical content in unrelated files produces unrelated IDs.
+- **Chunk key** = `HKDF(ContentKey_file, info = "dsx/chunk/v1" ‖ chunkId)`. Anyone holding the file key (owner, share recipients, link holders) can derive the key for any chunk of that file.
+- **Nonce** = **96-bit random per encryption, never derived.** zstd output isn't guaranteed byte-stable across versions, so a derived nonce could repeat with different plaintext under one key. That would be catastrophic for GCM.
+- **De-duplication scope = a file lineage:** all versions of a file, plus copies made inside DataSynx. An edit to a large file re-uploads only changed chunks, and copying a 50 GB file costs one manifest. Identical content added separately in two places is stored twice. That's the price of making every node shareable on its own without leaking across share boundaries (D-26).
+
+## 4. Formats (all versioned)
+
+### 4.1 Chunk envelope v1
+```
+offset  size  field
+0       4     magic "DSXC"
+4       1     format version (1)
+5       1     algorithm (1 = AES-256-GCM)
+6       1     flags (bit0 = zstd-compressed)
+7       1     key generation (incremented when a file is re-keyed, §6.3)
+8       12    nonce (random)
+20      n     ciphertext
+20+n    16    GCM tag
+AAD = bytes[0..20) ‖ chunkId(32)
+```
+
+### 4.2 Pack v1
+A concatenation of chunk envelopes plus a **plaintext footer** of `(chunkId, offset, length)`, footer length and magic `"DSXP"`. Chunk IDs are opaque keyed hashes, so the footer leaks nothing. Workers can compact packs without keys, and the chunk index can be rebuilt from storage alone.
+
+### 4.3 File manifest v1 (encrypted with `ManifestKey`)
+The ordered chunk list `(chunkId, plaintextLength)`, the whole-file BLAKE3 hash, size, mtime, POSIX mode / Windows attributes, and selected extended attributes. Manifests over 1 MiB (roughly files over 50 GB) are **paged** into encrypted manifest pages stored as blobs.
+
+### 4.4 Encrypted names
+`encName = AES-256-GCM(NameKey_parent, NFC(name))` with AAD = `nodeId ‖ parentId`.
+`nameIndex = HMAC-SHA256(NameIndexKey_parent, casefold(NFC(name)))` lets the server enforce case-insensitive uniqueness per folder without seeing names.
+
+### 4.5 Version integrity & authorship
+Each committed version carries:
+- `versionMac = HMAC(VersionMacKey, nodeId ‖ versionId ‖ manifestHash ‖ baseVersionId)`, which stops the server forging or splicing versions;
+- `authorSig = Ed25519(authorIdentityKey, same fields ‖ authorAccountId)`. Clients check that the author had edit permission at that time, using the owner-signed share grants (§6.1), and show who made each change.
+
+The server can still withhold or roll back versions. That's a documented limitation.
+
+### 4.6 Wrapped key record
+`wrapped = AES-256-GCM(wrappingKey, nodeKey)` with AAD = `"dsx/wrap/v1" ‖ nodeId ‖ wrappingKeyRef`, so a wrapped key can't be re-attached to another node.
+
+### 4.7 Share grant (sealed to recipient)
+`grant = { shareId, nodeId, permission, canReshare, recipientAccountId, recipientKeyFingerprint, expiresAt? }`, signed with the owner's Ed25519 key. `sealedNodeKey = X25519-ECDH(ephemeral, recipientX25519) → HKDF → AES-256-GCM(nodeKey)`, with AAD = hash(grant).
+
+## 5. Account lifecycle
+
+| Event | What happens to keys |
+|---|---|
+| Sign-up | Device creates AMK, Recovery Key, identity keys and root folder key. It uploads the verifier, wrapped AMK (×2), wrapped identity private keys, public identity keys and wrapped root key. The user **must confirm** they've saved the recovery key. |
+| Login on a new device | Derive AuthKey → authenticate (+ MFA) → receive the wrapped AMK → unwrap locally. Or approve from an existing device. |
+| Change password | Re-wrap AMK under the new Password KEK and replace the verifier. No data or shares are touched. |
+| Forgot password, has recovery key | Unwrap via Recovery KEK, set a new password, re-wrap. |
+| Forgot password, no recovery key, no logged-in device | **Data is unrecoverable** (D-20). Shares *received* are also lost, but the sharer can re-share. |
+| Revoke device | Refresh tokens invalidated immediately. Optional re-key of the account root (§6.3). |
+| Delete account | Shares the account granted are revoked. Metadata deleted. Blobs queued for GC. |
+
+## 6. Sharing
+
+### 6.1 Sharing with another DataSynx user
+1. The owner chooses a file or folder, recipient email(s) and a permission: **Viewer** (read) or **Editor** (read + write), optionally with **can re-share** and an **expiry**.
+2. The owner's client fetches the recipient's public identity keys. Keys are pinned on first use, and a change triggers a warning. Fingerprints can be compared in the app.
+3. The client seals the node key to the recipient (§4.7) and signs the grant. The server stores the share as *pending*. If the recipient doesn't have an account yet, they get an invite email, and the owner's agent completes the seal automatically once they've signed up.
+4. The recipient accepts. The shared item appears in their tree as a **mount** (by default under a top-level `Shared with me` folder, which they can move). Their agent unwraps the node key with their identity key and syncs the subtree like any other.
+5. Writes by editors are stored in the **owner's** storage and count against the **owner's** quota. Edits are signed (§4.5).
+6. **Permissions are enforced server-side** (viewers can't commit, nobody gets tickets outside their grants) and checked client-side via the signed grants.
+
+### 6.2 Public links
+1. The owner creates a link to a file or folder. The client generates a 256-bit **link secret S**.
+2. `LinkKEK = HKDF(S, "dsx/link-kek/v1")` wraps the node key. `LinkAuth = HKDF(S, "dsx/link-auth/v1")`, and the server stores only `SHA-256(LinkAuth)`. With an **optional password**, `S' = HKDF(S ‖ Argon2id(password, linkSalt))` replaces S in both derivations.
+3. URL: `https://<host>/l/<linkId>#<base64url(S)>`. **The `#fragment` is never sent to the server** by browsers.
+4. Opening the link: the web link viewer (or the desktop app) derives LinkAuth and presents it. The server checks it, plus expiry and revocation, and returns the wrapped node key, the encrypted subtree metadata and download tickets. Decryption happens in the browser or app.
+5. Because the link wraps the *node key*, **folder links are live**: they show the folder's current contents.
+6. Options: expiry date, password, download-only (no preview), revoke at any time (takes effect immediately). Access is logged for the owner (time, approximate location, no content).
+
+### 6.3 Revocation & re-keying
+- Revoking a share or link stops the server serving it immediately: no metadata, no tickets.
+- A former recipient may still hold keys for content they could reach before. The owner's client therefore **re-keys** the shared node: it generates a new node key (incremented key generation) and re-wraps direct children. New versions use the new keys. Existing chunks stay as they are. Optionally, the owner can run **"re-encrypt existing content"** as a background job (re-upload of the subtree).
+
+## 7. Implementation rules (also in GUARDRAILS)
+
+- All crypto goes through `DataSynx.Core.Crypto`, which exposes operations (`SealChunk`, `WrapNodeKey`, `SealShareGrant`, `DeriveLinkKeys`…), not primitives.
+- Every format has **golden test vectors**. A byte change means bumping the format version.
+- Secrets are held in `SecretBytes`, zeroed after use, never logged, never put in exceptions or telemetry.
+- Constant-time comparison for MACs, tags and verifiers.
+- **"Server is blind" test** (F-9.4): write files, names, shares and links containing canary strings, then scan every byte in Postgres, all blob stores and all server logs. It must find none. Link secrets must never appear in server access logs.
+- External cryptographic review before v1.0 (F-9.4).
+# Architecture Overview
+
+> Status: **accepted** (2026-11-05). See [DECISIONS.md](../DECISIONS.md).
+
+## 1. Design principles
+
+1. **The server is not trusted with content.** All encryption and decryption happen on the client. The server stores ciphertext and opaque identifiers only.
+2. **The server is not in the data path.** Clients move bytes directly to and from the cloud object store, using short-lived, scoped transfer tickets (pre-signed URLs) that the server issues. The server only coordinates metadata. This is how we get full bandwidth and horizontal scale without paying for traffic twice.
+3. **Cloud providers are interchangeable, and so is where the control plane runs.** Provider SDKs live behind one interface (`IBlobStore`) in one assembly per provider. Client code and all other server code never see a provider type. Stores are configured by admins at runtime. The control plane uses only portable building blocks (containers, PostgreSQL, SMTP, OTLP), so it runs on any cloud or on-premise (D-27, D-29).
+7. **Sharing hands over keys, never access to plaintext.** Every file and folder has its own key. Sharing seals that key to the recipient, and public links carry it in the URL fragment (D-26, D-28).
+4. **Stream everything.** Memory use stays fixed whatever the file size. No code path loads a whole file.
+5. **Content addressing and immutability.** Chunks and packs are immutable once written. Mutation happens only in metadata, which is versioned and append-only via a journal.
+6. **Every on-disk and wire format is versioned** from day one.
+
+## 2. System context
+
+```mermaid
+flowchart LR
+  subgraph Device["User device (macOS / Windows)"]
+    UI["DataSynx UI<br/>(tray app, settings, onboarding)"]
+    Agent["DataSynx Agent<br/>(sync engine, crypto, transfer)"]
+    FS[("Sync folder<br/>~/DataSynx")]
+    LDB[("Local state DB<br/>SQLite")]
+    KC[("OS keychain<br/>Keychain / DPAPI")]
+    Ext["OS integration<br/>Finder ext / Explorer"]
+    UI <-- "local gRPC (UDS / named pipe)" --> Agent
+    Ext <-- "local IPC" --> Agent
+    Agent <--> FS
+    Agent <--> LDB
+    Agent <--> KC
+  end
+
+  subgraph Control["DataSynx control plane (stateless, horizontally scaled)"]
+    API["DataSynx API<br/>ASP.NET Core · gRPC + REST"]
+    Workers["Background workers<br/>GC · compaction · scrub · usage metering"]
+    Web["DataSynx.Web<br/>public link viewer · admin console"]
+  end
+
+  Browser(["Browser<br/>link recipients · admins"]) --> Web
+  Browser == "encrypted packs (link downloads,<br/>decrypted in the browser)" ==> S3
+
+  PG[("PostgreSQL<br/>accounts · namespace · journal · chunk index")]
+
+  subgraph Clouds["Object storage (ciphertext only)"]
+    S3[("AWS S3 /<br/>S3-compatible")]
+    AZ[("Azure Blob")]
+    GCS[("Google Cloud<br/>Storage")]
+  end
+
+  Agent -- "metadata: commit, list changes,<br/>auth, transfer tickets (HTTPS/gRPC)" --> API
+  API -- "change notifications (server stream)" --> Agent
+  Agent == "encrypted packs<br/>(pre-signed PUT / ranged GET)" ==> S3
+  Agent == " " ==> AZ
+  Agent == " " ==> GCS
+  API <--> PG
+  Workers <--> PG
+  Workers -- "copy / delete ciphertext" --> Clouds
+```
+
+## 3. Components
+
+### Client side
+
+| Component | Tech | Responsibility |
+|---|---|---|
+| `DataSynx.Core` | .NET 10 class library | Chunking (FastCDC), hashing (BLAKE3), compression (zstd), the crypto primitive wrapper (`DataSynx.Core.Crypto`), file formats (chunk envelope, pack, manifest). No I/O to the network. Shared with the server where formats are needed. |
+| `DataSynx.Keys` | .NET 10 class library | **Client-side only.** The user key hierarchy: AMK, identity keys, per-node key tree, chunk-key derivation, share-grant sealing, link keys. Server projects are forbidden from referencing it (G1.2, enforced by architecture tests). |
+| `DataSynx.Sync` | .NET 10 class library | Local state DB, file-system watching, three-tree reconciliation, planner, conflict handling. |
+| `DataSynx.Transfer` | .NET 10 class library | Upload and download pipelines, pack builder, adaptive concurrency, priority lanes, resume. Executes provider-agnostic transfer tickets. |
+| `DataSynx.Agent` | .NET 10 executable | Headless background process. Hosts Sync and Transfer, talks to the API, and exposes a local gRPC API to the UI. Runs per user. |
+| `DataSynx.Desktop` | Avalonia UI (.NET) | One shared UI codebase for macOS and Windows: tray/menu-bar, onboarding, login, recovery key, preferences, activity, conflicts, version history, devices, **sharing and links**. |
+| macOS integration | Swift (small) | Finder Sync extension (badges, context menu). Post-v1.0: File Provider extension for on-demand files (D-16). |
+| Windows integration | .NET + Win32 (CsWin32) | Explorer status icons and context menu. Post-v1.0: Cloud Files API placeholders for on-demand files (D-16). |
+
+### Server side
+
+| Component | Tech | Responsibility |
+|---|---|---|
+| `DataSynx.Protocol` | Protobuf / gRPC contracts | Versioned client↔server API (keeps the original project's name). |
+| `DataSynx.Api` | ASP.NET Core (.NET 10) | Accounts, auth, devices, namespace/journal, commit protocol, chunk index, transfer-ticket issuance, change notifications, **sharing, public links, admin API**. Stateless. |
+| `DataSynx.Storage` | .NET 10 library | `IBlobStore` contract plus the conformance test suite. |
+| `DataSynx.Storage.S3` / `.Azure` / `.Gcs` / `.FileSystem` | Provider SDKs | The **only** assemblies allowed to reference a cloud SDK. |
+| `DataSynx.Hosting` | .NET 10 class library | Shared bootstrap for every process (Api, Workers, Web, Agent): OpenTelemetry over OTLP, start-up validation of configuration. |
+| `DataSynx.Workers` | .NET worker service | Garbage collection, pack compaction, integrity scrubbing, quota recalculation, daily usage metering. |
+| `DataSynx.Web` | Static web app + ASP.NET Core host | **Public link viewer** (opens links in any browser, decrypting client-side with the key from the URL fragment) and **admin console** (stores, profiles, tiers, users, flags, usage export, link takedown). Tech chosen in spike F-7.1. |
+| PostgreSQL | Any PostgreSQL 16+, managed or self-hosted (D-29) | System of record for metadata. LISTEN/NOTIFY fans change notifications out across API instances. |
+
+## 4. End-to-end flows (summary)
+
+### 4.1 Uploading a changed file
+1. The watcher reports a change. The agent waits for the file to settle, then plans an upload.
+2. The file is streamed through **chunk → keyed-hash → (dedupe check) → compress → encrypt** in a bounded pipeline.
+3. The agent asks the API "which of these chunk IDs don't you have?" (batched). Only missing chunks continue.
+4. Missing chunks are appended to **packs** (around 32 MiB). For each pack the API issues an upload ticket for the account's storage placement. The agent `PUT`s directly to the cloud.
+5. The agent **commits** a new file version: an encrypted manifest, plaintext chunk-ID references for refcounting, and the base version it edited from. The API checks the base version (optimistic concurrency), writes the journal entry and notifies the account's other devices.
+
+### 4.2 Receiving a change on another device
+1. The device holds a server stream open. On notification it pulls changes since its cursor.
+2. It decrypts the names and manifest, works out which chunks it lacks locally, and requests download tickets (ranged GETs into packs, with adjacent ranges merged).
+3. It decrypts, decompresses and verifies each chunk, assembles the file in a temp location on the same volume, checks the whole-file hash, then swaps it into place atomically.
+
+### 4.3 Sharing a folder
+1. The owner's client fetches the recipient's public identity key, seals the folder's node key to it, signs the grant and sends it.
+2. The recipient accepts. The folder mounts in their tree and their agent syncs it like any other folder. Edits by editors land in the owner's storage and are signed by their author.
+3. Public links carry a secret in the URL `#fragment` that unlocks the node key in the browser. The server never sees it. Details: [encryption.md §6](encryption.md#6-sharing).
+
+### 4.4 Small edit latency path
+For a small change to a small file, the target is **about 1–2 seconds** from save on device A to updated file on device B (same region). See [sync-and-transfer.md](sync-and-transfer.md#latency) for the budget.
+
+## 5. Repository layout (target)
+
+```
+/docs                     ← this folder
+/src
+  /DataSynx.Core
+  /DataSynx.Keys            (client-side only: user key hierarchy — never referenced by server projects, G1.2)
+  /DataSynx.Protocol
+  /DataSynx.Sync
+  /DataSynx.Transfer
+  /DataSynx.Agent
+  /DataSynx.Desktop        (Avalonia)
+  /DataSynx.Api
+  /DataSynx.Storage
+  /DataSynx.Storage.S3
+  /DataSynx.Storage.Azure
+  /DataSynx.Storage.Gcs
+  /DataSynx.Storage.FileSystem
+  /DataSynx.Workers
+  /DataSynx.Hosting         (shared telemetry + config bootstrap)
+  /DataSynx.Web            (link viewer + admin console)
+  /native
+    /macos/FinderSync      (Swift / Xcode)
+    /windows/ShellIntegration
+/tests
+  /DataSynx.Architecture.Tests   (guardrail enforcement: G1.2, G1.3, G3.1, G3.2, G3.6, G3.7)
+  /DataSynx.Core.Tests
+  /DataSynx.Storage.Conformance
+  /DataSynx.Api.Tests
+  /DataSynx.Sync.Tests
+  /DataSynx.E2E            (multi-device simulations against a real server + real/emulated stores)
+  /DataSynx.Benchmarks
+/deploy                    (docker compose, Helm chart, reference Terraform — any cloud or on-prem)
+/legacy                    (removed from main; preserved via git tag — see assessment)
+```
+
+## 6. Technology choices (summary)
+
+The full rationale is in [DECISIONS.md](../DECISIONS.md).
+
+| Concern | Choice |
+|---|---|
+| Language/runtime | C# on **.NET 10 LTS** (supported to Nov 2028) |
+| Desktop UI | **Avalonia** (one codebase for macOS + Windows), with small native extensions |
+| Client↔server API | **gRPC over HTTP/2** (Protobuf). Server streaming for notifications. |
+| Data transfer | **Direct to cloud** via pre-signed URLs / SAS / signed URLs. HTTP/2 where the provider supports it. |
+| Metadata DB | **PostgreSQL** (replaces MongoDB) |
+| Client local DB | **SQLite** |
+| Chunking | **FastCDC** content-defined chunking (min 512 KiB / avg 2 MiB / max 8 MiB, tuned in F-1.1) |
+| Hashing | **BLAKE3** (keyed mode for chunk IDs) |
+| Compression | **zstd** (level 3 default; skipped for incompressible data) |
+| Encryption | **AES-256-GCM** (.NET built-in, hardware accelerated). **Argon2id** and **X25519/Ed25519** via libsodium. **HKDF-SHA256**. |
+| Auto-update | **Velopack** (macOS + Windows) |
+| Observability | OpenTelemetry (OTLP, vendor-neutral) |
+| Deployment | OCI containers · Helm chart (any Kubernetes) · docker compose (single host / on-prem) |
+| Server secrets | `IServerKeyProvider`: file/env/K8s secrets, optional Vault / cloud KMS adapters |
+| Email | SMTP (any provider) |
+| Web | Link viewer + admin console; Blazor WASM vs TypeScript decided in F-7.1 |
+| CI | GitHub Actions (Linux for core/server; macOS and Windows runners for clients) |
+# Server, Accounts & Operations
+
+## 1. API surface (`DataSynx.Protocol` v1, gRPC)
+
+| Service | RPCs |
+|---|---|
+| `AccountService` | `PreLogin(email) → kdfParams, salt` (returns stable fake params for unknown emails to prevent enumeration) · `Register` · `VerifyEmail` · `Login(email, authKey, deviceInfo) → mfaChallenge \| session` · `CompleteMfa` · `Refresh` · `Logout` · `ChangePassword(newVerifier, newWrappedAmk)` · `RecoverWithRecoveryKey` · `GetAccount` · `DeleteAccount` |
+| `DeviceService` | `ListDevices` · `RenameDevice` · `RevokeDevice` · `RequestDeviceApproval` / `ApproveDevice` (AMK wrapped to the new device's X25519 key) |
+| `MfaService` | `BeginTotpEnrollment` · `ConfirmTotp` · `DisableTotp` · `RegenerateBackupCodes` |
+| `NamespaceService` | `GetSnapshot(cursor?) → paged` · `ListChanges(cursor, limit) → changes + newCursor (+ inline download tickets for small files)` · `WatchChanges(cursor) → stream of "changed" signals` · `Commit(ops[]) → results` · `GetVersions(nodeId)` · `RestoreVersion` · `ListTrash` · `Restore` · `PurgeFromTrash` |
+| `TransferService` | `PrepareUpload(chunkIds[], packPlan) → missing chunkIds + pack upload tickets` · `ConfirmPack(packId, footerSummary, checksum)` · `GetDownloadTickets(chunkIds[] \| packRanges[])` · `GetManifestPage` |
+| `QuotaService` | `GetUsage` |
+| `KeyDirectoryService` | `GetPublicIdentity(accountId \| email)` · `PublishIdentity` · `GetIdentityHistory` (for key-change warnings) |
+| `SharingService` | `CreateShare(nodeId, recipients[], permission, canReshare, expiry, sealedGrants[])` · `ListShares(owned \| received)` · `AcceptShare` · `DeclineShare` · `UpdateShare` · `RevokeShare` · `CompletePendingShare` (after an invitee signs up) |
+| `LinkService` | `CreateLink(nodeId, wrappedNodeKey, authVerifier, options)` · `ListLinks` · `UpdateLink` · `RevokeLink` · `GetLinkAccessLog` · `OpenLink(linkId, linkAuth) → wrapped node key + subtree + tickets` (anonymous, rate-limited) |
+| `AdminService` | Stores (`Add`/`Update`/`Disable`/`Probe`) · Profiles · Tiers & quotas · Users (`Search`/`Suspend`/`OverrideQuota`/`GetUsage`) · Feature flags · `ExportUsage` · `TakedownLink` · Health. Admin principals only, MFA required, fully audited. |
+
+REST/JSON is exposed only for health checks, email-verification and invite links, the server-proxied file-system blob endpoint, and (via gRPC-Web) the browser link viewer and admin console.
+
+**Auth tokens:** access token = short-lived (15 min) signed JWT (ES256) scoped to account + device. Refresh token = opaque 256-bit random, **stored hashed**, rotated on every use, with reuse detection that revokes the session family. Tokens are bound to the device ID.
+
+## 2. Database schema (PostgreSQL, sketch)
+
+```
+accounts(id, email_ci UNIQUE, email_verified_at, kdf_params jsonb, kdf_salt,
+         auth_verifier, wrapped_amk_pw, wrapped_amk_recovery,
+         identity_x25519_pub, identity_ed25519_pub, wrapped_identity_priv, wrapped_root_key,
+         storage_profile_id, tier, quota_bytes, suspended_at, created_at, deleted_at)
+identity_key_history(account_id, x25519_pub, ed25519_pub, valid_from)
+devices(id, account_id, name, platform, x25519_pub, ed25519_pub, created_at, last_seen_at, revoked_at)
+sessions(id, account_id, device_id, refresh_hash, family_id, expires_at, revoked_at)
+mfa_totp(account_id, secret_enc, confirmed_at) ; mfa_backup_codes(account_id, code_hash, used_at)
+
+nodes(account_id, node_id, parent_id, kind, enc_name, name_index, current_version_id,
+      wrapped_key, key_generation, deleted_at, PRIMARY KEY(account_id, node_id),
+      UNIQUE(account_id, parent_id, name_index) WHERE deleted_at IS NULL)
+versions(account_id, version_id, node_id, base_version_id, manifest_inline bytea NULL,
+         manifest_blob_ref NULL, size_bytes, enc_mtime, version_mac, author_account_id,
+         author_sig, device_id, created_at, expires_at)
+version_chunks(account_id, version_id, chunk_id)          -- refcount source
+journal(account_id, seq bigint, op, node_id, version_id, device_id, created_at,
+        PRIMARY KEY(account_id, seq))                    -- seq allocated per account in-txn
+
+chunks(account_id, chunk_id, pack_id, offset, length, refcount, pinned_until,
+       PRIMARY KEY(account_id, chunk_id))
+packs(pack_id, account_id, size_bytes, live_bytes, state, created_at)
+pack_locations(pack_id, store_id, object_key, state, verified_at)
+stores(id, provider, display_name, config jsonb, enc_credentials, state, probed_at)   -- admin-managed
+storage_profiles(id, name, write_store_id, is_default)
+shares(id, owner_account_id, node_id, recipient_account_id NULL, recipient_email_ci,
+       permission, can_reshare, sealed_grant, grant_sig, status, expires_at, created_at, revoked_at)
+mounts(account_id, mount_node_id, share_id)              -- where a received share appears
+links(id, owner_account_id, node_id, wrapped_node_key, auth_verifier, password_salt NULL,
+      download_only, expires_at, revoked_at, taken_down_at, created_at)
+link_access_log(link_id, at, ip_prefix, user_agent_class, bytes)
+usage_daily(account_id, day, logical_bytes, physical_bytes, upload_bytes, download_bytes, link_bytes)
+admins(id, email_ci, auth_verifier, totp_secret_enc, role, disabled_at)
+admin_audit(id, admin_id, action, target, at, ip)
+feature_flags(key, value jsonb)
+audit_log(id, account_id, device_id, event, ip, at)
+```
+
+Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `account_id` once volume warrants it. Migrations use EF Core migrations (schema) and Npgsql/Dapper on hot paths.
+
+**Disaster recovery note:** encrypted manifests and packs live in object storage. On top of that, a nightly job writes an **encrypted-at-rest export of each account's namespace metadata** (already opaque to us) to the blob store. Combined with Postgres PITR backups, this means losing the database is never the same as losing the data.
+
+## 3. Abuse & safety controls
+Rate limits per IP and per account (login, PreLogin, register). Exponential lockout on failed logins. Email verification required before upload. Quota enforced at `PrepareUpload` and `Commit`. Audit log of security events (login, new device, MFA change, password change, recovery, device revoke, share/link created or revoked), surfaced to the user in the app. Public-link endpoints are rate-limited per link and per IP. Admins can take down a link reported for abuse without seeing its content. Account deletion takes effect after a 7-day cancellation window.
+
+## 4. Deployment (cloud-agnostic, D-29)
+
+The control plane runs **anywhere containers and PostgreSQL run**: any public cloud or on-premise. Sized and load-tested for 10k accounts, 1M files per account and 100 TB total (D-25).
+
+| Concern | Portable choice | Optional cloud-native swap-ins |
+|---|---|---|
+| Compute | OCI images for `Api`, `Workers`, `Web` | AKS / EKS / GKE / Container Apps / ECS / Cloud Run |
+| Packaging | **Helm chart** (any Kubernetes incl. on-prem k3s/RKE) and **docker compose** (single host) | — |
+| Database | PostgreSQL 16+ (self-hosted or managed) | Azure Flexible Server, RDS, Cloud SQL |
+| Notifications fan-out | Postgres LISTEN/NOTIFY | — |
+| Secrets & master key | `IServerKeyProvider`: file / env / K8s secret | HashiCorp Vault, Azure Key Vault, AWS KMS, GCP KMS |
+| Email | SMTP | any SMTP relay (SES, ACS, SendGrid, Postfix…) |
+| TLS / ingress | Any reverse proxy or ingress with HTTP/2 (nginx, Traefik, Caddy, cloud LB) | — |
+| Telemetry | OTLP | any OTLP backend |
+| Object storage | Configured by admins at runtime (S3 / S3-compatible, Azure Blob, GCS, file system) | — |
+
+- Dev: `make up` (docker compose) with Postgres, SeaweedFS (S3), Azurite, fake-gcs-server and Mailpit. One command brings up a working stack, and `make smoke` proves it.
+- Reference Terraform for one managed Kubernetes + Postgres per major cloud. These are examples, not requirements.
+- **Proof of portability (F-9.1):** the full E2E suite runs green on two different clouds and on an on-prem k3s install.
+- Zero-downtime deploys: rolling, with DB migrations backward-compatible for one release (expand → migrate → contract).
+
+## 5. Observability
+- OpenTelemetry traces, metrics and structured logs from API, workers and (opt-in) agents.
+- **Log hygiene enforced by tests:** no tokens, keys, emails in non-audit logs, and nothing that could be a filename (names are ciphertext anyway, and are never logged).
+- SLOs: API availability 99.9%, commit p95 < 150 ms, notification fan-out p95 < 500 ms, small-edit end-to-end p95 < 5 s (measured by a synthetic canary client).
+- Dashboards and alerts for error rate, latency, GC backlog, scrub failures, quota anomalies and public-link abuse. A reference Prometheus/Grafana/Loki/Tempo bundle ships with the Helm chart, and any OTLP backend works.
+
+## 6. Background workers
+| Worker | Purpose |
+|---|---|
+| GC | Expire versions past retention, decrement refcounts, mark dead chunks |
+| Compaction | Rewrite packs < 50% live; delete old packs after the 7-day grace period |
+| Scrub | Sample and verify pack existence, size and checksum; alert on any mismatch |
+| Store migration | Admin-triggered copy of an account's packs to another store, then location switch |
+| Usage metering | Daily `usage_daily` snapshot per account (logical/physical bytes, transfer and link bytes), kept 24 months (D-31) |
+| Re-encrypt (optional) | Owner-requested background re-upload after a revocation (runs on the owner's agent, not the server) |
+| Upload janitor | Remove packs uploaded but never confirmed (after 24 h) |
+| Quota | Recalculate usage nightly; reconcile against incremental counters |
+# Storage Efficiency & Multi-Cloud Backend
+
+## 1. From file to stored bytes
+
+```mermaid
+flowchart LR
+  F["File (any size)"] --> C["FastCDC chunker<br/>min 512 KiB · avg 2 MiB · max 8 MiB"]
+  C --> H["Keyed BLAKE3<br/>→ chunkId"]
+  H --> D{"Server already<br/>has chunkId?"}
+  D -- yes --> R["Reference only<br/>(no upload)"]
+  D -- no --> Z["zstd (skip if<br/>incompressible)"]
+  Z --> E["AES-256-GCM<br/>chunk envelope"]
+  E --> P["Pack builder<br/>~32 MiB packs"]
+  P --> U["PUT via transfer ticket<br/>→ chosen cloud"]
+```
+
+### 1.1 Content-defined chunking (why not fixed blocks)
+The original code split files into fixed 4 MB blocks keyed by position. With fixed blocks, inserting one byte near the start of a file shifts every later block, so the whole file is re-uploaded. **FastCDC** cuts chunk boundaries based on content (a rolling gear hash). After an insert or delete, only the one or two chunks around the edit change. Large files with small edits (VM images, PSTs, databases, video project files) re-upload megabytes rather than gigabytes.
+
+Parameters (min 512 KiB / avg 2 MiB / max 8 MiB) are the starting point. F-1.1 benchmarks dedup ratio against throughput on a representative corpus and fixes them. The values are recorded in the chunker's format version, so they can never change silently.
+
+### 1.2 De-duplication
+- Scope: **per file lineage** (D-26; see [encryption.md §3](encryption.md#3-chunk-ids-chunk-keys-and-de-duplication)): within a file, across all its versions, across copies made inside DataSynx, and across every device and share participant.
+- Not across unrelated files: identical content added separately in two places is stored twice. That keeps every file and folder independently shareable.
+- Mechanism: the server keeps a chunk index `(accountId, chunkId) → (packId, offset, length)`. Before uploading, clients ask in batches of up to 10,000 IDs which chunks are missing.
+- Renames and moves upload nothing. Copying a 50 GB file within DataSynx costs one manifest.
+
+### 1.3 Compression
+zstd level 3 by default. Each chunk is compressed and kept compressed **only if it saves at least 5%**. Already-compressed formats (jpg, mp4, zip, …) are detected cheaply: a fast trial compression of the first 64 KiB decides, so we don't burn CPU. Compression happens before encryption, because ciphertext doesn't compress.
+
+### 1.4 Packs (why not one object per chunk)
+Storing each small chunk as its own object means high per-request cost, high per-object overhead at the provider, and painful latency when syncing thousands of small files. Instead chunks are written into **packs**:
+- Target pack size **32 MiB**. A pack is flushed when it's full **or** when the upload queue has nothing more for it right now. A single small file edit is never held back waiting for a pack to fill.
+- A chunk from a large file and a hundred tiny files' chunks all travel the same way.
+- Downloads use **HTTP range GETs** into packs. Adjacent ranges are merged into a single request.
+- Packs are immutable. Object keys are random (`p/<accountShard>/<packId>`) and never derived from content or names.
+
+### 1.5 Garbage collection & compaction
+- Every committed version records the set of chunk IDs it references. Chunk refcounts are kept transactionally.
+- When a version expires from history and refcounts drop to zero, chunks become **dead bytes** within their packs.
+- **Compaction** worker: when a pack's live ratio falls below 50%, its live chunk envelopes are copied byte for byte into a new pack, the index is updated, and the old pack is deleted after a **grace period (7 days)**. **No keys are needed.** Envelopes are self-contained and the pack footer is plaintext.
+- Upload/GC race: a chunk the server has reported as "present" is **pinned** for 24h, so a concurrent GC can't delete it before the client's commit lands.
+
+## 2. Multi-cloud abstraction
+
+### 2.1 The contract
+
+```csharp
+public interface IBlobStore
+{
+    StoreId Id { get; }                          // e.g. "aws-euw2-primary"
+    BlobStoreCapabilities Capabilities { get; }  // presign support, max single PUT, checksum algo, ranged GET
+
+    // Data plane — issued to clients, executed by a generic HTTP transfer executor
+    Task<TransferTicket> CreateUploadTicketAsync(BlobKey key, long length, BlobChecksum checksum, TimeSpan ttl, CancellationToken ct);
+    Task<TransferTicket> CreateDownloadTicketAsync(BlobKey key, ByteRange? range, TimeSpan ttl, CancellationToken ct);
+
+    // Control plane — used by server workers only (never handles plaintext)
+    Task<BlobInfo?> HeadAsync(BlobKey key, CancellationToken ct);
+    Task<Stream> OpenReadAsync(BlobKey key, ByteRange? range, CancellationToken ct);
+    Task WriteAsync(BlobKey key, Stream content, long length, BlobChecksum checksum, CancellationToken ct);
+    Task DeleteAsync(BlobKey key, CancellationToken ct);
+    IAsyncEnumerable<BlobInfo> ListAsync(string prefix, CancellationToken ct);
+}
+
+public sealed record TransferTicket(
+    HttpMethod Method, Uri Url,
+    IReadOnlyDictionary<string, string> Headers,   // e.g. x-ms-blob-type, x-amz-checksum-sha256, Content-MD5
+    DateTimeOffset ExpiresAt);
+```
+
+The client only ever sees `TransferTicket`: a method, a URL and some headers. **The client has no idea which cloud it's talking to.** That is how "DataSynx code is consistent irrespective of storage provider" is enforced structurally rather than by convention.
+
+### 2.2 Providers
+
+| Provider | Assembly | Upload ticket | Download ticket | Integrity header |
+|---|---|---|---|---|
+| AWS S3 + S3-compatible (SeaweedFS, Ceph RGW, Garage, R2, B2, Wasabi) | `DataSynx.Storage.S3` | Pre-signed `PUT` | Pre-signed `GET` + `Range` | `x-amz-checksum-sha256` |
+| Azure Blob | `DataSynx.Storage.Azure` | Blob SAS, `PUT` with `x-ms-blob-type: BlockBlob` | SAS `GET` + `Range` | `Content-MD5` / CRC64 |
+| Google Cloud Storage | `DataSynx.Storage.Gcs` | V4 signed URL `PUT` | V4 signed `GET` + `Range` | `x-goog-hash` (crc32c) |
+| Local file system | `DataSynx.Storage.FileSystem` | Server-proxied URL (`/blob/{ticket}`) | Server-proxied | SHA-256 |
+
+The file-system provider is for development, tests and self-hosting. It uses the **same ticket shape**, so the client path is identical.
+
+### 2.3 Conformance suite
+`DataSynx.Storage.Conformance` is one test suite that every provider must pass, run against real emulators in CI: **SeaweedFS** (S3), **Azurite** (Azure), **fake-gcs-server** (GCS), and the local FS. Coverage includes ticket expiry, checksum rejection of corrupted uploads, ranged reads, missing-object behaviour, list paging, delete idempotency, and large objects. A provider isn't "done" until it passes 100%. Nightly jobs also run the suite against real AWS, Azure and GCP test accounts.
+
+### 2.4 Store registry & storage profiles (D-27)
+- **Stores are configured in the admin console** (or admin API), not in code or deployment files. An admin picks a provider type and enters its endpoint, bucket/container, region and credentials (or chooses workload identity where the host supports it). The server runs a connectivity and permission probe before saving.
+- Store credentials are **encrypted at rest** under the server master key from `IServerKeyProvider` (F-2.6). Changes hot-reload across API and worker instances (Postgres NOTIFY), with no restart.
+- A **storage profile** names the store new packs are written to. Profiles are assigned per tier or per account (e.g. data residency: UK customers → a UK region), with a system default.
+- Each pack records the store it lives in (`pack_locations`), so changing a profile only affects new data. Existing data stays readable from its original store.
+- **Migration** between stores (e.g. moving an account from Azure to an on-prem S3-compatible store) is an admin-triggered background copy of ciphertext, followed by a location switch. No decryption, no client involvement.
+- *Backlog:* keeping a live replica in a second store with automatic read failover. The `pack_locations` model already allows several locations per pack.
+
+### 2.5 Credentials
+Provider credentials come only from the admin-managed store registry (encrypted at rest), or from the host's workload identity (AWS IAM role, Azure Managed Identity, GCP Workload Identity) where available. In development they come from `dotnet user-secrets` or a git-ignored `.env`. **Never** from source code. CI runs secret scanning (gitleaks), and a committed credential fails the build. (The legacy repo contains hard-coded AWS, GCP and SSH credentials. See the assessment.)
+
+### 2.6 Defence in depth
+Buckets: private, block public access, a **CORS rule allowing GET/HEAD from the DataSynx web origin only** (needed for the browser link viewer to download directly; checked by the admin store probe), provider-side SSE enabled (on top of our E2EE), versioning off (we manage immutability), lifecycle rule to abort incomplete multipart uploads after 1 day, access logging on.
+# Sync Engine & Transfer Engine
+
+## 1. Sync model
+
+### 1.1 Server side: namespace + journal
+- Each account has one **namespace**: a tree of **nodes** (folders and files) with stable `nodeId`s (UUIDv7).
+- Every change is an entry in an append-only **journal** with a strictly increasing per-account sequence number (`seq`). A client's position is its **cursor**.
+- File content changes create a new immutable **version** (manifest + chunk refs). Renames and moves change only `parentId`/`encName`, never content.
+- Deletes are **tombstones**. The node goes to Trash and keeps its versions for the retention period (**30 days** by default, configurable per tier, D-25), so it can be restored.
+
+### 1.2 Client side: three trees (merge base)
+The agent stores three views of the namespace in SQLite:
+
+| Tree | Meaning |
+|---|---|
+| **Remote** | The server's state as of our cursor |
+| **Local** | What is on disk, as last observed |
+| **Synced** | The last state on which Local and Remote agreed (the merge base) |
+
+The **planner** diffs Local vs Synced and Remote vs Synced per node and emits operations:
+
+| Local vs Synced | Remote vs Synced | Action |
+|---|---|---|
+| changed | unchanged | upload / remote move / remote delete |
+| unchanged | changed | download / local move / local delete |
+| changed | changed, same content | adopt, no transfer |
+| changed | changed, different | **conflict** → keep both |
+| deleted | changed | resurrect: remote edit wins, file is re-downloaded |
+| changed | deleted | resurrect: local edit is re-uploaded |
+
+This model is the industry-standard approach for sync engines (it's how Dropbox's rewritten "Nucleus" engine works). It makes sync **convergent and restart-safe**: after a crash the planner re-derives what's left from the three trees, with no fragile in-memory state.
+
+### 1.3 Commit protocol (optimistic concurrency)
+`Commit(ops[])` is atomic. Each op carries the `baseVersionId`/`baseSeq` it was derived from. If the server's current state for that node differs, the op is rejected with `CONFLICT` and the current state. The client then fetches, re-plans, and either merges or writes a conflicted copy. The server never silently picks a winner. (The legacy engine used "newest timestamp wins", which loses data when clocks drift.)
+
+### 1.4 Conflicts
+Both versions are kept. The incoming remote version takes the original name. The local one is renamed `Report (Jon's MacBook Pro conflicted copy 2026-11-04).docx` and uploaded as a new file. Conflicts appear in the UI.
+
+### 1.5 Detecting local changes
+- **Watchers are hints, scans are truth.** FSEvents (macOS) and ReadDirectoryChangesW (Windows) mark paths dirty. A reconciliation scan of dirty subtrees confirms them. A full scan runs at startup, on watcher overflow, and periodically (default every 6h) as a safety net.
+- A file is considered changed when `(size, mtime, fileId)` differs from the local DB. Content is only re-hashed when those differ, which keeps rescans of millions of files cheap.
+- **Settling:** a file is only read once it's been stable for a short window (300 ms, extended while it's still growing). On Windows the agent opens with share-deny-write, and backs off if the file is locked. After reading, the agent re-stats. If the file changed mid-read, the result is discarded and retried.
+- **Move detection:** match by file ID (inode on APFS, `FileId` on NTFS) so renames and moves never re-upload.
+
+### 1.6 Cross-platform name and path rules
+- Names are stored **NFC-normalised**. macOS paths are NFD on disk, so they're mapped on read and write.
+- Folders are **case-insensitive / case-preserving** across the namespace. The server enforces uniqueness via the `nameIndex` HMAC.
+- Names illegal on Windows (`<>:"/\|?*`, trailing dot or space, `CON`, `PRN`, `AUX`, `NUL`, `COM1`…) are synced, but **not materialised** on Windows. The UI lists them as "can't sync on this device" rather than renaming the user's files.
+- Windows long paths (> 260 chars) are supported via `\\?\` paths.
+- **Default ignore list**: `.DS_Store`, `Thumbs.db`, `desktop.ini`, `~$*` (Office lock files), `.~lock.*`, `*.tmp` inside the sync root, and `Icon\r`. The list is user-extendable.
+- **Symlinks** are not followed. They're shown as unsynced in v1 (D-15).
+
+### 1.7 Safety rails
+- **Never destroy local data that the server doesn't have.** A remote delete or overwrite of a file with unsynced local edits becomes a conflict, never a loss.
+- Local deletes caused by sync go to a **local DataSynx cache/trash** (kept 7 days), not straight to oblivion.
+- **Mass-delete guard:** if a local change set would delete more than 1,000 files or more than 25% of the namespace, sync pauses and the UI asks the user to confirm. This protects against an unmounted drive or a script gone wrong.
+- Downloads are written to a temp file on the same volume, verified against the manifest's whole-file hash, then swapped in atomically (`rename`/`ReplaceFile`).
+
+### 1.8 Selective sync
+Users can exclude folders on a device. Excluded folders stay in the Remote tree but are never materialised locally. Local deletion of a folder because it was excluded is not a "delete".
+
+### 1.9 On-demand files (post-v1.0, D-16)
+This comes after v1.0, as Phase 10. It uses Apple's **File Provider** (`NSFileProviderReplicatedExtension`) and Windows' **Cloud Files API** (placeholders that hydrate on open). The three-tree engine is designed to support it: "Local" gains a *dehydrated* state. Nothing earlier in the plan needs rework.
+
+### 1.10 Shared folders (mounts)
+- A received share appears as a **mount node** in the recipient's tree (default under `Shared with me`, which the user can move). The agent treats a mount like any folder, using the shared node key to reach its subtree.
+- The change feed and download tickets cover the owner's subtree for as long as the grant is valid. Losing access (revoke or expiry) removes the mount. Local copies go to the DataSynx local trash, never silently deleted (G2.3).
+- **Viewer mounts** are materialised read-only (read-only attribute / POSIX mode). If the user changes a file there anyway, the change is saved as a copy in their own space and they're notified. It's never uploaded into the owner's folder.
+- **Editor** changes commit into the owner's namespace and count against the owner's quota. Conflicts between collaborators are handled exactly as between one user's devices (§1.4), with the author's name in the conflicted-copy label.
+
+## 2. Transfer engine
+
+### 2.1 Pipeline
+```mermaid
+flowchart LR
+  subgraph Upload
+    direction LR
+    R["Read<br/>(1 MiB buffers, ArrayPool)"] --> CH["Chunk (FastCDC)"] --> HS["Hash<br/>(BLAKE3)"] --> Q{"missing?"} --> CZ["Compress"] --> EN["Encrypt"] --> PK["Pack builder"] --> UP["PUT workers<br/>(adaptive N)"]
+  end
+```
+- Stages are connected by **bounded `System.Threading.Channels`**. When the network is the bottleneck, back-pressure stops reading. **Memory is fixed no matter the file size** (target < 300 MB RSS at peak).
+- CPU stages (hash, compress, encrypt) run in parallel across cores. Chunking is sequential per file, but many files are chunked at once.
+- Throughput target for the local pipeline: **≥ 1 GB/s on Apple Silicon** (BLAKE3 and AES-GCM are hardware-fast; zstd-3 is the limiter, and it's skipped for incompressible data).
+- Downloads mirror this pipeline: ranged GET workers → verify tag → decrypt → decompress → verify chunk ID → positional write into a sparse temp file.
+
+### 2.2 Maximising bandwidth
+- **Parallel connections.** A single TCP stream's throughput is capped by its window and the round-trip time. Uploading several packs at once over separate connections fills the pipe, even for one huge file.
+- **Adaptive concurrency (AIMD):** start at 4 concurrent transfers. Increase while aggregate throughput rises by more than 5% per step. Halve on timeouts, 5xx or 503 SlowDown. Cap at 32 (configurable).
+- Connection pooling via a tuned `SocketsHttpHandler` (keep-alive, HTTP/2 to providers that support it, large send/receive buffers).
+- **Range coalescing** on download: neighbouring chunks in the same pack become one GET.
+- No double hop: bytes go **straight to the cloud**, never through DataSynx servers.
+
+### 2.3 Minimising latency <a id="latency"></a>
+- **Priority lanes:** an *interactive* lane (small files, files the user just touched, metadata) has reserved slots that bulk transfers can never take. A document save doesn't queue behind a 200 GB upload.
+- **Fewer round trips:** "which chunks are missing?" and "give me upload tickets for them" are one call. The change feed includes download tickets for small files, so device B can fetch immediately.
+- **Push, not poll:** each device keeps a server stream open (`WatchChanges`). Notifications fan out across API instances via Postgres LISTEN/NOTIFY.
+- **Packs flush when idle**, so a lone small change goes immediately.
+
+Latency budget for a small edit (same region, ~30 ms RTT):
+
+| Step | Budget |
+|---|---|
+| FS event + settle | 350 ms |
+| Chunk/hash/encrypt (small file) | 10 ms |
+| Missing-chunks + tickets (1 RTT) | 40 ms |
+| PUT pack (1 RTT + transfer) | 80 ms |
+| Commit (1 RTT) | 40 ms |
+| Notify device B (stream) | 30 ms |
+| Device B: list changes incl. tickets (1 RTT) | 40 ms |
+| Device B: GET + decrypt + atomic write | 80 ms |
+| **Total** | **≈ 0.7 s** → targets **p50 < 2 s, p95 < 5 s** |
+
+### 2.4 Very large files
+- No size limit in the design. Manifests are paged (see encryption.md §4.3).
+- **Resumable at pack granularity:** at most 32 MiB is redone after an interruption. The agent's transfer journal in SQLite records completed packs. On restart it re-asks the server for the missing set (the server is the source of truth) and continues.
+- Downloads record completed ranges of the sparse temp file, and resume where they stopped.
+- The file can be edited mid-upload. Detection: re-stat after read. Chunks already uploaded are kept (dedup makes them useful), and the planner re-runs.
+- Test targets: **50 GB in nightly CI, 500 GB manual pre-release** (D-25).
+
+### 2.5 User controls
+Pause/resume, upload and download bandwidth caps (token bucket), "pause on metered network" (Windows metered connection, macOS Low Data Mode), and "pause on battery below X%".
+using System.Numerics;
+
+namespace DataSynx.Core.Chunking;
+
+/// <summary>
+/// Content-defined chunking parameters. Together with <see cref="FormatVersion"/> they define where
+/// chunk boundaries fall, so changing them changes every file's chunks: they are versioned and frozen.
+/// </summary>
+public sealed record ChunkerParameters
+{
+    /// <summary>Chunking format version (gear table + algorithm). Stored alongside data that depends on it.</summary>
+    public const int FormatVersion = GearTable.Version;
+
+    /// <summary>
+    /// DataSynx v1 production parameters: min 512 KiB, average 2 MiB, max 8 MiB, normalisation level 2.
+    /// See <c>docs/benchmarks/F-1.1-chunker.md</c> for the study behind these values.
+    /// </summary>
+    public static ChunkerParameters Default { get; } = new(512 * 1024, 2 * 1024 * 1024, 8 * 1024 * 1024, 2);
+
+    /// <summary>Creates and validates a parameter set.</summary>
+    /// <param name="minSize">Smallest chunk (except a file's final chunk). Must be at least 64 bytes.</param>
+    /// <param name="averageSize">Target average size; must be a power of two between min and max.</param>
+    /// <param name="maxSize">Largest chunk; a cut is forced here.</param>
+    /// <param name="normalizationLevel">FastCDC normalisation level (0–3): higher concentrates sizes around the average.</param>
+    public ChunkerParameters(int minSize, int averageSize, int maxSize, int normalizationLevel)
+    {
+        if (minSize < 64)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minSize), minSize, "Minimum chunk size must be at least 64 bytes.");
+        }
+
+        if (!BitOperations.IsPow2(averageSize) || averageSize <= minSize || averageSize >= maxSize)
+        {
+            throw new ArgumentOutOfRangeException(nameof(averageSize), averageSize, "Average size must be a power of two strictly between min and max.");
+        }
+
+        if (maxSize > 64 * 1024 * 1024)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxSize), maxSize, "Maximum chunk size must not exceed 64 MiB.");
+        }
+
+        if (normalizationLevel is < 0 or > 3)
+        {
+            throw new ArgumentOutOfRangeException(nameof(normalizationLevel), normalizationLevel, "Normalisation level must be 0–3.");
+        }
+
+        var bits = BitOperations.Log2((uint)averageSize);
+        if (bits - normalizationLevel < 1 || bits + normalizationLevel > 48)
+        {
+            throw new ArgumentOutOfRangeException(nameof(normalizationLevel), normalizationLevel, "Normalisation level incompatible with average size.");
+        }
+
+        MinSize = minSize;
+        AverageSize = averageSize;
+        MaxSize = maxSize;
+        NormalizationLevel = normalizationLevel;
+        MaskSmall = SpreadMask(bits + normalizationLevel);
+        MaskLarge = SpreadMask(bits - normalizationLevel);
+    }
+
+    /// <summary>Smallest chunk size (bytes), except for a file's final chunk.</summary>
+    public int MinSize { get; }
+
+    /// <summary>Target average chunk size (bytes).</summary>
+    public int AverageSize { get; }
+
+    /// <summary>Largest chunk size (bytes).</summary>
+    public int MaxSize { get; }
+
+    /// <summary>FastCDC normalisation level.</summary>
+    public int NormalizationLevel { get; }
+
+    /// <summary>Harder mask (more bits) used before the average-size point.</summary>
+    internal ulong MaskSmall { get; }
+
+    /// <summary>Easier mask (fewer bits) used after the average-size point.</summary>
+    internal ulong MaskLarge { get; }
+
+    /// <summary>
+    /// Builds a mask of <paramref name="bitCount"/> one-bits spread evenly over bits 63..16. The gear
+    /// hash shifts left, so high bits summarise the most recent ~48 bytes (the sliding window).
+    /// </summary>
+    internal static ulong SpreadMask(int bitCount)
+    {
+        ulong mask = 0;
+        for (var i = 0; i < bitCount; i++)
+        {
+            mask |= 1UL << (63 - (i * 48 / bitCount));
+        }
+
+        return mask;
+    }
+}
+namespace DataSynx.Core.Chunking;
+
+/// <summary>A chunk produced by <see cref="StreamChunker"/>.</summary>
+/// <param name="Offset">Offset of the chunk within the input.</param>
+/// <param name="Data">
+/// The chunk's bytes. Only valid until the enumerator advances: copy or fully process it before
+/// requesting the next chunk.
+/// </param>
+public readonly record struct ContentChunk(long Offset, ReadOnlyMemory<byte> Data)
+{
+    /// <summary>Chunk length in bytes.</summary>
+    public int Length => Data.Length;
+}
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace DataSynx.Core.Chunking;
+
+/// <summary>
+/// FastCDC content-defined chunking with normalised chunking (Xia et al., USENIX ATC 2016; TPDS 2020).
+/// </summary>
+public static class FastCdc
+{
+    /// <summary>
+    /// Returns the length of the next chunk at the start of <paramref name="data"/>.
+    /// </summary>
+    /// <param name="data">
+    /// Bytes from the current position. Must contain at least <see cref="ChunkerParameters.MaxSize"/>
+    /// bytes unless the end of the input has been reached, otherwise boundaries depend on buffering.
+    /// </param>
+    /// <param name="parameters">Chunking parameters.</param>
+    /// <returns>Chunk length: 0 only when <paramref name="data"/> is empty.</returns>
+    public static int FindCutPoint(ReadOnlySpan<byte> data, ChunkerParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        var length = data.Length;
+        if (length <= parameters.MinSize)
+        {
+            return length;
+        }
+
+        if (length > parameters.MaxSize)
+        {
+            length = parameters.MaxSize;
+        }
+
+        var barrier = Math.Min(parameters.AverageSize, length);
+        var maskSmall = parameters.MaskSmall;
+        var maskLarge = parameters.MaskLarge;
+        ref var gear = ref MemoryMarshal.GetReference(GearTable.Values);
+        ref var bytes = ref MemoryMarshal.GetReference(data);
+
+        ulong fp = 0;
+        var i = parameters.MinSize; // cut-point skipping: nothing below min can be a boundary
+
+        for (; i < barrier; i++)
+        {
+            fp = (fp << 1) + Unsafe.Add(ref gear, Unsafe.Add(ref bytes, i));
+            if ((fp & maskSmall) == 0)
+            {
+                return i + 1;
+            }
+        }
+
+        for (; i < length; i++)
+        {
+            fp = (fp << 1) + Unsafe.Add(ref gear, Unsafe.Add(ref bytes, i));
+            if ((fp & maskLarge) == 0)
+            {
+                return i + 1;
+            }
+        }
+
+        return length;
+    }
+}
+namespace DataSynx.Core.Chunking;
+
+/// <summary>
+/// FastCDC gear table, version 1. Part of the chunking format: changing any value changes chunk
+/// boundaries for every file, so this table is frozen and covered by a golden test.
+/// </summary>
+/// <remarks>
+/// Derivation (reproducible): entry <c>i</c> is the first 8 bytes, read little-endian, of
+/// <c>SHA-256("DataSynx/FastCDC/gear/v1" || uint32_be(i))</c> for <c>i</c> in 0..255.
+/// </remarks>
+internal static class GearTable
+{
+    /// <summary>Gear table version recorded in <see cref="ChunkerParameters.FormatVersion"/>.</summary>
+    public const int Version = 1;
+
+    /// <summary>The 256 gear values.</summary>
+    public static ReadOnlySpan<ulong> Values =>
+    [
+        0x263C7210EB91487FUL, 0xC6CC0F64B9617218UL, 0x214F32A235AAB86DUL, 0x5D34484E2BFAFB67UL,
+        0x145E55952049A010UL, 0xD34F2A235C2752ABUL, 0x0A6F426F188077C4UL, 0x39BC9CD63E7803DDUL,
+        0x18036FB5C8567826UL, 0xAF67A21F6C4C5ABFUL, 0x1D2FA6399AF4F5C5UL, 0xCF33A55A84A9D82AUL,
+        0x9948B1F1DC82F16FUL, 0xA6C0A33B5DFBB2DEUL, 0x9CFF5437D4D6F30DUL, 0x53B3F28E15DAE66BUL,
+        0xA1766E730CCD6922UL, 0xC01095B0FF766B4FUL, 0xA57DD280A8635FF8UL, 0x9B4853FB6C3308A4UL,
+        0x6E188283FE923F95UL, 0x634FD2FB0255293DUL, 0x804858DE9A01E2E5UL, 0x193E373780DDDF35UL,
+        0x751718F314E66F12UL, 0xA5CD8448DE8FC81EUL, 0xEF6C05818EF41DB9UL, 0x0BC7373DCBDF12D8UL,
+        0xD78EC378A6F9EADFUL, 0x092C22EA330BB56AUL, 0x5C9E8B808B24BA35UL, 0x4FC7960732BE06C7UL,
+        0x3F3C509BCA76EBF9UL, 0x6A31E38A4585CE3BUL, 0x185468CCB59BD316UL, 0x3781F0A7DDD507E8UL,
+        0xB5BD22F7B6BE4B31UL, 0xB7D1B93F2CB84BAAUL, 0xB068B76E6CDD833CUL, 0xD63E274CCC782526UL,
+        0x7C50538AB6CD5AD6UL, 0x519C8427A7B6EB1AUL, 0x749FDF753652A1EFUL, 0x470BA49984AA8E03UL,
+        0x8C6C198B11B7ADB6UL, 0xB38555CA05BA4664UL, 0xB0114F463BC8DF64UL, 0xE40DFF6E8DEDAD03UL,
+        0xEC360C59793CBDE0UL, 0xA55C2AC45AA1736FUL, 0x0B07C1CD8BB4788CUL, 0x6DF94E227DD697DDUL,
+        0x3D7CEFC4FA3F4CD1UL, 0xE9007E097CD1F440UL, 0xAA3509FC8F986DFBUL, 0x8B5229B1388D46CDUL,
+        0xBD33EAE15C34587EUL, 0x8507E90CC3ED3401UL, 0xB6F09C3DA14DCF9EUL, 0x4F91DBA630C5051DUL,
+        0x910EBE50C671D916UL, 0x3CEDD4B3B19FFB05UL, 0x0CA0AE9D43BD0E7CUL, 0x2D08FE4AA391943BUL,
+        0x10DA64B7B4FE5DE8UL, 0x0B4591575648753AUL, 0xA996C37AD3BC9CC2UL, 0xE0D981066C48A23DUL,
+        0xE163A3220F1DDDB4UL, 0x05FBB6284A52FB6BUL, 0x9F8148825BF69735UL, 0x57E743BCE967360BUL,
+        0x7D4528D13376D469UL, 0x33EA8CAB73CB181FUL, 0x95D387BBB94954A3UL, 0x36B47E94C77C7500UL,
+        0x82B3081E90DC9E66UL, 0x53DDAB4739045B47UL, 0x197A038D2FAA63A0UL, 0x676EAB313F9B3AB2UL,
+        0xF66DE2E0B7BC8171UL, 0xE5AEDC2B9D74B31AUL, 0x779D61D529BECBB3UL, 0xDCE5ABD73D890B21UL,
+        0x6EAFBFD32EE58261UL, 0x0F6A5803BA02FF70UL, 0xBB30858D125E4A88UL, 0xDFEA3E20F13C217BUL,
+        0x359C14EAF0445D6AUL, 0x1FE389DEE8BAAFADUL, 0x4F1E95B4817B77D1UL, 0x4819E86B60ADFBFBUL,
+        0xC69C8175BBEA8CD4UL, 0xBF24559B0E885E73UL, 0x1A1DA46485D5CA1CUL, 0x92DF49177D3873F8UL,
+        0x24366A18CA0C3515UL, 0x39616332BA251CFAUL, 0x66F8A824C4BE3443UL, 0xB0D85B5B401F93E0UL,
+        0x2160303E69B87858UL, 0x38966755213D45BDUL, 0x258C34DAB1F9BA79UL, 0xCEBE27741799D7E9UL,
+        0x61BF4263487FEB40UL, 0x38084B2DF6B3FA0DUL, 0x8C664451F78F9F62UL, 0x1F4A41750814AA65UL,
+        0x5B1E208068713183UL, 0xD15F68DF282F2C50UL, 0x8F6F467F5A21099AUL, 0x42AD15ABADE17B94UL,
+        0xB9D2578446925C8BUL, 0x5E435FE1C2BB9170UL, 0x6A02D0CC3BA89D0CUL, 0x03EFFA9872C8C673UL,
+        0xDD2A0DFA39075083UL, 0xD7978F0AC81B3807UL, 0xE9CF168F1C61C302UL, 0x2811AD45CE851E29UL,
+        0xFC769CF820699FD0UL, 0x7114495984ACFC85UL, 0x8E34197C4EFC9DCFUL, 0x208DFA0A0705B35CUL,
+        0xC214D0DE7B2B4AAAUL, 0xF45C296DF5F2D738UL, 0xAEE3DB63D9EEAFD4UL, 0x0A6021B4B132ECEBUL,
+        0x3025AD816F2F0F3EUL, 0x5BCFA5A79947D598UL, 0xE6F70493BED0FF38UL, 0xA6F9A9E107BBF3D6UL,
+        0x51A6D0CF91A3D077UL, 0x2F919CDC79E33F73UL, 0xCAACA0A6C15728F0UL, 0x15B8A0D5090ED5A7UL,
+        0x46797C580F69498DUL, 0xCE470BB26F4616D9UL, 0x2160C9406E30A9EBUL, 0x1210335A7EC19F57UL,
+        0xDB241884478F619AUL, 0x5D165CB6BD9298B0UL, 0xFC4383F26A061074UL, 0xACEFE013FBD7C137UL,
+        0x29901F318E40227CUL, 0x8C4460E231346D5EUL, 0xA44C518324FD751CUL, 0x58475C35309991FDUL,
+        0xB217EBC185B30EDBUL, 0xBD1BF4C97926F048UL, 0xD5118E7FD9DD8564UL, 0xC588847DEDEF9543UL,
+        0x1126620083B8C58CUL, 0x804191A9CA0E4218UL, 0xC960871EB2A14ECEUL, 0x463DBEE4A4D55C21UL,
+        0x3AA5A3A6E884EF20UL, 0x98BE6776B39D772FUL, 0x1F1B06B2A0C402A9UL, 0x961359B57D108568UL,
+        0x6747A64DF4C6454BUL, 0xE1EBF749C9874200UL, 0x772E8B3DED49DCECUL, 0xAE08A29AF10956B3UL,
+        0x13C5A99A44B137EAUL, 0x83766218B4F7C3D3UL, 0x3F016CCBBB4576D7UL, 0x433D614E4ACB0C82UL,
+        0x45D3016CB27A794DUL, 0xDFF705F2F8E48719UL, 0x34FAFE4ED675AD61UL, 0xFFEDA74014215056UL,
+        0x41203D50FA901BC0UL, 0x9F54CF3983A56366UL, 0xCC6FA0D49C98F65EUL, 0x2AAAC259308BA1AEUL,
+        0x281A669B82506E58UL, 0x2E42A23FAD3203EBUL, 0x2A3959404121DE6EUL, 0x9CB5A8A231ACC7C2UL,
+        0x1FDFD4E882781FAEUL, 0x9CF420C91B45CA95UL, 0x1717A74FBFE9B1D1UL, 0x7AFEFF15DD488B1AUL,
+        0xBA7F2E04BAE38641UL, 0xAA8FB6175858FF09UL, 0x2C0C05AF195D2DFCUL, 0x367133F3D5FA6C9BUL,
+        0x79B83CBBAC93AC4FUL, 0x287A68EEEED0E945UL, 0xB647E4CB328ED71AUL, 0x9975CC4860704CBCUL,
+        0xA4865FFABBF17599UL, 0x1A01A46C84FF31ACUL, 0x2C47BA8C60752A8EUL, 0x0FD9CE0403C36CFDUL,
+        0xD239279299699DC5UL, 0x10DD4A764F7B489EUL, 0x25D530278D69E318UL, 0x061193723B7B771CUL,
+        0x346F9AD4FAC946AFUL, 0x03E9B5139D27340CUL, 0xAB1691931859FFB3UL, 0xA8F1055E54086DD6UL,
+        0x5FE9C539D8230D3FUL, 0xC5C5F2F7CD8A7083UL, 0x4E189C2AC26C8C05UL, 0xE385CC56A22EE4CBUL,
+        0xA7ED99FF6518F503UL, 0xAD52583B5A829CDAUL, 0x079F16D0E73A8EE5UL, 0x2467F506A4C8CDE9UL,
+        0xDD945D33489D12E2UL, 0x5F9C3698BDCB1E13UL, 0x245097D0B069776BUL, 0x99F4C2EDE4A45A67UL,
+        0xEF68BAA26AA0BFEFUL, 0x47A34912797AE83FUL, 0xCF986A88ACE48C5EUL, 0xD2923FB4072370B9UL,
+        0x14AE83B0EE4276C8UL, 0xD850CBC1E859E0BCUL, 0xF1A2D79E87E85B77UL, 0xD1D22DFC2B9DE972UL,
+        0xD38D3B6FB02A3239UL, 0x2B6823E88835ED44UL, 0xE99006260E6BDF97UL, 0xAA4EB2E662FC3653UL,
+        0x859D720BBDF3BE5BUL, 0x3D841A5754AE972DUL, 0x5BA2E5028BED6EC2UL, 0xF50D0508A6E7BE8CUL,
+        0xF85A41CC27705C46UL, 0x2BC9D0443DD9E35FUL, 0x66CF9060DAA36028UL, 0x53FE446F63D7D213UL,
+        0x1882CBB4B7F06568UL, 0xDCA0A5387954C806UL, 0x517E14EE382FAF15UL, 0x4E5ECCB5820556D0UL,
+        0x6DF7A00F30212D7CUL, 0x7293208CBF0810FEUL, 0x0C4C7D2A2784A49EUL, 0x63B5B08A6CE59407UL,
+        0x89DB090762A6CF8FUL, 0x00B07EC0365DF287UL, 0xBE1E7E65DFA8C244UL, 0x57F2400C7F830069UL,
+        0x9FDAB1C541F8B67DUL, 0x5B8EAAF2A83B5336UL, 0x8FF761B0E2764BC8UL, 0xE8ECF98A10850694UL,
+        0xD8EDF1F57AFE20BAUL, 0x1248B65B495A8565UL, 0xC233564EC3E9DC0AUL, 0xD1A2AF871DBA30E9UL,
+    ];
+}
+using System.Buffers;
+using System.Runtime.CompilerServices;
+
+namespace DataSynx.Core.Chunking;
+
+/// <summary>
+/// Splits a stream into content-defined chunks with bounded memory: one buffer of twice the maximum
+/// chunk size, whatever the input size (GUARDRAILS G4.1).
+/// </summary>
+public static class StreamChunker
+{
+    /// <summary>Streams the content-defined chunks of <paramref name="input"/>.</summary>
+    /// <param name="input">Readable stream; read to the end, not disposed.</param>
+    /// <param name="parameters">Chunking parameters; defaults to <see cref="ChunkerParameters.Default"/>.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>Chunks in order. Each chunk's data is valid only until the next is requested.</returns>
+    public static async IAsyncEnumerable<ContentChunk> ChunkAsync(
+        Stream input,
+        ChunkerParameters? parameters = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var p = parameters ?? ChunkerParameters.Default;
+        var buffer = ArrayPool<byte>.Shared.Rent(p.MaxSize * 2);
+        try
+        {
+            var start = 0;   // first unconsumed byte in buffer
+            var end = 0;     // one past the last valid byte
+            var eof = false;
+            long offset = 0;
+
+            while (true)
+            {
+                // Ensure at least MaxSize bytes are available unless the input is exhausted.
+                if (!eof && end - start < p.MaxSize)
+                {
+                    if (start > 0)
+                    {
+                        Buffer.BlockCopy(buffer, start, buffer, 0, end - start);
+                        end -= start;
+                        start = 0;
+                    }
+
+                    while (!eof && end < buffer.Length)
+                    {
+                        var read = await input.ReadAsync(buffer.AsMemory(end, buffer.Length - end), cancellationToken).ConfigureAwait(false);
+                        if (read == 0)
+                        {
+                            eof = true;
+                        }
+                        else
+                        {
+                            end += read;
+                        }
+                    }
+                }
+
+                var available = end - start;
+                if (available == 0)
+                {
+                    yield break;
+                }
+
+                var cut = FastCdc.FindCutPoint(buffer.AsSpan(start, available), p);
+                yield return new ContentChunk(offset, buffer.AsMemory(start, cut));
+                start += cut;
+                offset += cut;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>Returns the chunk boundaries (lengths) of an in-memory buffer.</summary>
+    /// <param name="data">The complete input.</param>
+    /// <param name="parameters">Chunking parameters; defaults to <see cref="ChunkerParameters.Default"/>.</param>
+    /// <returns>Chunk lengths in order; they sum to <c>data.Length</c>.</returns>
+    public static IReadOnlyList<int> ChunkLengths(ReadOnlySpan<byte> data, ChunkerParameters? parameters = null)
+    {
+        var p = parameters ?? ChunkerParameters.Default;
+        var lengths = new List<int>();
+        while (!data.IsEmpty)
+        {
+            var cut = FastCdc.FindCutPoint(data, p);
+            lengths.Add(cut);
+            data = data[cut..];
+        }
+
+        return lengths;
+    }
+}

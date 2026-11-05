@@ -646,7 +646,8 @@
       "datasynx.core": {
         "type": "Project",
         "dependencies": {
-          "Blake3": "[3.0.2, )"
+          "Blake3": "[3.0.2, )",
+          "ZstdSharp.Port": "[0.8.8, )"
         }
       },
       "datasynx.desktop": {
@@ -871,6 +872,12 @@
         "requested": "[4.0.2, )",
         "resolved": "4.0.2",
         "contentHash": "5PKRexYlvufWFdXenRcRGKqvaJBBZFJZpqUGlUs9p13eKEgVdOrLpkPknjzUvLY5kEUicK9871DIUDcCPA6AXA=="
+      },
+      "ZstdSharp.Port": {
+        "type": "CentralTransitive",
+        "requested": "[0.8.8, )",
+        "resolved": "0.8.8",
+        "contentHash": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
       }
     }
   }

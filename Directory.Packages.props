@@ -17,6 +17,9 @@
   <ItemGroup Label="Cryptography (DataSynx.Core only, GUARDRAILS G1.3)">
     <PackageVersion Include="Blake3" Version="3.0.2" />
   </ItemGroup>
+  <ItemGroup Label="Compression">
+    <PackageVersion Include="ZstdSharp.Port" Version="0.8.8" />
+  </ItemGroup>
   <ItemGroup Label="Desktop UI">
     <PackageVersion Include="Avalonia" Version="12.1.5" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.1.5" />

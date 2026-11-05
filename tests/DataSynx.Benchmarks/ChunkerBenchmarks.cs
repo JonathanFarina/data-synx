@@ -74,3 +74,52 @@ public class Blake3Benchmarks
         return n;
     }
 }
+
+/// <summary>zstd chunk compression throughput (PLAN F-1.3), per 2 MiB chunk.</summary>
+[MemoryDiagnoser]
+public class CompressionBenchmarks : IDisposable
+{
+    private readonly Core.Compression.ChunkCompressor _compressor = new();
+    private readonly Core.Compression.ChunkDecompressor _decompressor = new();
+    private byte[] _text = [];
+    private byte[] _random = [];
+    private byte[] _dest = [];
+    private byte[] _compressed = [];
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        var words = "sync folder encrypted chunk manifest device share version the a of ".Split(' ');
+        var rng = new Random(1);
+        var sb = new System.Text.StringBuilder();
+        while (sb.Length < (2 << 20))
+        {
+            sb.Append(words[rng.Next(words.Length)]).Append(' ');
+        }
+
+        _text = System.Text.Encoding.UTF8.GetBytes(sb.ToString())[..(2 << 20)];
+        _random = new byte[2 << 20];
+        rng.NextBytes(_random);
+        _dest = new byte[2 << 20];
+        _compressor.TryCompress(_text, _dest, out var n);
+        _compressed = _dest[..n];
+    }
+
+    [Benchmark]
+    public bool Compress_text_2MiB() => _compressor.TryCompress(_text, _dest, out _);
+
+    /// <summary>Incompressible chunk: rejected by the probe.</summary>
+    [Benchmark]
+    public bool Compress_random_2MiB() => _compressor.TryCompress(_random, _dest, out _);
+
+    [Benchmark]
+    public void Decompress_text_2MiB() => _decompressor.Decompress(_compressed, _dest);
+
+    [GlobalCleanup]
+    public void Dispose()
+    {
+        _compressor.Dispose();
+        _decompressor.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}
