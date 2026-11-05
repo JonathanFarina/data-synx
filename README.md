@@ -6,7 +6,7 @@ Everything about what we're building, how, and how far along it is lives in [`do
 
 ## Quickstart (macOS)
 
-Prerequisites: [.NET 10 SDK](https://dotnet.microsoft.com/download) (the exact version is pinned in `global.json`), Docker Desktop (or another Docker engine with Compose v2), and gitleaks (`brew install gitleaks`).
+Prerequisites: [.NET 10 SDK](https://dotnet.microsoft.com/download), any 10.0 release (`brew install --cask dotnet-sdk`, check with `dotnet --list-sdks`), Docker Desktop (or another Docker engine with Compose v2), and gitleaks (`brew install gitleaks`).
 
 ```bash
 git clone https://github.com/JonathanFarina/data-synx.git
