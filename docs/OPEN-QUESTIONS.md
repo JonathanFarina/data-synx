@@ -17,7 +17,7 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 | A4 | Arrange an external crypto review and pen-test | F-9.4 | Needed by Phase 9 |
 | A5 | **Set `main` as the default branch** (GitHub → Settings → General → Default branch). Repository-settings writes are blocked from Claude's environment. Optionally add branch protection that requires the `secret-scan` check. | F-0.2 | ✅ Done 2026-11-05 |
 | A6 | *(Optional)* Ask GitHub Support to remove the cached `refs/pull/1/head` and PR #1 views, which still reference pre-purge commits | — | Optional (keys rotated) |
-| A7 | Decide whether to delete the old branches `master`, `init` and `docs/plan-and-guardrails` (all superseded by `main` + `legacy-2022`) | — | Your call |
+| A7 | Delete the old branches `master`, `init` and `docs/plan-and-guardrails` (Jon asked for this 2026-11-05; branch deletion is blocked from Claude's environment, D-32). Run: `git push origin --delete master init docs/plan-and-guardrails` | — | **Waiting** (Jon to run) |
 | A9 | **Try the quickstart on your Mac** (README → Quickstart: `make setup`, `make check`, `make up`, `make smoke`) and tell Claude whether it worked. It's proven on Linux CI, but Claude can't run Docker on macOS. | F-0.5 | ✅ Done 2026-11-05 |
 | A8 | **Re-clone the repo on your Mac.** History was rewritten, so your existing local copy (with its untracked `docs/`) no longer matches GitHub. Then run `scripts/setup-dev.sh` and `brew install gitleaks`. | — | ✅ Done 2026-11-05 |
 

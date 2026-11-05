@@ -163,10 +163,10 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Decision:** Daily per-account snapshots of logical and physical stored bytes, plus transfer and link-download bytes. Retained 24 months and exportable (F-3.8).
 
 ### D-32 Working within Claude's GitHub access limits
-**Context (found during F-0.1/F-0.2):** from Claude's environment, `git push` of branches, including `.github/workflows/` files, works. **Pushing tags is blocked**, and the GitHub REST API refuses **repository-settings writes** (default branch, branch protection) and file writes via the contents API.
+**Context (found during F-0.1/F-0.2):** from Claude's environment, `git push` of branches, including `.github/workflows/` files, works. **Pushing tags and deleting branches are blocked**, and the GitHub REST API refuses **repository-settings writes** (default branch, branch protection) and file writes via the contents API.
 **Decision:**
 - Legacy code is preserved as **branch** `legacy-2022` rather than a tag.
-- Repository settings (default branch, branch protection, secrets for CI) are Jon's actions, listed in OPEN-QUESTIONS.
+- Repository settings (default branch, branch protection, secrets for CI) and branch deletion are Jon's actions, listed in OPEN-QUESTIONS.
 - **Releases (F-8.12):** the release workflow triggers on `workflow_dispatch` (manual run with a version input) as well as on tags. Claude prepares everything, and Jon starts the release by running the workflow or pushing a tag.
 
 ### D-33 SeaweedFS instead of MinIO
