@@ -85,3 +85,10 @@ Newest entry at the bottom. Template:
 - **F-0.2 ✅ and F-0.5 ✅. Phase 0 is complete (6/6).**
 **Open (optional):** A6 (GitHub Support purge of PR #1 refs), A7 (delete old branches `master`, `init`, `docs/plan-and-guardrails`).
 **Next:** Phase 1, starting with F-1.1 FastCDC chunker.
+
+## 2026-11-05 — Session 6 (Phase 1 starts: F-1.1, F-1.2)
+**Done:**
+- **F-1.1 ✅** FastCDC chunker (normalised level 2, gear table v1, default 512 KiB/2 MiB/8 MiB), with golden vectors from an independent Python reference, property tests, a 1 GiB bounded-memory test and benchmarks (~1.5 GB/s). **Criterion revised:** "a 1-byte edit changes ≤ 2 chunks" isn't a FastCDC property. Measured distribution: median 1, p99 7, worst 17 small chunks, mean 1.31× average chunk re-uploaded. The criterion is now statistical on bytes re-uploaded (docs/benchmarks/F-1.1-chunker.md). The chunk-size study confirmed 2 MiB average.
+- **F-1.2 (pending CI):** BLAKE3 via the managed SIMD `Blake3` 3.0.2 package. All 35 official vectors pass (plain + keyed, full XOF). ~5.5 GB/s whole-file, ~3.8 GB/s keyed chunk IDs.
+**Incident:** c44cf45 was pushed while `scripts/check.sh` was failing (stale lock files after Core gained a dependency). The failure was hidden by command chaining in Claude's session, not by the check itself. Fixed in cb4b37b. Prevention: new `.githooks/pre-push` runs the full check and blocks the push on failure.
+**Next:** F-1.3 zstd compression.
