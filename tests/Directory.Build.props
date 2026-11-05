@@ -2,15 +2,22 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- xUnit test method names use underscores; test code needs no XML docs. -->
+    <!-- Tests also log ad hoc on purpose (CA1848/CA1873/CA2254 are enforced in production code). -->
+    <NoWarn>$(NoWarn);CA1707;CS1591;CA1848;CA1873;CA2254</NoWarn>
+    <!-- DataSynx.Testing is a shared helper library; every other project here is an xUnit v3 test app. -->
+    <IsDataSynxTestApp Condition="'$(MSBuildProjectName)' != 'DataSynx.Testing'">true</IsDataSynxTestApp>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IsDataSynxTestApp)' == 'true'">
     <IsTestProject>true</IsTestProject>
-    <!-- xUnit test method names use underscores; test classes need no XML docs. -->
-    <NoWarn>$(NoWarn);CA1707;CS1591</NoWarn>
+    <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- Code coverage for every test project (enabled with the coverage switch in CI). -->
+  <ItemGroup Condition="'$(IsDataSynxTestApp)' == 'true'">
+    <PackageReference Include="xunit.v3" />
+    <!-- Code coverage for every test app (enabled with the coverage switch in CI). -->
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
   </ItemGroup>
 </Project>

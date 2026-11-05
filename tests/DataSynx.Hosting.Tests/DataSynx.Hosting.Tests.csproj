@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
+    <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Hosting/DataSynx.Hosting.csproj" />
+    <ProjectReference Include="../DataSynx.Testing/DataSynx.Testing.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,6 +2,10 @@
   <!-- Web host for the public link viewer and admin console. The host is server-side and must never
        reference DataSynx.Keys; in-browser decryption lives in a separate client bundle (F-7.1). -->
   <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
   </ItemGroup>
 </Project>

@@ -39,6 +39,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 | D-30 | Work directly on `main` (no PRs) | Accepted (Q10, Jon's answer) |
 | D-31 | Usage metering recorded from v1 for future billing | Accepted (Q1, Jon's edit) |
 | D-32 | Work within Claude's GitHub access limits: legacy kept as a branch; Jon does tags, settings and releases | Accepted (constraint) |
+| D-33 | SeaweedFS replaces MinIO as the S3-compatible dev/test store and on-prem reference | Accepted (MinIO archived) |
 
 ---
 
@@ -143,7 +144,7 @@ Claude works in its own workspace on a clone of `github.com/JonathanFarina/data-
 
 ### D-27 Multi-cloud as admin-configured storage (supersedes D-21)
 Jon (Q4): *"the deployment of the control plane can be to any cloud with storage configured via settings to any available cloud (that has been configured in the admin settings)."*
-**Decision:** Stores (S3/S3-compatible incl. MinIO, Azure Blob, GCS, file system) are registered and edited at runtime by admins, with credentials encrypted at rest under the server master key (F-2.6, F-2.7). Storage profiles assign stores to tiers or accounts. Cross-cloud replication and failover move to the **backlog**; the pack-location model keeps them possible later.
+**Decision:** Stores (S3/S3-compatible, e.g. SeaweedFS or Ceph RGW (D-33), Azure Blob, GCS, file system) are registered and edited at runtime by admins, with credentials encrypted at rest under the server master key (F-2.6, F-2.7). Storage profiles assign stores to tiers or accounts. Cross-cloud replication and failover move to the **backlog**; the pack-location model keeps them possible later.
 
 ### D-28 Sharing, links and web in v1 (supersedes D-22)
 Jon (Q5): *"links can be shared to files or folders. If public then openly available via the link or users of the service can share with each other with permissions."*
@@ -167,3 +168,8 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - Legacy code is preserved as **branch** `legacy-2022` rather than a tag.
 - Repository settings (default branch, branch protection, secrets for CI) are Jon's actions, listed in OPEN-QUESTIONS.
 - **Releases (F-8.12):** the release workflow triggers on `workflow_dispatch` (manual run with a version input) as well as on tags. Claude prepares everything, and Jon starts the release by running the workflow or pushing a tag.
+
+### D-33 SeaweedFS instead of MinIO
+**Context:** MinIO's community edition stopped publishing images (Oct 2025), was declared unmaintained (Feb 2026) and was archived (Apr 2026). It no longer gets security fixes.
+**Decision:** Use **SeaweedFS** (Apache-2.0, actively maintained since 2012) as the S3-compatible store for local dev, CI conformance tests and the on-prem reference deployment. DataSynx stays store-agnostic: any S3-compatible store (Ceph RGW, Garage, cloud S3 clones) can be registered by admins. A store's capabilities (e.g. checksum headers) are discovered by the admin probe (F-2.7) and covered by the conformance suite.
+**Rejected:** Pinning the last MinIO image (unpatched). RustFS (promising but pre-1.0 at the time).

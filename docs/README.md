@@ -8,7 +8,7 @@ DataSynx is an end-to-end encrypted file sync service, similar to Dropbox, with:
 - **Zero-knowledge encryption**: stored blobs and metadata can only be decrypted with keys that exist on the account holder's devices
 - **Very large file support**: streaming, content-defined chunking, resumable transfers, no file-size ceiling in the design
 - **Efficient storage**: chunk-level de-duplication, compression, packing of small chunks
-- **Multi-cloud**: the control plane runs on any cloud or on-premise, and storage (AWS S3 / S3-compatible incl. MinIO, Azure Blob, Google Cloud Storage) is configured by admins at runtime behind one provider-agnostic abstraction
+- **Multi-cloud**: the control plane runs on any cloud or on-premise, and storage (AWS S3 / any S3-compatible store such as SeaweedFS or Ceph, Azure Blob, Google Cloud Storage) is configured by admins at runtime behind one provider-agnostic abstraction
 - **Fast sync**: saturates bandwidth for bulk transfers and keeps small edits propagating within seconds
 
 This folder is the single source of truth for **what** we are building, **how**, and **how far along we are**.

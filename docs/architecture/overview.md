@@ -80,6 +80,7 @@ flowchart LR
 | `DataSynx.Api` | ASP.NET Core (.NET 10) | Accounts, auth, devices, namespace/journal, commit protocol, chunk index, transfer-ticket issuance, change notifications, **sharing, public links, admin API**. Stateless. |
 | `DataSynx.Storage` | .NET 10 library | `IBlobStore` contract plus the conformance test suite. |
 | `DataSynx.Storage.S3` / `.Azure` / `.Gcs` / `.FileSystem` | Provider SDKs | The **only** assemblies allowed to reference a cloud SDK. |
+| `DataSynx.Hosting` | .NET 10 class library | Shared bootstrap for every process (Api, Workers, Web, Agent): OpenTelemetry over OTLP, start-up validation of configuration. |
 | `DataSynx.Workers` | .NET worker service | Garbage collection, pack compaction, integrity scrubbing, quota recalculation, daily usage metering. |
 | `DataSynx.Web` | Static web app + ASP.NET Core host | **Public link viewer** (opens links in any browser, decrypting client-side with the key from the URL fragment) and **admin console** (stores, profiles, tiers, users, flags, usage export, link takedown). Tech chosen in spike F-7.1. |
 | PostgreSQL | Any PostgreSQL 16+, managed or self-hosted (D-29) | System of record for metadata. LISTEN/NOTIFY fans change notifications out across API instances. |
@@ -125,6 +126,7 @@ For a small change to a small file, the target is **about 1–2 seconds** from s
   /DataSynx.Storage.Gcs
   /DataSynx.Storage.FileSystem
   /DataSynx.Workers
+  /DataSynx.Hosting         (shared telemetry + config bootstrap)
   /DataSynx.Web            (link viewer + admin console)
   /native
     /macos/FinderSync      (Swift / Xcode)

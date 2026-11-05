@@ -18,6 +18,7 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 | A5 | **Set `main` as the default branch** (GitHub → Settings → General → Default branch). Repository-settings writes are blocked from Claude's environment. Optionally add branch protection that requires the `secret-scan` check. | F-0.2 | **Waiting** |
 | A6 | *(Optional)* Ask GitHub Support to remove the cached `refs/pull/1/head` and PR #1 views, which still reference pre-purge commits | — | Optional (keys rotated) |
 | A7 | Decide whether to delete the old branches `master`, `init` and `docs/plan-and-guardrails` (all superseded by `main` + `legacy-2022`) | — | Your call |
+| A9 | **Try the quickstart on your Mac** (README → Quickstart: `make setup`, `make check`, `make up`, `make smoke`) and tell Claude whether it worked. It's proven on Linux CI, but Claude can't run Docker on macOS. | F-0.5 | **Waiting** |
 | A8 | **Re-clone the repo on your Mac.** History was rewritten, so your existing local copy (with its untracked `docs/`) no longer matches GitHub. Then run `scripts/setup-dev.sh` and `brew install gitleaks`. | — | **Waiting** |
 
 ## Answered

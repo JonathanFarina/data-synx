@@ -4,6 +4,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
     <ProjectReference Include="../DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />

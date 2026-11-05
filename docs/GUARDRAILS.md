@@ -37,7 +37,7 @@ Changing a guardrail requires a new entry in [DECISIONS.md](DECISIONS.md) approv
 4. **OS-specific code lives behind interfaces** (`IFileSystemWatcher`, `ISecretStore`, `IFileIdentity`, …), and there's a real implementation per OS. A fake is acceptable only in tests.
 5. **The UI holds no sync logic.** All behaviour is in the agent and reached through the local API.
 6. **The control plane stays cloud-agnostic** (D-29). Nothing outside an optional adapter assembly may require a cloud-specific service (managed queue, cloud KMS, cloud email…). Each such adapter has a portable default. 🤖 *Architecture test.*
-7. **Dependency direction** (explicit allow-list in `tests/DataSynx.Architecture.Tests/ArchitectureRules.cs`): `Core` ← `Keys` ← `Sync`/`Transfer` ← `Agent`. `Desktop` and `Web` reference only `Protocol` (they talk to the agent and API over gRPC). `Core` ← `Storage` ← `Storage.<Provider>` ← `Api`/`Workers` (composition roots). A new project fails the build until it's added to the allow-list deliberately. 🤖
+7. **Dependency direction** (explicit allow-list in `tests/DataSynx.Architecture.Tests/ArchitectureRules.cs`): `Core` ← `Keys` ← `Sync`/`Transfer` ← `Agent`. `Desktop` references only `Protocol` and `Web` only `Protocol` + `Hosting` (they talk to the agent and API over gRPC). `Hosting` (shared telemetry/config bootstrap) references nothing in DataSynx and is used by every host process. `Core` ← `Storage` ← `Storage.<Provider>` ← `Api`/`Workers` (composition roots). A new project fails the build until it's added to the allow-list deliberately. 🤖
 
 ## G4. Performance & resource budgets
 

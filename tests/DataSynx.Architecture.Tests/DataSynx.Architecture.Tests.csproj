@@ -1,10 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Enforces GUARDRAILS G1.2, G1.3, G3.1, G3.2, G3.6 and G3.7. -->
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="xunit.v3" />
     <PackageReference Include="TngTech.ArchUnitNET" />
   </ItemGroup>
   <ItemGroup>
@@ -12,6 +8,7 @@
     <ProjectReference Include="../../src/DataSynx.Api/DataSynx.Api.csproj" />
     <ProjectReference Include="../../src/DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../../src/DataSynx.Desktop/DataSynx.Desktop.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <ProjectReference Include="../../src/DataSynx.Keys/DataSynx.Keys.csproj" />
     <ProjectReference Include="../../src/DataSynx.Protocol/DataSynx.Protocol.csproj" />
     <ProjectReference Include="../../src/DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />

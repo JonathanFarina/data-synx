@@ -4,6 +4,7 @@
     <Project Path="src/DataSynx.Api/DataSynx.Api.csproj" />
     <Project Path="src/DataSynx.Core/DataSynx.Core.csproj" />
     <Project Path="src/DataSynx.Desktop/DataSynx.Desktop.csproj" />
+    <Project Path="src/DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <Project Path="src/DataSynx.Keys/DataSynx.Keys.csproj" />
     <Project Path="src/DataSynx.Protocol/DataSynx.Protocol.csproj" />
     <Project Path="src/DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />
@@ -17,6 +18,9 @@
     <Project Path="src/DataSynx.Workers/DataSynx.Workers.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/DataSynx.Api.Tests/DataSynx.Api.Tests.csproj" />
     <Project Path="tests/DataSynx.Architecture.Tests/DataSynx.Architecture.Tests.csproj" />
+    <Project Path="tests/DataSynx.Hosting.Tests/DataSynx.Hosting.Tests.csproj" />
+    <Project Path="tests/DataSynx.Testing/DataSynx.Testing.csproj" />
   </Folder>
 </Solution>

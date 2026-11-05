@@ -69,3 +69,10 @@ Newest entry at the bottom. Template:
 **Environment notes:** Claude's workspace has no Docker daemon, so container-based integration tests (Postgres, MinIO, Azurite, fake-gcs) will run in CI. They can't be run locally by Claude.
 **Blockers / needs Jon:** A5 (default branch → F-0.2), A8 (re-clone).
 **Next:** F-0.5 (local dev environment: docker compose), then F-0.6 (observability/config baseline). Phase 1 can start in parallel.
+
+## 2026-11-05 — Session 4 (continued: F-0.5, F-0.6)
+**Done:**
+- **F-0.5 (Linux-proven, awaiting macOS check):** `compose.yaml` (PostgreSQL 18.6, SeaweedFS 4.52, Azurite 3.37.0, fake-gcs-server 1.56.1, Mailpit v1.33.0, all pinned, health-checked and bound to localhost), `Makefile` (setup/build/test/check/up/down/reset/smoke/logs), `scripts/dev-env-smoke.sh`, and a root README quickstart. The CI `dev-env` job (run 42012551886) brought the stack up, passed every smoke check, reset, and passed again. Not ticked until Jon confirms the macOS quickstart (A9).
+- **D-33:** MinIO's community edition is archived (no images since Oct 2025, repo archived Apr 2026), so SeaweedFS replaces it for dev, CI and the on-prem reference. Docs updated.
+- **F-0.6:** new `DataSynx.Hosting` project (OTel tracing/metrics/logging, OTLP export when configured, `TelemetryOptions` validated on start) wired into Api, Web, Workers and Agent. `tests/DataSynx.Testing` provides `LogLeakDetector`. New `DataSynx.Hosting.Tests` and `DataSynx.Api.Tests` (43 tests total) prove: invalid config fails start-up, DataSynx activity sources are exported, the detector catches canaries in messages/state/scopes/exceptions plus secret-shaped values, and the API logs nothing from secret config, bearer tokens or cookies even at Trace level. Ticked once CI is green.
+**Next:** Phase 1 (core formats & crypto), starting with F-1.1 FastCDC chunker.

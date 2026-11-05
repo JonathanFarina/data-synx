@@ -81,9 +81,9 @@ The control plane runs **anywhere containers and PostgreSQL run**: any public cl
 | Email | SMTP | any SMTP relay (SES, ACS, SendGrid, Postfix…) |
 | TLS / ingress | Any reverse proxy or ingress with HTTP/2 (nginx, Traefik, Caddy, cloud LB) | — |
 | Telemetry | OTLP | any OTLP backend |
-| Object storage | Configured by admins at runtime (S3/MinIO, Azure Blob, GCS, file system) | — |
+| Object storage | Configured by admins at runtime (S3 / S3-compatible, Azure Blob, GCS, file system) | — |
 
-- Dev: `docker compose` with Postgres, MinIO, Azurite, fake-gcs-server and Mailpit. One command brings up a working stack.
+- Dev: `make up` (docker compose) with Postgres, SeaweedFS (S3), Azurite, fake-gcs-server and Mailpit. One command brings up a working stack, and `make smoke` proves it.
 - Reference Terraform for one managed Kubernetes + Postgres per major cloud. These are examples, not requirements.
 - **Proof of portability (F-9.1):** the full E2E suite runs green on two different clouds and on an on-prem k3s install.
 - Zero-downtime deploys: rolling, with DB migrations backward-compatible for one release (expand → migrate → contract).

@@ -75,7 +75,7 @@ The client only ever sees `TransferTicket`: a method, a URL and some headers. **
 
 | Provider | Assembly | Upload ticket | Download ticket | Integrity header |
 |---|---|---|---|---|
-| AWS S3 + S3-compatible (MinIO, R2, B2, Wasabi) | `DataSynx.Storage.S3` | Pre-signed `PUT` | Pre-signed `GET` + `Range` | `x-amz-checksum-sha256` |
+| AWS S3 + S3-compatible (SeaweedFS, Ceph RGW, Garage, R2, B2, Wasabi) | `DataSynx.Storage.S3` | Pre-signed `PUT` | Pre-signed `GET` + `Range` | `x-amz-checksum-sha256` |
 | Azure Blob | `DataSynx.Storage.Azure` | Blob SAS, `PUT` with `x-ms-blob-type: BlockBlob` | SAS `GET` + `Range` | `Content-MD5` / CRC64 |
 | Google Cloud Storage | `DataSynx.Storage.Gcs` | V4 signed URL `PUT` | V4 signed `GET` + `Range` | `x-goog-hash` (crc32c) |
 | Local file system | `DataSynx.Storage.FileSystem` | Server-proxied URL (`/blob/{ticket}`) | Server-proxied | SHA-256 |
@@ -83,14 +83,14 @@ The client only ever sees `TransferTicket`: a method, a URL and some headers. **
 The file-system provider is for development, tests and self-hosting. It uses the **same ticket shape**, so the client path is identical.
 
 ### 2.3 Conformance suite
-`DataSynx.Storage.Conformance` is one test suite that every provider must pass, run against real emulators in CI: **MinIO** (S3), **Azurite** (Azure), **fake-gcs-server** (GCS), and the local FS. Coverage includes ticket expiry, checksum rejection of corrupted uploads, ranged reads, missing-object behaviour, list paging, delete idempotency, and large objects. A provider isn't "done" until it passes 100%. Nightly jobs also run the suite against real AWS, Azure and GCP test accounts.
+`DataSynx.Storage.Conformance` is one test suite that every provider must pass, run against real emulators in CI: **SeaweedFS** (S3), **Azurite** (Azure), **fake-gcs-server** (GCS), and the local FS. Coverage includes ticket expiry, checksum rejection of corrupted uploads, ranged reads, missing-object behaviour, list paging, delete idempotency, and large objects. A provider isn't "done" until it passes 100%. Nightly jobs also run the suite against real AWS, Azure and GCP test accounts.
 
 ### 2.4 Store registry & storage profiles (D-27)
 - **Stores are configured in the admin console** (or admin API), not in code or deployment files. An admin picks a provider type and enters its endpoint, bucket/container, region and credentials (or chooses workload identity where the host supports it). The server runs a connectivity and permission probe before saving.
 - Store credentials are **encrypted at rest** under the server master key from `IServerKeyProvider` (F-2.6). Changes hot-reload across API and worker instances (Postgres NOTIFY), with no restart.
 - A **storage profile** names the store new packs are written to. Profiles are assigned per tier or per account (e.g. data residency: UK customers → a UK region), with a system default.
 - Each pack records the store it lives in (`pack_locations`), so changing a profile only affects new data. Existing data stays readable from its original store.
-- **Migration** between stores (e.g. moving an account from Azure to on-prem MinIO) is an admin-triggered background copy of ciphertext, followed by a location switch. No decryption, no client involvement.
+- **Migration** between stores (e.g. moving an account from Azure to an on-prem S3-compatible store) is an admin-triggered background copy of ciphertext, followed by a location switch. No decryption, no client involvement.
 - *Backlog:* keeping a live replica in a second store with automatic read failover. The `pack_locations` model already allows several locations per pack.
 
 ### 2.5 Credentials

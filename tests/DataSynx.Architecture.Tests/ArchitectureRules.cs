@@ -14,6 +14,7 @@ public static partial class ArchitectureRules
     private const string Storage = "DataSynx.Storage";
     private const string Sync = "DataSynx.Sync";
     private const string Transfer = "DataSynx.Transfer";
+    private const string Hosting = "DataSynx.Hosting";
 
     private static readonly string[] StorageProviders =
         ["DataSynx.Storage.S3", "DataSynx.Storage.Azure", "DataSynx.Storage.Gcs", "DataSynx.Storage.FileSystem"];
@@ -30,6 +31,7 @@ public static partial class ArchitectureRules
             [Core] = Set(),
             [Keys] = Set(Core),
             [Protocol] = Set(),
+            [Hosting] = Set(),
             [Storage] = Set(Core),
             ["DataSynx.Storage.S3"] = Set(Storage, Core),
             ["DataSynx.Storage.Azure"] = Set(Storage, Core),
@@ -38,12 +40,12 @@ public static partial class ArchitectureRules
             // Client side
             [Sync] = Set(Core, Keys, Protocol),
             [Transfer] = Set(Core, Keys, Protocol),
-            ["DataSynx.Agent"] = Set(Core, Keys, Protocol, Sync, Transfer),
+            ["DataSynx.Agent"] = Set(Core, Keys, Protocol, Sync, Transfer, Hosting),
             ["DataSynx.Desktop"] = Set(Protocol),
             // Server side (composition roots may reference storage providers)
-            ["DataSynx.Api"] = Set([Core, Protocol, Storage, .. StorageProviders]),
-            ["DataSynx.Workers"] = Set([Core, Storage, .. StorageProviders]),
-            ["DataSynx.Web"] = Set(Protocol),
+            ["DataSynx.Api"] = Set([Core, Protocol, Hosting, Storage, .. StorageProviders]),
+            ["DataSynx.Workers"] = Set([Core, Hosting, Storage, .. StorageProviders]),
+            ["DataSynx.Web"] = Set(Protocol, Hosting),
         };
 
     /// <summary>Server-side projects (G1.2): must never reach the user key hierarchy.</summary>

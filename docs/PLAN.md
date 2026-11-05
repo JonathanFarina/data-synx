@@ -49,10 +49,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-0.4 CI pipeline** · deps: F-0.3 · ✅ 2026-11-05 · c8a211b (CI run 42011882128 green)
   - GitHub Actions on every push to `main`: Linux build + test. macOS/Windows build + test when client or OS-specific paths change, and nightly.
   - Coverage, NuGet vulnerability audit, gitleaks, nightly workflow skeleton. A red `main` is fixed before any new work (G7).
-- [ ] **F-0.5 Local dev environment** · deps: F-0.3
-  - `docker compose up` brings up Postgres, MinIO, Azurite, fake-gcs-server and Mailpit, all with health checks. Task-runner targets: `build`, `test`, `up`, `down`, `reset`. The quickstart works from a clean clone on macOS.
+- [ ] **F-0.5 Local dev environment** 👤 · deps: F-0.3 · **verified on Linux CI (run 42012551886, 6a6985c); waiting for Jon to confirm the macOS quickstart (A9)**
+  - `make up` (docker compose) brings up Postgres, SeaweedFS (S3), Azurite, fake-gcs-server and Mailpit, all health-checked, and `make smoke` proves each one works (CI job `dev-env`). Task-runner targets: `build`, `test`, `check`, `up`, `down`, `reset`, `smoke`. The quickstart works from a clean clone on macOS.
 - [ ] **F-0.6 Observability & configuration baseline** · deps: F-0.3
-  - OpenTelemetry (OTLP, vendor-neutral) in Api, Workers and Agent. Options validated at start-up. Log-scrubbing test helper in place.
+  - `DataSynx.Hosting`: OpenTelemetry (OTLP, vendor-neutral) traces, metrics and logs in Api, Workers, Web and Agent. Options validated at start-up, so invalid config stops the process.
+  - `tests/DataSynx.Testing` log-leak detector (canaries, secret-shaped values, emails), proven against planted leaks. The API is shown not to log secrets from config, auth headers or cookies.
 
 ## Phase 1 — Core formats & crypto (`DataSynx.Core`)
 
@@ -84,8 +85,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Contract per [storage doc §2.1](architecture/storage-and-multicloud.md#21-the-contract). The conformance suite covers expiry, checksum rejection, ranges, missing objects, list paging, idempotent delete and large objects.
 - [ ] **F-2.2 File-system provider (+ server-proxied ticket endpoint)** · deps: F-2.1
   - 100% conformance.
-- [ ] **F-2.3 S3 provider (AWS + S3-compatible incl. MinIO for on-prem)** · deps: F-2.1
-  - 100% conformance against MinIO in CI. Nightly against a real AWS bucket 👤.
+- [ ] **F-2.3 S3 provider (AWS + S3-compatible, incl. on-prem stores)** · deps: F-2.1
+  - 100% conformance against SeaweedFS in CI (D-33). Nightly against a real AWS bucket 👤.
 - [ ] **F-2.4 Azure Blob provider** · deps: F-2.1
   - 100% conformance against Azurite in CI. Nightly against real Azure 👤.
 - [ ] **F-2.5 Google Cloud Storage provider** · deps: F-2.1
@@ -98,7 +99,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Profiles map stores to tiers or accounts, with a default profile.
   - Switching an account's profile to another provider changes **no** client or API code (proven by running the E2E suite against each provider).
 - [ ] **F-2.8 Store provisioning guides & reference modules** · deps: F-2.3, F-2.4, F-2.5
-  - Documented least-privilege set-up for S3, Azure, GCS and MinIO (private, SSE, abort-incomplete-multipart lifecycle, access logging), plus optional Terraform modules.
+  - Documented least-privilege set-up for S3, Azure, GCS and self-hosted S3-compatible stores (SeaweedFS reference; private, SSE, abort-incomplete-multipart lifecycle, access logging), plus optional Terraform modules.
 
 ## Phase 3 — Accounts, auth & admin (`DataSynx.Api`)
 
