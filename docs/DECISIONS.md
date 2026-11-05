@@ -1,0 +1,129 @@
+# Decision Log
+
+All decisions D-01–D-25 were accepted on 2026-11-05 (Jon: "assume the defaults").
+
+Status values: **Proposed** (awaiting Jon), **Accepted**, **Superseded by D-xx**.
+To change a decision, add a new entry that supersedes it. Never edit history.
+
+| ID | Decision | Status |
+|---|---|---|
+| D-01 | Clean rewrite; legacy code preserved via git tag only | Accepted |
+| D-02 | C# / .NET 10 LTS for client core, agent and server | Accepted |
+| D-03 | Avalonia for the shared desktop UI; small native extensions per OS | Accepted |
+| D-04 | Client-side zero-knowledge E2EE of content *and* names | Accepted |
+| D-05 | AES-256-GCM, derived per-chunk keys, random nonces; libsodium for Argon2id/X25519/Ed25519 | Accepted |
+| D-06 | Data goes direct to cloud via transfer tickets; server is metadata-only | Accepted |
+| D-07 | FastCDC content-defined chunking + keyed BLAKE3 IDs | Accepted |
+| D-08 | Chunks stored in ~32 MiB immutable packs | Accepted |
+| D-09 | De-duplication is per account only | Accepted |
+| D-10 | PostgreSQL replaces MongoDB | Accepted |
+| D-11 | gRPC (HTTP/2) for the client↔server control plane | Accepted |
+| D-12 | Three-tree sync model, optimistic concurrency, conflicted copies | Accepted |
+| D-13 | Headless agent + separate UI process | Accepted |
+| D-14 | Velopack for installers and auto-update | Accepted |
+| D-15 | Symlinks are not followed or synced in v1 | Accepted |
+| D-16 | v1 = full-sync folder + selective sync; on-demand files in a later phase | Accepted (Q3) |
+| D-17 | Namespaces `DataSynx.*` (no `Wckdrzr.` prefix) | Accepted |
+| D-18 | Login via split-key derivation (AuthKey / KEK), not OPAQUE, for v1 | Accepted |
+| D-19 | Commercial-grade multi-tenant service; no billing in v1 | Accepted (Q1) |
+| D-20 | No key escrow; lost password + lost recovery key = unrecoverable | Accepted (Q2) |
+| D-21 | Multi-cloud = provider choice + per-account placement + optional replication/failover; S3, Azure, GCS in v1 | Accepted (Q4) |
+| D-22 | No sharing, no web client in v1 | Accepted (Q5) |
+| D-23 | Control plane on Azure UK South; email via Azure Communication Services | Accepted (Q6, Q19) |
+| D-24 | Work via GitHub branches + PRs; Jon merges; history purge approved after rotation | Accepted (Q10, Q18) |
+| D-25 | v1 targets & policies (scale, OS, retention, file size, CI, signing, branding) | Accepted (Q7–Q9, Q11–Q13, Q20) |
+
+---
+
+### D-01 Clean rewrite
+**Context:** The existing code has insecure and non-functional crypto, doesn't compile in places, targets dead frameworks (Xamarin.Mac, net5/6), and has no tests. See [assessment](assessment/existing-code.md).
+**Decision:** New solution on a new `main` branch. Old code is reachable via tag `legacy-2022`.
+**Rejected:** Incremental refactor. Nearly every file would be replaced, and carrying it along drags in the custom TCP protocol and the insecure crypto API shape.
+
+### D-02 .NET 10 LTS
+**Why:** One language across client core, agent, server and tests, which matches Jon's existing stack and skills. LTS support to Nov 2028. Modern .NET performs well for this workload (`Span<T>`, SIMD, `System.IO.Pipelines`, hardware AES-GCM, `Channels`).
+**Rejected:** *Rust core + native UIs*. Marginally faster with lower memory, and it's what Dropbox did at enormous scale. But it means two or three languages and an FFI boundary. It can be revisited if benchmarks miss targets, because the core is isolated behind `DataSynx.Core`. *Go server*: adds a language for no decisive gain.
+
+### D-03 Avalonia UI
+**Why:** One UI codebase for macOS and Windows with tray/menu-bar support, mature and actively maintained. The UI is a thin client of the agent, so it's low-risk.
+**Rejected:** *Native SwiftUI + WinUI 3*: best native feel, roughly double the UI effort (could be revisited for v2). *.NET MAUI*: Mac Catalyst based, weak for menu-bar and tray desktop utilities. *Electron*: heavy footprint for a resident background app.
+
+### D-04 Zero-knowledge E2EE
+**Why:** Direct requirement: blobs must not be decryptable without the client account. Server compromise must not expose content or names. See [encryption.md](architecture/encryption.md).
+**Consequence:** Losing both password and recovery key loses the data (Q2). No server-side search, thumbnails or virus scanning of content. No cross-account dedup.
+
+### D-05 Crypto primitives
+AES-256-GCM is built into .NET on all three OSes, hardware accelerated, with a 16-byte tag and 12-byte nonce supported everywhere (Apple CryptoKit restricts tags to 16 bytes). HKDF-SHA256 is built in. Argon2id, X25519 and Ed25519 aren't in the base library, so they come from libsodium via a maintained binding (candidate: NSec, confirmed in F-1.4). Nonces are **random**, never deterministic (see encryption.md §3 for why).
+
+### D-06 Direct-to-cloud transfer
+**Why:** It maximises bandwidth (no relay hop), scales without servers in the data path, and avoids paying ingress/egress twice. It also keeps the client code identical across providers, since the client only executes `{method, url, headers}`.
+**Rejected:** The legacy *Block Server* relay (a bottleneck, and doubled traffic cost). The server-proxied path remains only for the local file-system provider.
+
+### D-07 FastCDC + BLAKE3
+**Why:** Content-defined boundaries survive inserts and deletes, so large files with small edits re-upload little. BLAKE3 is very fast (multi-GB/s, SIMD) and has a native keyed mode for chunk IDs.
+**Rejected:** Fixed blocks (no dedup after an insert). rsync-style deltas against the server copy (needs plaintext on the server).
+
+### D-08 Packs
+**Why:** Per-object costs and per-request latency dominate for small files. Packs give few, large objects and ranged reads, and allow keyless compaction.
+
+### D-09 Per-account dedup
+Cross-account dedup would let the server or other users confirm file contents, which breaks D-04.
+
+### D-10 PostgreSQL
+**Why:** The commit path needs multi-row ACID transactions across journal, versions, chunk refcounts and quotas. It also needs per-account sequences and partial unique constraints (folder name uniqueness via `name_index`). Postgres is available as a managed service on AWS, Azure and GCP, and LISTEN/NOTIFY gives notification fan-out without another moving part.
+**Rejected:** MongoDB (legacy). Multi-document transactions exist but are a weaker fit for this relational, constraint-heavy model.
+
+### D-11 gRPC
+Strongly typed, versioned Protobuf contracts. Efficient binary encoding. First-class server streaming for change notifications. Excellent .NET support on client and server. It replaces the legacy custom TCP protocol.
+
+### D-12 Three-tree sync
+A convergent, restart-safe design that never silently drops a concurrent edit. Details are in [sync-and-transfer.md](architecture/sync-and-transfer.md).
+
+### D-13 Agent / UI split
+Sync survives UI crashes. The agent is testable headless on Linux in CI. Finder and Explorer extensions talk to the same local API.
+
+### D-14 Velopack
+Cross-platform installer and delta auto-update for .NET apps (macOS + Windows), replacing the separate Sparkle and Squirrel/MSIX tool chains.
+
+### D-15 Symlinks
+Following symlinks risks syncing data outside the sync root and creating loops, and the semantics differ between macOS and Windows. In v1 symlinks are listed under "can't sync". Revisit later.
+
+### D-16 Full-sync first
+On-demand placeholders (File Provider / Cloud Files API) are a large, OS-specific feature. Delivering a robust full-sync engine first gives a working product sooner, and the engine is designed so placeholders slot in later. **Accepted 2026-11-05 (Q3): on-demand files are Phase 7, after v1.0.**
+
+### D-17 Namespaces
+The legacy code mixed `DataSynx.*` and `Wckdrzr.DataSynx.*`. Proposal: `DataSynx.*` for namespaces and assemblies, with company metadata (`WCKDRZR Ltd`) in assembly attributes, bundle IDs (`com.wckdrzr.datasynx`) and signing.
+
+### D-18 Split-key login (not OPAQUE) for v1
+Argon2id(password) is split by HKDF into an AuthKey (sent to the server) and a KEK (never sent). The server stores a peppered hash of the AuthKey. The server never receives anything that can unwrap the AMK.
+**Trade-off:** If the DB *and* the pepper are stolen, an attacker can mount an offline dictionary attack, slowed by Argon2id. OPAQUE (an aPAKE) would remove that, but production-grade .NET implementations are scarce. This can be revisited post-v1 without changing the data format.
+
+### D-19 Commercial-grade, multi-tenant
+DataSynx is built as a service other people can sign up to (WCKDRZR Ltd). This means GDPR-ready privacy notice and data handling (F-8.7), per-account isolation everywhere, and abuse controls (F-3.7). Open sign-up sits behind a feature flag, so it can run invite-only. Billing and payments are backlog.
+
+### D-20 No escrow
+The recovery key is mandatory at sign-up, and the user must confirm they've saved it. There is no operator or organisation key that can unwrap an AMK. Lost password + lost recovery key + no logged-in device = data unrecoverable. The UI says so plainly at sign-up.
+
+### D-21 Multi-cloud scope for v1
+All three of: (a) any deployment can use any provider; (b) storage profiles place each account in a chosen cloud/region; (c) profiles can add replicas in other clouds, with automatic read failover (F-2.7). Providers in v1: AWS S3 + S3-compatible, Azure Blob, Google Cloud Storage, plus the local file system for dev/self-host. Replication is a per-profile switch because it roughly doubles storage cost.
+
+### D-22 v1 is single-user, multi-device
+No shared folders, public links or web client in v1. Device X25519/Ed25519 keys (D-04/D-05) are the foundation for E2EE sharing later.
+
+### D-23 Azure UK South as the home cloud
+Azure Container Apps (API + workers), Azure Database for PostgreSQL Flexible Server, Key Vault, Front Door / Application Gateway (HTTP/2 + TLS), Azure Communication Services for email (`IEmailSender`). Terraform modules stay portable so AWS or GCP hosting remains possible. Object storage can be in any cloud regardless (D-21).
+
+### D-24 Way of working
+Claude works in its own workspace on a clone of `github.com/JonathanFarina/data-synx`, pushes `feat/F-x.y-*` branches and opens PRs. GitHub Actions builds and tests on Linux, macOS and Windows. Jon reviews and merges. The history purge and force-push in F-0.1 are approved, but only once Jon confirms the leaked credentials have been rotated.
+
+### D-25 v1 targets & policies
+| Area | Target / policy |
+|---|---|
+| Scale (design + load test) | 10k accounts · 1M files per account · 100 TB total |
+| macOS | 14 Sonoma+, Apple Silicon + Intel |
+| Windows | 11 and 10 22H2, x64 + arm64 |
+| Version history & trash | 30 days, configurable per tier |
+| Large files | No design limit · 50 GB nightly test · 500 GB pre-release test |
+| CI | Linux on every PR · macOS/Windows on client/OS-specific PRs + nightly |
+| Signing | Apple Developer ID + notarisation · Azure Trusted Signing |
+| Branding | Claude proposes a design system in F-6.1 for Jon's approval |

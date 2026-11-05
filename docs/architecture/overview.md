@@ -1,0 +1,147 @@
+# Architecture Overview
+
+> Status: **accepted** (2026-11-05). See [DECISIONS.md](../DECISIONS.md).
+
+## 1. Design principles
+
+1. **The server is not trusted with content.** All encryption and decryption happen on the client. The server stores ciphertext and opaque identifiers only.
+2. **The server is not in the data path.** Clients move bytes directly to and from the cloud object store, using short-lived, scoped transfer tickets (pre-signed URLs) that the server issues. The server only coordinates metadata. This is how we get full bandwidth and horizontal scale without paying for traffic twice.
+3. **Cloud providers are interchangeable.** Provider SDKs live behind one interface (`IBlobStore`) in one assembly per provider. Client code and all other server code never see a provider type.
+4. **Stream everything.** Memory use stays fixed whatever the file size. No code path loads a whole file.
+5. **Content addressing and immutability.** Chunks and packs are immutable once written. Mutation happens only in metadata, which is versioned and append-only via a journal.
+6. **Every on-disk and wire format is versioned** from day one.
+
+## 2. System context
+
+```mermaid
+flowchart LR
+  subgraph Device["User device (macOS / Windows)"]
+    UI["DataSynx UI<br/>(tray app, settings, onboarding)"]
+    Agent["DataSynx Agent<br/>(sync engine, crypto, transfer)"]
+    FS[("Sync folder<br/>~/DataSynx")]
+    LDB[("Local state DB<br/>SQLite")]
+    KC[("OS keychain<br/>Keychain / DPAPI")]
+    Ext["OS integration<br/>Finder ext / Explorer"]
+    UI <-- "local gRPC (UDS / named pipe)" --> Agent
+    Ext <-- "local IPC" --> Agent
+    Agent <--> FS
+    Agent <--> LDB
+    Agent <--> KC
+  end
+
+  subgraph Control["DataSynx control plane (stateless, horizontally scaled)"]
+    API["DataSynx API<br/>ASP.NET Core · gRPC + REST"]
+    Workers["Background workers<br/>GC · compaction · replication · scrub"]
+  end
+
+  PG[("PostgreSQL<br/>accounts · namespace · journal · chunk index")]
+
+  subgraph Clouds["Object storage (ciphertext only)"]
+    S3[("AWS S3 /<br/>S3-compatible")]
+    AZ[("Azure Blob")]
+    GCS[("Google Cloud<br/>Storage")]
+  end
+
+  Agent -- "metadata: commit, list changes,<br/>auth, transfer tickets (HTTPS/gRPC)" --> API
+  API -- "change notifications (server stream)" --> Agent
+  Agent == "encrypted packs<br/>(pre-signed PUT / ranged GET)" ==> S3
+  Agent == " " ==> AZ
+  Agent == " " ==> GCS
+  API <--> PG
+  Workers <--> PG
+  Workers -- "copy / delete ciphertext" --> Clouds
+```
+
+## 3. Components
+
+### Client side
+
+| Component | Tech | Responsibility |
+|---|---|---|
+| `DataSynx.Core` | .NET 10 class library | Chunking (FastCDC), hashing (BLAKE3), compression (zstd), crypto wrapper, key hierarchy, file formats (chunk envelope, pack, manifest). No I/O to the network. Shared with the server where formats are needed. |
+| `DataSynx.Sync` | .NET 10 class library | Local state DB, file-system watching, three-tree reconciliation, planner, conflict handling. |
+| `DataSynx.Transfer` | .NET 10 class library | Upload and download pipelines, pack builder, adaptive concurrency, priority lanes, resume. Executes provider-agnostic transfer tickets. |
+| `DataSynx.Agent` | .NET 10 executable | Headless background process. Hosts Sync and Transfer, talks to the API, and exposes a local gRPC API to the UI. Runs per user. |
+| `DataSynx.Desktop` | Avalonia UI (.NET) | One shared UI codebase for macOS and Windows: tray/menu-bar, onboarding, login, recovery key, preferences, activity, conflicts, version history, devices. |
+| macOS integration | Swift (small) | Finder Sync extension (badges, context menu). Post-v1.0: File Provider extension for on-demand files (D-16). |
+| Windows integration | .NET + Win32 (CsWin32) | Explorer status icons and context menu. Post-v1.0: Cloud Files API placeholders for on-demand files (D-16). |
+
+### Server side
+
+| Component | Tech | Responsibility |
+|---|---|---|
+| `DataSynx.Protocol` | Protobuf / gRPC contracts | Versioned client↔server API (keeps the original project's name). |
+| `DataSynx.Api` | ASP.NET Core (.NET 10) | Accounts, auth, devices, namespace/journal, commit protocol, chunk index, transfer-ticket issuance, change notifications. Stateless. |
+| `DataSynx.Storage` | .NET 10 library | `IBlobStore` contract plus the conformance test suite. |
+| `DataSynx.Storage.S3` / `.Azure` / `.Gcs` / `.FileSystem` | Provider SDKs | The **only** assemblies allowed to reference a cloud SDK. |
+| `DataSynx.Workers` | .NET worker service | Garbage collection, pack compaction, cross-cloud replication, integrity scrubbing, quota recalculation. |
+| PostgreSQL | Azure Database for PostgreSQL Flexible Server (D-23) | System of record for metadata. LISTEN/NOTIFY fans change notifications out across API instances. |
+
+## 4. End-to-end flows (summary)
+
+### 4.1 Uploading a changed file
+1. The watcher reports a change. The agent waits for the file to settle, then plans an upload.
+2. The file is streamed through **chunk → keyed-hash → (dedupe check) → compress → encrypt** in a bounded pipeline.
+3. The agent asks the API "which of these chunk IDs don't you have?" (batched). Only missing chunks continue.
+4. Missing chunks are appended to **packs** (around 32 MiB). For each pack the API issues an upload ticket for the account's storage placement. The agent `PUT`s directly to the cloud.
+5. The agent **commits** a new file version: an encrypted manifest, plaintext chunk-ID references for refcounting, and the base version it edited from. The API checks the base version (optimistic concurrency), writes the journal entry and notifies the account's other devices.
+
+### 4.2 Receiving a change on another device
+1. The device holds a server stream open. On notification it pulls changes since its cursor.
+2. It decrypts the names and manifest, works out which chunks it lacks locally, and requests download tickets (ranged GETs into packs, with adjacent ranges merged).
+3. It decrypts, decompresses and verifies each chunk, assembles the file in a temp location on the same volume, checks the whole-file hash, then swaps it into place atomically.
+
+### 4.3 Small edit latency path
+For a small change to a small file, the target is **about 1–2 seconds** from save on device A to updated file on device B (same region). See [sync-and-transfer.md](sync-and-transfer.md#latency) for the budget.
+
+## 5. Repository layout (target)
+
+```
+/docs                     ← this folder
+/src
+  /DataSynx.Core
+  /DataSynx.Protocol
+  /DataSynx.Sync
+  /DataSynx.Transfer
+  /DataSynx.Agent
+  /DataSynx.Desktop        (Avalonia)
+  /DataSynx.Api
+  /DataSynx.Storage
+  /DataSynx.Storage.S3
+  /DataSynx.Storage.Azure
+  /DataSynx.Storage.Gcs
+  /DataSynx.Storage.FileSystem
+  /DataSynx.Workers
+  /native
+    /macos/FinderSync      (Swift / Xcode)
+    /windows/ShellIntegration
+/tests
+  /DataSynx.Core.Tests
+  /DataSynx.Storage.Conformance
+  /DataSynx.Api.Tests
+  /DataSynx.Sync.Tests
+  /DataSynx.E2E            (multi-device simulations against a real server + real/emulated stores)
+  /DataSynx.Benchmarks
+/deploy                    (docker compose for dev, IaC for prod)
+/legacy                    (removed from main; preserved via git tag — see assessment)
+```
+
+## 6. Technology choices (summary)
+
+The full rationale is in [DECISIONS.md](../DECISIONS.md).
+
+| Concern | Choice |
+|---|---|
+| Language/runtime | C# on **.NET 10 LTS** (supported to Nov 2028) |
+| Desktop UI | **Avalonia** (one codebase for macOS + Windows), with small native extensions |
+| Client↔server API | **gRPC over HTTP/2** (Protobuf). Server streaming for notifications. |
+| Data transfer | **Direct to cloud** via pre-signed URLs / SAS / signed URLs. HTTP/2 where the provider supports it. |
+| Metadata DB | **PostgreSQL** (replaces MongoDB) |
+| Client local DB | **SQLite** |
+| Chunking | **FastCDC** content-defined chunking (min 512 KiB / avg 2 MiB / max 8 MiB, tuned in F-1.1) |
+| Hashing | **BLAKE3** (keyed mode for chunk IDs) |
+| Compression | **zstd** (level 3 default; skipped for incompressible data) |
+| Encryption | **AES-256-GCM** (.NET built-in, hardware accelerated). **Argon2id** and **X25519/Ed25519** via libsodium. **HKDF-SHA256**. |
+| Auto-update | **Velopack** (macOS + Windows) |
+| Observability | OpenTelemetry (traces, metrics, logs) |
+| CI | GitHub Actions (Linux for core/server; macOS and Windows runners for clients) |
