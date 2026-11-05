@@ -1,7 +1,7 @@
 name: ci
 
-# Every push to main builds and tests on Linux. macOS and Windows run when client or
-# OS-specific code changes, nightly, and on manual runs (GUARDRAILS G7, DECISIONS D-25/D-30).
+# Every push to main builds and tests on Linux. macOS and Windows run when any code or
+# test changes, nightly, and on manual runs (GUARDRAILS G7, DECISIONS D-25/D-30).
 on:
   push:
     branches: [main]
@@ -44,8 +44,9 @@ jobs:
           else
             echo "dev_env=false" >> "$GITHUB_OUTPUT"
           fi
-          # Client/OS-specific code, shared build config, and the workflow itself.
-          pattern='^(src/DataSynx\.(Keys|Sync|Transfer|Agent|Desktop|Core)/|native/|tests/DataSynx\.(Sync|Transfer|Agent|Desktop|Core|Keys|Architecture)[^/]*/|Directory\.(Build|Packages)\.props$|global\.json$|\.github/workflows/ci\.yml$)'
+          # Any code or test change, shared build config, and the workflow itself. (Narrower rules
+          # missed real cross-platform failures; docs-only pushes still skip macOS/Windows.)
+          pattern='^(src/|tests/|native/|Directory\.(Build|Packages)\.props$|global\.json$|DataSynx\.slnx$|\.github/workflows/ci\.yml$)'
           if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -Eq "$pattern"; then
             echo "cross_platform=true" >> "$GITHUB_OUTPUT"
           else
