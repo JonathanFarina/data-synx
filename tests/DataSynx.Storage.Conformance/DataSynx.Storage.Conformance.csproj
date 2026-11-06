@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The storage conformance suite (GUARDRAILS G3.3). Every provider's test project derives from
+       BlobStoreConformanceTests; BlobStoreChecks can also be called directly (the suite's own tests do). -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Storage/DataSynx.Storage.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Transfer/DataSynx.Transfer.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.extensibility.core" />
+    <PackageReference Include="xunit.v3.assert" />
+  </ItemGroup>
+</Project>
