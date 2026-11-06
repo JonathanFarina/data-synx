@@ -88,7 +88,7 @@ jobs:
         run: |
           docker run -d --name seaweedfs -p 127.0.0.1:8333:8333 \
             -v "$PWD/deploy/dev/s3-identities.json:/etc/seaweedfs/s3.json:ro" \
-            chrislusf/seaweedfs:4.52 server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0
+            chrislusf/seaweedfs:4.52 server -dir=/data -master.volumeSizeLimitMB=512 -volume.max=64 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0
           for i in $(seq 1 60); do
             if docker exec seaweedfs sh -c "echo 's3.bucket.create -name datasynx-ci' | weed shell -master=localhost:9333" 2>/dev/null | grep -q "created bucket"; then
               echo "bucket ready"; exit 0
