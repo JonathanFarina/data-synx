@@ -158,3 +158,20 @@ Newest entry at the bottom. Template:
 - The S3 nuance is now explicit in the contract. A straddling range may come back truncated with an honest `Content-Range`, which the executor rejects. The client never silently gets short data.
 **Decisions:** none new. Contract details are in storage-and-multicloud.md §2.1 and §2.3.
 **Next:** F-2.2 file-system provider plus the server-proxied ticket endpoint (first real provider through the suite). F-2.3 S3 against SeaweedFS follows.
+
+## 2026-11-06 — Session 11 (F-2.2)
+**Done:**
+- **F-2.2 ✅** (9c9de51 + fix e30a5a1; CI run 42279641198 green on all OSes). File-system provider and server-proxied ticket endpoint. It passes 100% of the conformance suite through the real HTTP endpoint.
+  - **Tickets:** stateless HMAC-signed tokens covering method, store, key, expiry, and length + checksums or range.
+  - **Writes:** atomic (temp file, checked, fsync, rename).
+  - **Paths:** wrapped segment names make Windows reserved names and trailing dots harmless.
+  - **Listing:** lazy, in exact ordinal order.
+  - **Wiring:** the API maps `/blob/fs/{storeId}` and binds `Storage:FileSystem` at start-up.
+**Problems found and fixed:**
+- **Token in URL would have leaked to logs (D-35).** ASP.NET Core's hosting diagnostics log full request URLs, query included. File-system tokens now travel in `Authorization: DataSynx-Ticket …`. A test runs the API at Trace logging and asserts no token or signing key appears; putting the token back in the URL makes it fail (mutation-checked).
+- **The existing API leak test was weaker than it looked.** `appsettings.json` sets `Microsoft.AspNetCore` to Warning, so request logs were never captured. Both leak tests now raise framework logging to Trace through configuration and assert request logs were captured.
+- **Late configuration was missed.** `Program` read `Storage:FileSystem` at registration time, before `WebApplicationFactory` (and other late sources) applied settings. Binding is now lazy, with start-up validation.
+- **Windows can't replace an open file** (CI caught it). Writes now retry briefly and then throw a new retryable `BlobBusyException`. Ticket uploads get 503 + `Retry-After`, which the executor retries. Readers are never disturbed on any OS.
+- Two smaller bugs caught by tests: a disposed-stream read in the range path, and non-canonical base64 tokens accepted (same bytes, so not a forgery, but now refused).
+**Decisions:** D-35. DataSynx-issued ticket secrets never travel in URLs.
+**Next:** F-2.3 S3 provider (AWS + S3-compatible), run against SeaweedFS in CI.
