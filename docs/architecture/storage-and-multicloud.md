@@ -96,9 +96,15 @@ The client only ever sees `TransferTicket`: a method, a URL and some headers. **
 | AWS S3 + S3-compatible (SeaweedFS, Ceph RGW, Garage, R2, B2, Wasabi) | `DataSynx.Storage.S3` | Pre-signed `PUT` | Pre-signed `GET` + `Range` | `x-amz-checksum-sha256` |
 | Azure Blob | `DataSynx.Storage.Azure` | Blob SAS, `PUT` with `x-ms-blob-type: BlockBlob` | SAS `GET` + `Range` | `Content-MD5` / CRC64 |
 | Google Cloud Storage | `DataSynx.Storage.Gcs` | V4 signed URL `PUT` | V4 signed `GET` + `Range` | `x-goog-hash` (crc32c) |
-| Local file system | `DataSynx.Storage.FileSystem` | Server-proxied URL (`/blob/{ticket}`) | Server-proxied | SHA-256 |
+| Local file system | `DataSynx.Storage.FileSystem` | Server-proxied `PUT /blob/fs/{storeId}` + signed token in `Authorization` | Server-proxied `GET`, signed range | SHA-256 + MD5 (signed into the token) |
 
-The file-system provider is for development, tests and self-hosting. It uses the **same ticket shape**, so the client path is identical.
+The file-system provider is for development, tests and self-hosting. It uses the **same ticket shape**, so the client path is identical. Details (implemented in F-2.2):
+- **Tickets** are stateless tokens: `base64url(payload).base64url(HMAC-SHA256(storeKey, "dsx/fs-ticket/v1\0" ‖ payload))`. The payload carries the method, store, key and expiry, plus the length and both checksums (uploads) or the range (downloads). Any API instance with the store's signing key can verify them. The request can't change anything signed: the signed range wins over a `Range` header, a `Content-Length` that differs is refused, and only canonical base64 is accepted. Unknown store, bad token, wrong method and expired all return the same 403.
+- **The token travels in `Authorization: DataSynx-Ticket <token>`, never in the URL** (D-35). ASP.NET Core's hosting diagnostics log full request URLs, query included. A test runs the API at Trace logging and asserts no token or signing key appears; a mutation that puts the token in the URL makes it fail.
+- **Writes** stream into `<root>/tmp`, are hashed on the way, checked for exact length and both checksums, flushed to disk, and only then renamed into `<root>/objects`. Readers never see a partial or rejected object, and an open reader keeps its version through an overwrite or delete. Stale temp files (from a crash) are swept on start.
+- **Paths:** every key segment is wrapped (`d_<seg>_` for directories, `o_<seg>_` for the object). A key and keys under it can coexist, and Windows reserved names (`con`, `nul.txt`…) and trailing-dot stripping can't bite.
+- **Listing** walks directories sorting each entry as `segment + "/"` (directories) or `segment` (objects). That yields exact ordinal key order even though `-` and `.` sort before `/`. It is lazy, so memory doesn't grow with store size.
+- **Configuration:** `Storage:FileSystem` is an array of `{ Id, Root, PublicBaseUrl, SigningKey (base64, ≥ 32 bytes, a secret), MaxTicketTtl, MaxObjectBytes }`. It is read when the host starts, and invalid settings stop the API starting. The admin store registry (F-2.7) supersedes this for production stores.
 
 ### 2.3 Conformance suite (implemented in F-2.1)
 `tests/DataSynx.Storage.Conformance` is one suite that every provider must pass (GUARDRAILS G3.3). A provider's test project derives from `BlobStoreConformanceTests` and supplies an isolated `IStoreUnderTest` (store, key prefix, HTTP client, clock, list page size, short ticket lifetime, large-object size). The checks:

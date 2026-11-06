@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/DataSynx.Storage.FileSystem/DataSynx.Storage.FileSystem.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.Conformance/DataSynx.Storage.Conformance.csproj" />
+  </ItemGroup>
+</Project>

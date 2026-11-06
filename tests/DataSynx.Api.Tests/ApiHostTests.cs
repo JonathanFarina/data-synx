@@ -42,7 +42,10 @@ public sealed class ApiHostTests
         var bearerCanary = LogLeakDetector.NewCanary("bearer");
         var cookieCanary = LogLeakDetector.NewCanary("cookie");
 
-        await using var factory = Factory(("Secrets:Pepper", configCanary));
+        await using var factory = Factory(
+            ("Secrets:Pepper", configCanary),
+            ("Logging:LogLevel:Default", "Trace"), // worst case: appsettings.json says Warning for Microsoft.AspNetCore
+            ("Logging:LogLevel:Microsoft.AspNetCore", "Trace"));
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/healthz", UriKind.Relative));
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearerCanary);
@@ -51,7 +54,7 @@ public sealed class ApiHostTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var records = factory.Services.GetFakeLogCollector().GetSnapshot();
-        Assert.NotEmpty(records); // prove capture works, so "no leaks" means something
+        Assert.Contains(records, r => r.Category == "Microsoft.AspNetCore.Hosting.Diagnostics"); // request logging was captured, so "no leaks" means something
         LogLeakDetector.AssertNoLeaks(records, [configCanary, bearerCanary, cookieCanary]);
     }
 

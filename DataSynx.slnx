@@ -27,6 +27,7 @@
     <Project Path="tests/DataSynx.Transfer.Tests/DataSynx.Transfer.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Conformance/DataSynx.Storage.Conformance.csproj" />
     <Project Path="tests/DataSynx.Storage.Tests/DataSynx.Storage.Tests.csproj" />
+    <Project Path="tests/DataSynx.Storage.FileSystem.Tests/DataSynx.Storage.FileSystem.Tests.csproj" />
     <Project Path="tests/DataSynx.Testing/DataSynx.Testing.csproj" />
   </Folder>
 </Solution>

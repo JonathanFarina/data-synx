@@ -512,6 +512,12 @@
           "OpenTelemetry.Instrumentation.Runtime": "[1.20.1, )"
         }
       },
+      "datasynx.keys": {
+        "type": "Project",
+        "dependencies": {
+          "DataSynx.Core": "[1.0.0, )"
+        }
+      },
       "datasynx.protocol": {
         "type": "Project"
       },
@@ -554,6 +560,14 @@
         "dependencies": {
           "Microsoft.Extensions.Diagnostics.Testing": "[10.11.0, )",
           "xunit.v3.assert": "[4.0.2, )"
+        }
+      },
+      "datasynx.transfer": {
+        "type": "Project",
+        "dependencies": {
+          "DataSynx.Core": "[1.0.0, )",
+          "DataSynx.Keys": "[1.0.0, )",
+          "DataSynx.Protocol": "[1.0.0, )"
         }
       },
       "Blake3": {

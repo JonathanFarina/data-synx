@@ -184,3 +184,9 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - Argon2id verification uses known-answer vectors from the reference C implementation at parallelism 1. RFC 9106's §5.3 vector needs parallelism 4 plus secret/AD inputs that libsodium doesn't support.
 - X25519 shared secrets are never exported, only HKDF output per registered label. Low-order peer keys are rejected.
 **Rejected:** managed Argon2 (Konscious: slower, smaller user base); BouncyCastle for curves (large surface area); building our own wrappers over raw libsodium P/Invoke (NSec already provides safe handles).
+
+### D-35 DataSynx-issued ticket secrets never travel in URLs
+**Context:** Request URLs, query string included, are written to server logs by ASP.NET Core's hosting diagnostics. They also appear in reverse-proxy logs and browser history. Cloud pre-signed URLs carry their signature in the query, but those requests go straight to the cloud and never reach our servers.
+**Decision (implemented in F-2.2):** Any ticket our own servers execute (the file-system provider's server-proxied endpoint, and any future proxied provider) carries its signed token in an `Authorization: DataSynx-Ticket <token>` ticket header, never in the URL. The generic executor already sends ticket headers verbatim, and `TransferTicket.ToString()` and executor errors never include headers or the query. A test runs the API with all framework logging at Trace and asserts no token or signing key reaches the logs.
+**Rejected:** Query-string tokens (logged by default). Filtering the hosting-diagnostics log category (an operator can re-enable it in configuration, and proxies would still log the URL).
+
