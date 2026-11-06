@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 
 namespace DataSynx.Core.Crypto;
@@ -79,6 +80,29 @@ public static class Aes256Gcm
         }
 
         written = length;
+        return true;
+    }
+
+    /// <summary>
+    /// Like <see cref="TryOpen"/>, but decrypts straight into new <see cref="SecretBytes"/> so key
+    /// material never passes through an ordinary array.
+    /// </summary>
+    public static bool TryOpenSecret(SecretBytes key, ReadOnlySpan<byte> sealedData, ReadOnlySpan<byte> associatedData, [NotNullWhen(true)] out SecretBytes? plaintext)
+    {
+        plaintext = null;
+        if (sealedData.Length < Overhead)
+        {
+            return false;
+        }
+
+        var secret = new SecretBytes(sealedData.Length - Overhead);
+        if (!TryOpen(key, sealedData, associatedData, secret.WritableSpan, out _))
+        {
+            secret.Dispose();
+            return false;
+        }
+
+        plaintext = secret;
         return true;
     }
 

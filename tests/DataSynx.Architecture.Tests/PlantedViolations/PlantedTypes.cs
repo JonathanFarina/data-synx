@@ -32,3 +32,22 @@ public static class UsesDataSynxCryptoApi
 {
     public static string Hash(byte[] data) => DataSynx.Core.Crypto.Blake3Hashing.Hash(data).ToString();
 }
+
+/// <summary>Allowed: deriving from or throwing CryptographicException grants no cryptographic capability.</summary>
+public sealed class ThrowsCryptographicException : System.Security.Cryptography.CryptographicException
+{
+    public ThrowsCryptographicException()
+        : base("allowed")
+    {
+    }
+
+    public ThrowsCryptographicException(string message)
+        : base(message)
+    {
+    }
+
+    public ThrowsCryptographicException(string message, Exception inner)
+        : base(message, inner)
+    {
+    }
+}

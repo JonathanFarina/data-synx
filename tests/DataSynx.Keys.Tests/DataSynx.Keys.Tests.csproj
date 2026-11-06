@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Keys/DataSynx.Keys.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="golden/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

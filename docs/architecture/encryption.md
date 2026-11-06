@@ -102,8 +102,21 @@ Each committed version carries:
 
 The server can still withhold or roll back versions. That's a documented limitation.
 
-### 4.6 Wrapped key record
-`wrapped = AES-256-GCM(wrappingKey, nodeKey)` with AAD = `"dsx/wrap/v1" ‖ nodeId ‖ wrappingKeyRef`, so a wrapped key can't be re-attached to another node.
+### 4.6 Wrapped key record v1 (implemented in F-1.5, `DataSynx.Keys.KeyWrap`)
+Every wrapped key (AMK, identity private keys, root/folder/file keys) is 32 bytes and uses one format:
+```
+version(1) ‖ nonce(12) ‖ ciphertext(32) ‖ tag(16)            = 61 bytes, AES-256-GCM
+AAD = version ‖ "dsx/wrap/v1" ‖ 0x00 ‖ purpose(1) ‖ subjectId(16) ‖ generation(1) ‖ wrapperId(16)
+```
+- `purpose`: 1 AMK-by-password, 2 AMK-by-recovery, 3 identity-agreement-by-AMK, 4 identity-signing-by-AMK, 5 root-folder-by-AMK, 6 folder-by-parent, 7 file-by-parent.
+- `subjectId` is the account ID (account keys) or node ID. `wrapperId` is the account ID or parent node ID. IDs are RFC 4122 big-endian GUID bytes.
+- So a wrapped key can't be re-attached to another node, moved under another parent, presented as a different kind (file/folder), or replayed at an older generation.
+
+**Password keys:** `stretched = Argon2id(NFC(password), salt16, params, 64 bytes)`, `AuthKey = HKDF(stretched, "dsx/auth/v1")`, `PasswordKEK = HKDF(stretched, "dsx/kek/v1")`.
+**Recovery key:** 256 random bits shown as 24 BIP39 English words (8-bit SHA-256 checksum). `RecoveryKEK = HKDF(entropy, "dsx/rkek/v1" ‖ 0x00 ‖ accountId)`.
+**Device approval seal v1:** `version(1) ‖ ephemeralPub(32) ‖ nonce(12) ‖ ciphertext(32) ‖ tag(16)` (93 bytes). Key = `HKDF(X25519(ephemeral, devicePub), salt = ephemeralPub ‖ devicePub, "dsx/device/approval/v1" ‖ 0x00 ‖ accountId)`. AAD = `version ‖ "dsx/device/approval/v1" ‖ 0x00 ‖ accountId ‖ devicePub`.
+
+All of these are covered by golden vectors from an independent Python reference (`tests/DataSynx.Keys.Tests/golden/keys_reference.py`).
 
 ### 4.7 Share grant (sealed to recipient)
 `grant = { shareId, nodeId, permission, canReshare, recipientAccountId, recipientKeyFingerprint, expiresAt? }`, signed with the owner's Ed25519 key. `sealedNodeKey = X25519-ECDH(ephemeral, recipientX25519) → HKDF → AES-256-GCM(nodeKey)`, with AAD = hash(grant).

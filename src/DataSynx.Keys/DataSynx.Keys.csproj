@@ -3,4 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="bip39-english.txt" LogicalName="DataSynx.Keys.bip39-english.txt" />
+    <InternalsVisibleTo Include="DataSynx.Keys.Tests" />
+  </ItemGroup>
 </Project>

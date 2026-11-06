@@ -8,7 +8,7 @@ namespace DataSynx.Architecture.Tests;
 
 /// <summary>
 /// G1.3 at type level: only types in <c>DataSynx.Core.Crypto</c> may use cryptographic libraries:
-/// <c>System.Security.Cryptography</c> (X.509 certificate types excepted, for TLS configuration),
+/// <c>System.Security.Cryptography</c> (X.509 certificate types and <c>CryptographicException</c> excepted),
 /// <c>NSec</c> (libsodium) and <c>Blake3</c>.
 /// </summary>
 /// <remarks>
@@ -44,6 +44,8 @@ public static partial class CryptoUsageRules
 
     public static bool IsForbiddenCryptoType(string fullName) => ForbiddenCrypto().IsMatch(fullName);
 
-    [GeneratedRegex(@"^(System\.Security\.Cryptography\.(?!X509Certificates\.)|NSec\.|Blake3\.)")]
+    // Allowed from System.Security.Cryptography: X.509 types (TLS configuration) and
+    // CryptographicException (an exception type with no cryptographic capability).
+    [GeneratedRegex(@"^(System\.Security\.Cryptography\.(?!X509Certificates\.|CryptographicException$)|NSec\.|Blake3\.)")]
     private static partial Regex ForbiddenCrypto();
 }

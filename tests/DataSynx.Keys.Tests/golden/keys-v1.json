@@ -1,0 +1,100 @@
+{
+ "format": "DataSynx keys v1",
+ "accountId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+ "password": {
+  "password": "correct horse battery staple",
+  "salt": "101112131415161718191a1b1c1d1e1f",
+  "memoryKiB": 65536,
+  "iterations": 2,
+  "authKey": "744dd53f8cf2e1d0613166f171ed579e3c9df34a265183484a58bc6b5989f4fb",
+  "passwordKek": "75757e56c1b029e23d7a907258b38fa0aff3a0ff752ccf17e5c136f9c7cbff58"
+ },
+ "recovery": {
+  "entropy": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "words": "pass artist pottery enable foil fatigue pencil crystal produce grace hill garage arch sun solution note repeat saddle common install rookie gain wife theme",
+  "recoveryKek": "6320a7f11be3ed1c2768edf93772183d28be3b853643a83b00cedff80c731bf9"
+ },
+ "amk": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+ "identityAgreementPrivate": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+ "identityAgreementPublic": "605a725d2a4adfeeb1a29e17edd621c1b7593ee8cdbc44ac6c4ab6e2f805d23c",
+ "wraps": [
+  {
+   "name": "amk-by-password",
+   "purpose": "AmkByPassword",
+   "subjectId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+   "generation": 0,
+   "wrapperId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+   "wrappingKey": "75757e56c1b029e23d7a907258b38fa0aff3a0ff752ccf17e5c136f9c7cbff58",
+   "key": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+   "blob": "01c8c9cacbcccdcecfd0d1d2d32a8dd3cafd24a51dc17f93034dadf4fed0d47c95df5aa2ae86c0c3139fd76508b576dd0f55e8fadbd92e22e9a5918bbf"
+  },
+  {
+   "name": "amk-by-recovery",
+   "purpose": "AmkByRecovery",
+   "subjectId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+   "generation": 0,
+   "wrapperId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+   "wrappingKey": "6320a7f11be3ed1c2768edf93772183d28be3b853643a83b00cedff80c731bf9",
+   "key": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+   "blob": "01d2d3d4d5d6d7d8d9dadbdcddc82efb46374bc3c364b4a5b2c5a97c4dc5997ac21e6af05dd8a51c8087faeac1fcf482eb76089c1116477fe239ef8fad"
+  },
+  {
+   "name": "identity-agreement-by-amk",
+   "purpose": "IdentityAgreementByAmk",
+   "subjectId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+   "generation": 0,
+   "wrapperId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+   "wrappingKey": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+   "key": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+   "blob": "01dcdddedfe0e1e2e3e4e5e6e7ea10632133f6117ced37c2131f5f4186b9060c0032770a50e2d4a20fbf4e8f19b67c1da80627e0998c1bb284ba02befc"
+  },
+  {
+   "name": "root-by-amk",
+   "purpose": "RootFolderByAmk",
+   "subjectId": "018f2c1e-0000-7000-8000-000000000001",
+   "generation": 0,
+   "wrapperId": "018f2c1e-7a3b-7c4d-8e5f-0123456789ab",
+   "wrappingKey": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+   "key": "28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+   "blob": "01e6e7e8e9eaebecedeeeff0f13888ff8d9ad6128ae6b93addedc74779f0f540e4c339b096512d455f7510624e35aa753b340b326a7c692955098e9606"
+  },
+  {
+   "name": "folder-by-root",
+   "purpose": "FolderByParent",
+   "subjectId": "018f2c1e-0000-7000-8000-00000000f01d",
+   "generation": 0,
+   "wrapperId": "018f2c1e-0000-7000-8000-000000000001",
+   "wrappingKey": "28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+   "key": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+   "blob": "01f0f1f2f3f4f5f6f7f8f9fafb04a834942d306a6e38093905fdcb26a305817e487bfb51e1a2ffed95e67361b7e837843b526bdb713655aa866d50aa30"
+  },
+  {
+   "name": "file-by-folder-gen3",
+   "purpose": "FileByParent",
+   "subjectId": "018f2c1e-0000-7000-8000-0000000f11e0",
+   "generation": 3,
+   "wrapperId": "018f2c1e-0000-7000-8000-00000000f01d",
+   "wrappingKey": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+   "key": "78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+   "blob": "01fafbfcfdfeff0001020304056b1c0732b687ba0ea7f2d4a463d91599f4428b18b9da809b42347a1ecbda482b53cff0665811dd35cec4d6c34b187aeb"
+  }
+ ],
+ "nodes": {
+  "folderKey": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+  "nameKey": "2503b043d2bcf2f8bc8d802c3421bfe1bfef2484c3a8bee7b11e1b4fea36d0cb",
+  "nameIndexKey": "9c3a45dcae7c07800fe49e473d1e3c9e9545558a5d4f4ba2de74200364a340ec",
+  "fileKey": "78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+  "contentKey": "3e9c1d3686c5a144a79771282590db3eb91eb7695028bf2c691b6d3866eb98f2",
+  "chunkIdKey": "5131fa51360e15ae19063431b02fd9d3b608e12fb0a007c30f7b93d92e017fbe",
+  "manifestKey": "68fb17e19df3738427df2018fd86bdc568d042fa3cdb4ad4e11fa5e98e4b240a",
+  "versionMacKey": "df49d50433106af34d9da75ff0cd33f2b86a01ecfb9cb49ea2768cef05e73f4a",
+  "chunkId": "55565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f7071727374",
+  "chunkKey": "0dc07c89e741f805abdd9c747c817e301ea262f9a36e4e30657b3c246f4fdf72"
+ },
+ "deviceApproval": {
+  "devicePrivate": "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+  "devicePublic": "34e42d4af5ef94a07a3a84201b889d4cd1a743cb27b11b6a10438a8feb8e5847",
+  "sealed": "0123b7bb8c91ae008711fb12846780bcdf1e065f821bdfec49f57e7c7dcd4c4823909192939495969798999a9b0bac39f6c70a321b93efdea42cc615bb893b98cb0bd1dfab2f446c182dfb97ac5f18645a0ad38a44662911901837ebab",
+  "amk": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+ }
+}

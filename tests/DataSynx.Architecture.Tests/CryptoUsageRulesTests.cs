@@ -24,5 +24,6 @@ public sealed class CryptoUsageRulesTests
         Assert.Contains(violations, v => v.Contains(nameof(PlantedViolations.UsesBlake3Directly), StringComparison.Ordinal));
         Assert.DoesNotContain(violations, v => v.Contains(nameof(PlantedViolations.UsesOnlyCertificates), StringComparison.Ordinal));
         Assert.DoesNotContain(violations, v => v.Contains(nameof(PlantedViolations.UsesDataSynxCryptoApi), StringComparison.Ordinal));
+        Assert.DoesNotContain(violations, v => v.Contains(nameof(PlantedViolations.ThrowsCryptographicException), StringComparison.Ordinal));
     }
 }
