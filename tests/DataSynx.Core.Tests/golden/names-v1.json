@@ -1,0 +1,221 @@
+{
+ "format": "names-v1 + version-integrity-v1",
+ "unicode": "15.1.0",
+ "nameKey": "03203d5a7794b1ceeb0825425f7c99b6d3f00d2a4764819ebbd8f5122f4c6986",
+ "nameIndexKey": "05223f5c7996b3d0ed0a2744617e9bb8d5f20f2c496683a0bddaf714314e6b88",
+ "names": [
+  {
+   "label": "ascii",
+   "name": "report.pdf",
+   "nfc": "report.pdf",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a000",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "2845627f9cb9d6f3102d4a67",
+   "sealed": "012845627f9cb9d6f3102d4a6764d9cd158805b9a770aace2e2631c348c1cf2235dc7fb0c1594cb8ae8d24fd821f7ddc4f7ad0e10002c60dde8022b406",
+   "indexForm": "report.pdf",
+   "index": "02910fb00433044cdcf3a8f874822925f3c79a1171d6ec616f2a93bce36dfe2f"
+  },
+  {
+   "label": "nfd-input",
+   "name": "Café.txt",
+   "nfc": "Café.txt",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a001",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "294663809dbad7f4112e4b68",
+   "sealed": "01294663809dbad7f4112e4b68407661f3588a15657cd01d1eb1d1c4336106fdcc4985cb47a05431447e6effe3ba66698b094ac9a02e1b103fe662e88b",
+   "indexForm": "café.txt",
+   "index": "20de04fcc02fca34cdc909a3e58eeadbadf2f8ec4db1ba3f1b57c020aa7d56f3"
+  },
+  {
+   "label": "turkish-dotted-capital",
+   "name": "İstanbul.md",
+   "nfc": "İstanbul.md",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a002",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "2a4764819ebbd8f5122f4c69",
+   "sealed": "012a4764819ebbd8f5122f4c6920f8a54aeb1c69cf74bbf5db247664c42e2afed36fe7c7455b6b1cf7e5267fe8c600b53e546ba6a84eb0e0fbdb37df67",
+   "indexForm": "i̇stanbul.md",
+   "index": "65f18072e6b80f2d4a31d83d23f8053317ddf7e14d131a90a8b62fcdf68ade78"
+  },
+  {
+   "label": "turkish-dotless",
+   "name": "ısık",
+   "nfc": "ısık",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a003",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "2b4865829fbcd9f613304d6a",
+   "sealed": "012b4865829fbcd9f613304d6a6c93400e429e236cff116aa3680f3f3c62c278e85b2544dcf23cfc0c75ceaecfe566ba0ea59bccafe55b7a60fcb8db9a",
+   "indexForm": "isik",
+   "index": "25fbd2905499984e4c117518914780c54417110e87fb1d2e7e83a8a077b34bea"
+  },
+  {
+   "label": "sharp-s",
+   "name": "Straße",
+   "nfc": "Straße",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a004",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "2c496683a0bddaf714314e6b",
+   "sealed": "012c496683a0bddaf714314e6be9e618aa796dc60b1198fdd0839fe08d5800e10cb06e9e9807db04b5cd5dadc6e330213d650d4d33d14bec3eae47c4d1",
+   "indexForm": "strasse",
+   "index": "91bfaad1206d469b067ed352e6298cb2ac3a95e024d22b769701752d53cf268f"
+  },
+  {
+   "label": "capital-sharp-s",
+   "name": "STRAẞE",
+   "nfc": "STRAẞE",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a005",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "2d4a6784a1bedbf815324f6c",
+   "sealed": "012d4a6784a1bedbf815324f6cf15b7dcbc06c2999df150668c62e901e85eec89ac133b43e044a2a10a4a3adde0418dbeaac5685fb852c3233866eed25",
+   "indexForm": "strasse",
+   "index": "91bfaad1206d469b067ed352e6298cb2ac3a95e024d22b769701752d53cf268f"
+  },
+  {
+   "label": "emoji-zwj",
+   "name": "👨‍👩‍👧 family",
+   "nfc": "👨‍👩‍👧 family",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a006",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "2e4b6885a2bfdcf91633506d",
+   "sealed": "012e4b6885a2bfdcf91633506d7abe17596b0c3f6787fe33cfba38893fd3dd0d8f94de24eae7ec9d5b1dbe15e4fd49abed7b9c7962a685ac5330f67586",
+   "indexForm": "👨‍👩‍👧 family",
+   "index": "941772960b3ac694ca64b1c0b895df974fd53bd40738b6d0fe55622e7d8700be"
+  },
+  {
+   "label": "cjk",
+   "name": "文件夹",
+   "nfc": "文件夹",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a007",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "2f4c6986a3c0ddfa1734516e",
+   "sealed": "012f4c6986a3c0ddfa1734516e36e4ad80d74da130b400f42df7b453f35ea1c163b551aa6c7023b1c723d2bac646e0c8d1bbe225c5f4b8c862442df77a",
+   "indexForm": "文件夹",
+   "index": "04dd53eaa17b07472c2fab20f2459bb9282212e0dbf6fec856853ce8a39ef919"
+  },
+  {
+   "label": "31-bytes",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "nfc": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a008",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "304d6a87a4c1defb1835526f",
+   "sealed": "01304d6a87a4c1defb1835526ff4600bc0df0ada85a947de58ccd07505073ae7486743b3b664a421bb07b221fc5925ed8006a842fca448d7eda687f823",
+   "indexForm": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "index": "86de69909dcc52e4dbe627d63ab9a3d763a44a1076aa3fe0599ee4f8b11001de"
+  },
+  {
+   "label": "32-bytes",
+   "name": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "nfc": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a009",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "314e6b88a5c2dffc19365370",
+   "sealed": "01314e6b88a5c2dffc1936537080335e6c11f5bbba93f82a72b90ef2b967f5bd6c9dbe896f663a96b58cae12b5283990e6abd1ea551ca4a5dce466232e431cb9e1cc76918d51245183f939b334904d220e0b81c8e8bd13422d976c13e1",
+   "indexForm": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "index": "700b59accf676cd7a686a9553c22d4cada18f58dc4abe4478bf408fef8c73e92"
+  },
+  {
+   "label": "255-bytes",
+   "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx",
+   "nfc": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx",
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a00a",
+   "parentId": "018f2c1e-0000-7000-8000-00000000f001",
+   "nonce": "324f6c89a6c3e0fd1a375471",
+   "sealed": "01324f6c89a6c3e0fd1a3754718053e0e3f3ffaab2da23d098c9e50327a81cbb6be8542d9376d806c4f846031c38e01240cc674ffa626b236b9dbbd866379fcc8e2a9d8cdd3c1f255d6c5b6ca158dc4dfa7d08d00d190fa845c62a695a49f2cdf17057a7b2c60631d1cd88e1c19383e749a827b45c07ea09b983b07d823f4851c971d562adc420a46d41cd379f97860ebbef5c8c306931d714c3fed757a58b34c58f540bee7c7ed28049bd06bb5c50c12c659e8000e495a9d9ef4ba44a03922c3db4ca86da2e6fc627bec4721748768358302c9c3ff82f13f2e3bd60de155df22bc5595f8c9724d42a052743dc3a0c324d83ba720d9d973b37c73b9e4e4823186822725d520a6c1a2b25add52db971dc2a6af68b4b5aae04ea3ee03f37",
+   "indexForm": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééx",
+   "index": "b13dbc295235676116b64eec5f067c0aca14477f8fe93454383d68250e09ce15"
+  }
+ ],
+ "indexPairs": [
+  {
+   "a": "Report.PDF",
+   "b": "report.pdf",
+   "same": true
+  },
+  {
+   "a": "Café",
+   "b": "cafÉ",
+   "same": true
+  },
+  {
+   "a": "Straße",
+   "b": "STRASSE",
+   "same": true
+  },
+  {
+   "a": "Straße",
+   "b": "STRAẞE",
+   "same": true
+  },
+  {
+   "a": "İstanbul",
+   "b": "istanbul",
+   "same": false
+  },
+  {
+   "a": "İstanbul",
+   "b": "i̇stanbul",
+   "same": true
+  },
+  {
+   "a": "ı",
+   "b": "I",
+   "same": true
+  },
+  {
+   "a": "ı",
+   "b": "i",
+   "same": true
+  },
+  {
+   "a": "ΣΑΣ",
+   "b": "σας",
+   "same": true
+  },
+  {
+   "a": "K",
+   "b": "k",
+   "same": true
+  },
+  {
+   "a": "ﬁle",
+   "b": "FILE",
+   "same": true
+  },
+  {
+   "a": "😀",
+   "b": "😁",
+   "same": false
+  },
+  {
+   "a": "𐐀",
+   "b": "𐐨",
+   "same": true
+  }
+ ],
+ "versionMacKey": "0724415e7b98b5d2ef0c294663809dbad7f4112e4b6885a2bfdcf91633506d8a",
+ "authorPrivateKey": "092643607d9ab7d4f10e2b4865829fbcd9f613304d6a87a4c1defb1835526f8c",
+ "authorPublicKey": "613975cb8be2f4f0e6278927b9c1a2ad7053e075530b2f98d85935c50d368d78",
+ "versions": [
+  {
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a0f0",
+   "versionId": "018f2c1e-0000-7000-8000-00000000c001",
+   "manifestHash": "0b2845627f9cb9d6f3102d4a6784a1bedbf815324f6c89a6c3e0fd1a3754718e",
+   "baseVersionId": null,
+   "authorAccountId": "018f2c1e-0000-7000-8000-00000000d001",
+   "mac": "1f361b71f1a6e448172df280ab368c6342260f6a6172371fcb129a946e02dc4a",
+   "signature": "80ac824e7818c5992359c24cf847cb5d6c4c3b700894ed9925a954ecfdae8e6e4e3f74656087bf1fdd9b1f511b9e062c951bc6d8d39e3724ec3451d5ba7b0b0c",
+   "label": "first"
+  },
+  {
+   "nodeId": "018f2c1e-0000-7000-8000-00000000a0f0",
+   "versionId": "018f2c1e-0000-7000-8000-00000000c002",
+   "manifestHash": "0b2845627f9cb9d6f3102d4a6784a1bedbf815324f6c89a6c3e0fd1a3754718e",
+   "baseVersionId": "018f2c1e-0000-7000-8000-00000000c001",
+   "authorAccountId": "018f2c1e-0000-7000-8000-00000000d001",
+   "mac": "77ea510a9d9e7c1bc18739bf08c28ed675abab9745534577294136b77fc63e7d",
+   "signature": "b147ece6bdd74e5ff3e72e8c9c427da39b67270942b3265d28b4b5193b6fc0dd39c8a51fa1b5db857737ab659b94213eaddf0ab0246e76399937b44ac0a4070b",
+   "label": "edit"
+  }
+ ]
+}
