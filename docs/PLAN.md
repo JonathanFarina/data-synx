@@ -12,7 +12,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | Phase | Items | Done |
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
-| 1 · Core formats & crypto | 10 | 5 |
+| 1 · Core formats & crypto | 10 | 8 |
 | 2 · Storage & multi-cloud | 8 | 0 |
 | 3 · Accounts, auth & admin | 10 | 0 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **11** |
+| **Total** | **94** (91 for v1.0) | **14** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -69,11 +69,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-1.5 Account keys & node key tree** · deps: F-1.4 · ✅ 2026-11-06 · 7eba5e5 (+ test fix a017a54; CI run 42200283098 green on Linux, macOS, Windows)
   - AMK, recovery key (24 words), identity keys, device keys, root key, per-node folder/file keys. Wrap, unwrap, and re-wrap on move.
   - Every row of [encryption.md §5](architecture/encryption.md#5-account-lifecycle) is tested. A wrong password or recovery key fails cleanly. Golden vectors.
-- [ ] **F-1.6 Chunk envelope v1** · deps: F-1.2, F-1.3, F-1.4
+- [x] **F-1.6 Chunk envelope v1** · deps: F-1.2, F-1.3, F-1.4 · ✅ 2026-11-06 · d10f846 (CI run 42203055183 green on Linux, macOS, Windows)
   - Seal and open. Swapping the chunk ID or any header byte fails authentication. Golden vectors.
-- [ ] **F-1.7 Pack format v1** · deps: F-1.6
+- [x] **F-1.7 Pack format v1** · deps: F-1.6 · ✅ 2026-11-06 · 2e51fa4 (CI run 42203433098 green on Linux, macOS, Windows)
   - The reader works from range reads alone. Corrupt or truncated footers detected. Golden vectors.
-- [ ] **F-1.8 File manifest v1 (with paging)** · deps: F-1.6
+- [x] **F-1.8 File manifest v1 (with paging)** · deps: F-1.6 · ✅ 2026-11-06 · 7c24f2c (CI run 42204446588 green on Linux, macOS, Windows)
   - A 1,000,000-chunk manifest round-trips with bounded memory.
 - [ ] **F-1.9 Encrypted names, name index, version MAC & author signature** · deps: F-1.5
   - NFC/NFD and case-folding tests (Turkish ı/İ, ß, emoji). AAD stops a name moving to another node. Forged MAC or signature rejected.

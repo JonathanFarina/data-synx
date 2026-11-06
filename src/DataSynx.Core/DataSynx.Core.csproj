@@ -5,4 +5,7 @@
     <PackageReference Include="NSec.Cryptography" />
     <PackageReference Include="ZstdSharp.Port" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Text/casefold-v1.txt" LogicalName="DataSynx.Core.Text.casefold-v1.txt" />
+  </ItemGroup>
 </Project>

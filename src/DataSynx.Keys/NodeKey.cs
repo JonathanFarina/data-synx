@@ -1,4 +1,5 @@
 using DataSynx.Core.Crypto;
+using DataSynx.Core.Formats;
 
 namespace DataSynx.Keys;
 
@@ -154,6 +155,16 @@ public sealed class FolderKeys(SecretBytes nameKey, SecretBytes nameIndexKey) : 
     /// <summary>HMAC key for children's case-insensitive name index.</summary>
     public SecretBytes NameIndexKey { get; } = nameIndexKey;
 
+    /// <summary>Encrypts a child's name (encryption.md §4.4). <paramref name="parentId"/> is this folder.</summary>
+    public byte[] SealName(Guid childId, Guid parentId, string name) => EncryptedName.Seal(NameKey, childId, parentId, name);
+
+    /// <summary>Decrypts a child's name.</summary>
+    /// <exception cref="InvalidDataException">Wrong folder or child, or tampered.</exception>
+    public string OpenName(Guid childId, Guid parentId, ReadOnlySpan<byte> sealedName) => EncryptedName.Open(NameKey, childId, parentId, sealedName);
+
+    /// <summary>The case-insensitive name-index value for a child's name.</summary>
+    public byte[] NameIndex(string name) => EncryptedName.Index(NameIndexKey, name);
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -182,6 +193,13 @@ public sealed class FileKeys(SecretBytes contentKey, SecretBytes chunkIdKey, Sec
 
     /// <summary>Per-chunk key = HKDF(ContentKey, "dsx/chunk/v1" ‖ 0x00 ‖ chunkId).</summary>
     public SecretBytes DeriveChunkKey(Hash256 chunkId) => Hkdf.DeriveKey(ContentKey, [], KdfLabels.Chunk, chunkId.AsSpan());
+
+    /// <summary>MACs and signs a new version of this file as <paramref name="author"/> (encryption.md §4.5).</summary>
+    public VersionSeal SealVersion(Ed25519KeyPair author, VersionFields fields) => VersionIntegrity.Create(VersionMacKey, author, fields);
+
+    /// <summary>Checks a version's MAC and author signature.</summary>
+    /// <exception cref="InvalidDataException">Forged, spliced or wrongly attributed version.</exception>
+    public void VerifyVersion(ReadOnlySpan<byte> authorPublicKey, VersionFields fields, VersionSeal seal) => VersionIntegrity.Verify(VersionMacKey, authorPublicKey, fields, seal);
 
     /// <inheritdoc />
     public void Dispose()
