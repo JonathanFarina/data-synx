@@ -1,0 +1,105 @@
+{
+ "format": "DataSynx manifest v1",
+ "cases": [
+  {
+   "name": "inline-5",
+   "key": "0112233445566778899aabbccddeef00112233445566778899aabbccddeeff10",
+   "nodeId": "018f2c1e-0000-7000-8000-000000000a01",
+   "versionId": "018f2c1e-0000-7000-8000-000000000b01",
+   "fileSize": 5030,
+   "fileHash": "4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c",
+   "mtimeUnixMs": 1762424400123,
+   "attributes": 33188,
+   "xattrs": [
+    {
+     "name": "com.apple.quarantine",
+     "value": "303038313b363533333b5361666172693b"
+    },
+    {
+     "name": "user.tag",
+     "value": ""
+    }
+   ],
+   "chunks": [
+    {
+     "chunkId": "1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d",
+     "length": 1000
+    },
+    {
+     "chunkId": "1f30415263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e",
+     "length": 1003
+    },
+    {
+     "chunkId": "2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f",
+     "length": 1006
+    },
+    {
+     "chunkId": "2132435465768798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30",
+     "length": 1009
+    },
+    {
+     "chunkId": "2233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f2031",
+     "length": 1012
+    }
+   ],
+   "sealedRoot": "0a1b2c3d4e5f708192a3b4c563aae4d3eea234955934fdb35f742d13816272d90957fa3a39179512980f46914d45048d36923cd29a7b4c1c8f9dd6b53c5b13f7b6efaad0332568eb906593ccced3a77bfecdd6f3e858fc59b85c6519db2ba56a794425541fdec8f3eae7034cae05535ceddc1b4bf953665d6158ef9bf28d6280fb170978c42163745900a68f785512c0ac70eacee0655907bd949abe83092415d2c43a2437f1077b8b41bbf391c2406d78abe67c260c6ccdf0ae5acc95b8936ca09a72d115bcbe5c40010f73e86492cd1f64a32f619ffe80e5e0edecb051014a15153e4c83de6fc4fa9225244c278f15494719080c77380bc977dccdf7e5fdf22808cead309296dfa076e1e54ec711b7880d574b3de66a6ba855192da1bfeb473be9d0bb7d23f2f014eea3b064ee7891b004090f3a091de57d6578ec2d6aafa80ad2ce17b802d3c499e7cd5601",
+   "sealedPages": []
+  },
+  {
+   "name": "paged-7-by-3",
+   "key": "02132435465768798a9bacbdcedff00112233445566778899aabbccddeef0011",
+   "nodeId": "018f2c1e-0000-7000-8000-000000000a02",
+   "versionId": "018f2c1e-0000-7000-8000-000000000b02",
+   "fileSize": 7063,
+   "fileHash": "4d5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f90a1b2c3d4e5f60718293a4b5c",
+   "mtimeUnixMs": 1762424400123,
+   "attributes": 33188,
+   "xattrs": [
+    {
+     "name": "com.apple.quarantine",
+     "value": "303038313b363533333b5361666172693b"
+    },
+    {
+     "name": "user.tag",
+     "value": ""
+    }
+   ],
+   "chunks": [
+    {
+     "chunkId": "1e2f405162738495a6b7c8d9eafb0c1d2e3f5061728394a5b6c7d8e9fa0b1c2d",
+     "length": 1000
+    },
+    {
+     "chunkId": "1f30415263748596a7b8c9daebfc0d1e2f405162738495a6b7c8d9eafb0c1d2e",
+     "length": 1003
+    },
+    {
+     "chunkId": "2031425364758697a8b9cadbecfd0e1f30415263748596a7b8c9daebfc0d1e2f",
+     "length": 1006
+    },
+    {
+     "chunkId": "2132435465768798a9bacbdcedfe0f2031425364758697a8b9cadbecfd0e1f30",
+     "length": 1009
+    },
+    {
+     "chunkId": "2233445566778899aabbccddeeff102132435465768798a9bacbdcedfe0f2031",
+     "length": 1012
+    },
+    {
+     "chunkId": "233445566778899aabbccddeef00112233445566778899aabbccddeeff102132",
+     "length": 1015
+    },
+    {
+     "chunkId": "2435465768798a9bacbdcedff00112233445566778899aabbccddeef00112233",
+     "length": 1018
+    }
+   ],
+   "sealedRoot": "28394a5b6c7d8e9fb0c1d2e32c5f1c1e768f241dfb901edcb5679f9d9164a6f6d6a8270721b1a9b2097edf74fc6a47b76575fcefed0f02b47be54267c9c1301e562eda62d8c144b00a65634919942f45ed8494677d9aa96be8916d49c8091bc001f7a77a3b4e64595dab0b9e4f1f7856cf9c2ff0ee442443a36f6c8e12d4f82186b749a8ae9c6f4daee4bc5caf43fcdf3f3fcb93d768cb755bf1bfbabfaa9a8bdcba4b22d746ffae30150e72a0c9d9195bdd0a606adbbe97a2b91ffa85f5f395d2bcb13bbf80feb6b542ddb6de1327c589868c1ec28e1d2703e756f5363b448c029e425b1e5333a0b52544e34ff679a475f675bd675b06591bf683ba4cc2cd7e06cbbff8bf50dd5cec",
+   "sealedPages": [
+    "293a4b5c6d7e8fa0b1c2d3e4d23b412296a48df16359583a108ea67376460e8859479a98f7301662903a9b1e57059b25a5ac18c42722d6b01cc5c4b488bc02cf3b84718770a919e1f1a48fe30f647190c3148b8c9e81cc637bf568771c984af252fdd2d769a96416eff21f0c6b4b5e9e87967b53690d841e7e4490cb833ba0cc3d11e8ad3cf739a3",
+    "2a3b4c5d6e7f90a1b2c3d4e5fd9777824661dd1c1cc16ab2f899ac978308e9d3df6053a6e3a24b36eb119839763a4a43dd5cd7526062f40d4933ec53e5e2de7b5028c557ef0bb0ef87cf1db1d4f64a6683eaecfae7d3866fd0999115197f11b7ee9c2c29565b1f96ae068d5797d90d88f9725ddb09ae0c84ac78b817635ad67d333a6214a06f50c7",
+    "2b3c4d5e6f8091a2b3c4d5e6f01227207a57ab3496992474be89428d2fab466a88b98fe7b424e29434a8b25ae3ff8ef0ee18070072d915fb43fcb82b3b141380"
+   ]
+  }
+ ]
+}
