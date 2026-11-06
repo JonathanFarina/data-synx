@@ -187,15 +187,60 @@ public sealed class FileSystemStoreTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Readers_keep_their_version_while_it_is_replaced_or_deleted()
+    public async Task Open_readers_are_never_disturbed_by_replacement()
     {
         await Put("p/v", [1, 2, 3, 4]);
-        await using var reader = await Store.OpenReadAsync(new BlobKey("p/v"), null, Ct);
+        await using (var reader = await Store.OpenReadAsync(new BlobKey("p/v"), null, Ct))
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                // Windows can't replace an open file: the write reports busy (retryable) and changes nothing.
+                await Assert.ThrowsAsync<BlobBusyException>(() => Put("p/v", [9]));
+            }
+            else
+            {
+                // POSIX rename replaces atomically; the reader keeps the old version.
+                await Put("p/v", [9]);
+            }
+
+            using var ms = new MemoryStream();
+            await reader.CopyToAsync(ms, Ct);
+            Assert.Equal(new byte[] { 1, 2, 3, 4 }, ms.ToArray());
+        }
+
         await Put("p/v", [9]);
-        await Store.DeleteAsync(new BlobKey("p/v"), Ct);
+        Assert.Equal(new byte[] { 9 }, await Read("p/v"));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_host.RootDirectory, "a", "tmp")));
+    }
+
+    [Fact]
+    public async Task Busy_ticket_upload_returns_503_with_retry_after()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // Only Windows locks open files against replacement.
+        }
+
+        await Put("p/busy", [1]);
+        await using var reader = await Store.OpenReadAsync(new BlobKey("p/busy"), null, Ct);
+        var t = await Store.CreateUploadTicketAsync(new BlobKey("p/busy"), 1, BlobChecksum.Compute([2]), Ttl, Ct);
+        using var req = new HttpRequestMessage(HttpMethod.Put, t.Url) { Content = new ByteArrayContent([2]) };
+        req.Headers.TryAddWithoutValidation("Authorization", t.Headers["Authorization"]);
+        using var resp = await _host.Http.SendAsync(req, Ct);
+        Assert.Equal(503, (int)resp.StatusCode);
+        Assert.NotNull(resp.Headers.RetryAfter);
+    }
+
+    [Fact]
+    public async Task Deleting_an_open_object_leaves_the_reader_intact()
+    {
+        await Put("p/d", [5, 6]);
+        await using var reader = await Store.OpenReadAsync(new BlobKey("p/d"), null, Ct);
+        await Store.DeleteAsync(new BlobKey("p/d"), Ct);
+        Assert.Null(await Store.HeadAsync(new BlobKey("p/d"), Ct));
         using var ms = new MemoryStream();
         await reader.CopyToAsync(ms, Ct);
-        Assert.Equal(new byte[] { 1, 2, 3, 4 }, ms.ToArray());
+        Assert.Equal(new byte[] { 5, 6 }, ms.ToArray());
     }
 
     [Fact]

@@ -271,7 +271,7 @@ public sealed class FileSystemBlobStore : IBlobStore, IDisposable
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(final)!);
-            File.Move(temp, final, overwrite: true);
+            await MoveIntoPlaceAsync(temp, final, key, ct).ConfigureAwait(false);
             return null;
         }
         finally
@@ -303,6 +303,32 @@ public sealed class FileSystemBlobStore : IBlobStore, IDisposable
         }
 
         return path;
+    }
+
+    /// <summary>
+    /// Renames the checked temp file over the destination. POSIX systems replace atomically even while
+    /// the old file is open. Windows refuses to replace a file that is open, so retry briefly and then
+    /// report the object as busy (retryable). Nothing has changed in that case.
+    /// </summary>
+    private static async Task MoveIntoPlaceAsync(string temp, string final, BlobKey key, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, final, overwrite: true);
+                return;
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException && File.Exists(final) && File.Exists(temp))
+            {
+                if (attempt >= 10)
+                {
+                    throw new BlobBusyException($"'{key}' is in use and can't be replaced right now; retry shortly.", e);
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt), ct).ConfigureAwait(false);
+            }
+        }
     }
 
     private static void TryDelete(string path)

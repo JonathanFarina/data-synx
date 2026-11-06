@@ -125,6 +125,12 @@ public static class FileSystemBlobEndpoints
         {
             problem = "Request body exceeds the ticket's length.";
         }
+        catch (BlobBusyException)
+        {
+            c.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            c.Response.Headers.RetryAfter = "1";
+            return;
+        }
 
         c.Response.StatusCode = problem is null ? StatusCodes.Status201Created : StatusCodes.Status400BadRequest;
     }

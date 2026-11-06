@@ -213,6 +213,30 @@ public sealed class BlobRangeException : BlobStoreException
     }
 }
 
+/// <summary>
+/// The object is temporarily locked (e.g. a Windows file-system store can't replace a file that is open
+/// for reading). Nothing changed; retry shortly.
+/// </summary>
+public sealed class BlobBusyException : BlobStoreException
+{
+    /// <summary>Creates the exception.</summary>
+    public BlobBusyException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>Creates the exception.</summary>
+    public BlobBusyException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    /// <summary>Creates the exception.</summary>
+    public BlobBusyException()
+    {
+    }
+}
+
 /// <summary>Uploaded bytes didn't match the declared length or checksum; nothing was stored.</summary>
 public sealed class BlobIntegrityException : BlobStoreException
 {
