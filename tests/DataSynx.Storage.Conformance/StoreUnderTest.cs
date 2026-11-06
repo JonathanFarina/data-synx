@@ -24,6 +24,13 @@ public interface IStoreUnderTest : IAsyncDisposable
     /// <summary>Size used for the large-object checks (default 96 MiB: above any pack or chunk size).</summary>
     long LargeObjectBytes => 96L * 1024 * 1024;
 
+    /// <summary>
+    /// Checks an <b>emulator</b> provably cannot enforce (check name → reason), e.g. one that ignores signed-URL
+    /// expiry. Each shows as a skip with its reason. A run against a real store must declare none, and a provider
+    /// can't be ticked until a real-store run passes everything (GUARDRAILS G3.3, D-36).
+    /// </summary>
+    IReadOnlyDictionary<string, string> EmulatorGaps => new Dictionary<string, string>();
+
     /// <summary>Returns once <paramref name="instant"/> has passed for the store (waits for real clocks; advances fake ones).</summary>
     Task WaitUntilAsync(DateTimeOffset instant, CancellationToken cancellationToken);
 }

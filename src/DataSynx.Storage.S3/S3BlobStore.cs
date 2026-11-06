@@ -255,7 +255,7 @@ public sealed class S3BlobStore : IBlobStore, IDisposable
         checksum.Validate();
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(length, Capabilities.MaxSingleUploadBytes);
-        var body = new ExactLengthStream(content, length);
+        var body = new VerifyingReadStream(content, length, checksum);
         var request = new PutObjectRequest
         {
             BucketName = _bucket,
@@ -277,13 +277,13 @@ public sealed class S3BlobStore : IBlobStore, IDisposable
         {
             await _s3.PutObjectAsync(request, cancellationToken).ConfigureAwait(false);
         }
-        catch (ExactLengthStream.LengthMismatchException e)
+        catch (BlobIntegrityException)
         {
-            throw new BlobIntegrityException($"Source for '{key}' was not exactly {length} bytes.", e);
+            throw;
         }
-        catch (Exception e) when (e.InnerException is ExactLengthStream.LengthMismatchException inner)
+        catch (Exception e) when (e.InnerException is BlobIntegrityException inner)
         {
-            throw new BlobIntegrityException($"Source for '{key}' was not exactly {length} bytes.", inner);
+            throw new BlobIntegrityException($"'{key}': {inner.Message}", inner);
         }
         catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.BadRequest && e.ErrorCode is "BadDigest" or "InvalidDigest" or "XAmzContentChecksumMismatch" or "IncompleteBody")
         {

@@ -93,7 +93,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - 100% conformance against Azurite in CI. Nightly against real Azure 👤.
   - *Status 2026-11-06:* code complete, with Azurite conformance green in CI. The real-Azure nightly job is wired (dormant) and waits on **A11**; ticked once it runs green.
 - [ ] **F-2.5 Google Cloud Storage provider** · deps: F-2.1
-  - 100% conformance against fake-gcs-server in CI. Nightly against real GCS 👤.
+  - Conformance against fake-gcs-server in CI, with the emulator's two gaps declared (it ignores signed-URL expiry and `Content-MD5`; D-36). Ticket signatures, including the bound `Content-MD5`, are proven offline by an independent V4 verifier checked against Google's vectors. **100% (no gaps) against real GCS nightly** 👤, which is the tick gate.
+  - *Status 2026-11-06:* code complete; emulator run green in CI. The real-GCS nightly job is wired (dormant) and waits on **A12**.
 - [ ] **F-2.6 Server secret & master-key provider (cloud-agnostic)** · deps: F-0.6
   - `IServerKeyProvider` with file/env/Kubernetes-secret implementations, plus optional adapters: HashiCorp Vault, Azure Key Vault, AWS KMS, GCP KMS.
   - Envelope encryption for store credentials, auth pepper and token-signing keys. Key rotation tested.

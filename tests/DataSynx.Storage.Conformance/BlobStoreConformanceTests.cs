@@ -20,7 +20,15 @@ public abstract class BlobStoreConformanceTests : IAsyncLifetime
     protected abstract Task<IStoreUnderTest> CreateStoreAsync();
 
     /// <inheritdoc />
-    public async ValueTask InitializeAsync() => _store = await CreateStoreAsync();
+    public async ValueTask InitializeAsync()
+    {
+        _store = await CreateStoreAsync();
+        var unknown = _store.EmulatorGaps.Keys.Where(k => !BlobStoreChecks.All.ContainsKey(k)).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new InvalidOperationException("Unknown checks declared as emulator gaps: " + string.Join(", ", unknown));
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
@@ -33,39 +41,49 @@ public abstract class BlobStoreConformanceTests : IAsyncLifetime
         GC.SuppressFinalize(this);
     }
 
-    [Fact]
-    public Task WriteThenHeadAndRead() => BlobStoreChecks.WriteThenHeadAndRead(Store, Ct);
+    private Task Run(string name, Func<IStoreUnderTest, CancellationToken, Task> check)
+    {
+        if (Store.EmulatorGaps.TryGetValue(name, out var reason))
+        {
+            Assert.Skip($"Emulator can't enforce this ({reason}); covered by the real-store run.");
+        }
+
+        return check(Store, Ct);
+    }
 
     [Fact]
-    public Task RangedReadsReturnExactBytes() => BlobStoreChecks.RangedReadsReturnExactBytes(Store, Ct);
+    public Task WriteThenHeadAndRead() => Run(nameof(BlobStoreChecks.WriteThenHeadAndRead), BlobStoreChecks.WriteThenHeadAndRead);
 
     [Fact]
-    public Task MissingObjects() => BlobStoreChecks.MissingObjects(Store, Ct);
+    public Task RangedReadsReturnExactBytes() => Run(nameof(BlobStoreChecks.RangedReadsReturnExactBytes), BlobStoreChecks.RangedReadsReturnExactBytes);
 
     [Fact]
-    public Task DeleteIsIdempotent() => BlobStoreChecks.DeleteIsIdempotent(Store, Ct);
+    public Task MissingObjects() => Run(nameof(BlobStoreChecks.MissingObjects), BlobStoreChecks.MissingObjects);
 
     [Fact]
-    public Task WriteRejectsWrongChecksumOrLength() => BlobStoreChecks.WriteRejectsWrongChecksumOrLength(Store, Ct);
+    public Task DeleteIsIdempotent() => Run(nameof(BlobStoreChecks.DeleteIsIdempotent), BlobStoreChecks.DeleteIsIdempotent);
 
     [Fact]
-    public Task UploadAndDownloadTickets() => BlobStoreChecks.UploadAndDownloadTickets(Store, Ct);
+    public Task WriteRejectsWrongChecksumOrLength() => Run(nameof(BlobStoreChecks.WriteRejectsWrongChecksumOrLength), BlobStoreChecks.WriteRejectsWrongChecksumOrLength);
 
     [Fact]
-    public Task UploadTicketRejectsCorruptedBody() => BlobStoreChecks.UploadTicketRejectsCorruptedBody(Store, Ct);
+    public Task UploadAndDownloadTickets() => Run(nameof(BlobStoreChecks.UploadAndDownloadTickets), BlobStoreChecks.UploadAndDownloadTickets);
 
     [Fact]
-    public Task TicketsExpire() => BlobStoreChecks.TicketsExpire(Store, Ct);
+    public Task UploadTicketRejectsCorruptedBody() => Run(nameof(BlobStoreChecks.UploadTicketRejectsCorruptedBody), BlobStoreChecks.UploadTicketRejectsCorruptedBody);
 
     [Fact]
-    public Task TicketLifetimeIsValidated() => BlobStoreChecks.TicketLifetimeIsValidated(Store, Ct);
+    public Task TicketsExpire() => Run(nameof(BlobStoreChecks.TicketsExpire), BlobStoreChecks.TicketsExpire);
 
     [Fact]
-    public Task ListingPagesThroughEverything() => BlobStoreChecks.ListingPagesThroughEverything(Store, Ct);
+    public Task TicketLifetimeIsValidated() => Run(nameof(BlobStoreChecks.TicketLifetimeIsValidated), BlobStoreChecks.TicketLifetimeIsValidated);
 
     [Fact]
-    public Task LargeObjects() => BlobStoreChecks.LargeObjects(Store, Ct);
+    public Task ListingPagesThroughEverything() => Run(nameof(BlobStoreChecks.ListingPagesThroughEverything), BlobStoreChecks.ListingPagesThroughEverything);
 
     [Fact]
-    public Task ConcurrentUploads() => BlobStoreChecks.ConcurrentUploads(Store, Ct);
+    public Task LargeObjects() => Run(nameof(BlobStoreChecks.LargeObjects), BlobStoreChecks.LargeObjects);
+
+    [Fact]
+    public Task ConcurrentUploads() => Run(nameof(BlobStoreChecks.ConcurrentUploads), BlobStoreChecks.ConcurrentUploads);
 }

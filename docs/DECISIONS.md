@@ -190,3 +190,11 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Decision (implemented in F-2.2):** Any ticket our own servers execute (the file-system provider's server-proxied endpoint, and any future proxied provider) carries its signed token in an `Authorization: DataSynx-Ticket <token>` ticket header, never in the URL. The generic executor already sends ticket headers verbatim, and `TransferTicket.ToString()` and executor errors never include headers or the query. A test runs the API with all framework logging at Trace and asserts no token or signing key reaches the logs.
 **Rejected:** Query-string tokens (logged by default). Filtering the hosting-diagnostics log category (an operator can re-enable it in configuration, and proxies would still log the URL).
 
+### D-36 Emulator gaps are declared, never faked; real-store runs gate the tick
+**Context:** fake-gcs-server (the GCS emulator) ignores V4 signatures, their expiry, and `Content-MD5` on signed-URL uploads; it simply stores whatever arrives (confirmed in its source, v1.56.1). Two conformance checks, store-enforced ticket expiry and rejection of corrupted ticket uploads, can't pass against it by construction.
+**Decision (implemented in F-2.5):**
+- A store under test may declare **emulator gaps**: a named check plus the reason the emulator can't enforce it. Each shows as a skip with that reason, unknown check names are refused, and only emulator runs may declare gaps.
+- What the emulator can't show is proven another way. An independent V4 signature verifier, validated against Google's published signing vectors, checks that every GCS ticket is correctly signed and binds `Content-MD5`, which is what real GCS enforces.
+- **A provider is ticked only when a real-store run passes all checks with no gaps.** For GCS that is the nightly job (action A12). This replaces F-2.5's original criterion "100% conformance against fake-gcs-server", which no correct implementation can meet.
+**Rejected:** Wrapping the emulator in a test proxy that enforces signatures and expiry (that would test the proxy, not GCS). Silently dropping the two checks for GCS.
+

@@ -65,3 +65,25 @@ key. So it must be a **dedicated test account** holding nothing else.
 5. Run the **ci** workflow manually. The `azure-real` job must show 12 conformance checks passed; tell Claude, and
    F-2.4 gets ticked. Rotate key1 whenever you like: update the secret, and nothing else changes.
 
+## Google Cloud Storage (F-2.5, action A12)
+
+Real GCS is the only place two of the checks can be proven, because the emulator ignores signed-URL expiry and
+`Content-MD5` (D-36). The nightly job `gcs-real` must pass **all 12**.
+
+Until workload-identity auth lands (F-2.9), tickets are signed with a service-account key. So use a **dedicated
+project or service account** that can reach nothing but the test bucket.
+
+1. **Create a bucket** e.g. `datasynx-ci-<random>`:
+   - uniform bucket-level access;
+   - public access prevention enforced;
+   - a lifecycle rule deleting objects with prefix `conformance/` older than 1 day.
+2. **Create a service account** `datasynx-ci-conformance` with no project roles. On the **bucket only**, grant it
+   *Storage Object User* (`roles/storage.objectUser`).
+3. Create a **JSON key** for that service account.
+4. In GitHub → Settings → Secrets and variables → Actions:
+   - **Secret** `DSX_GCS_SA_JSON` = the whole JSON key file;
+   - **Variable** `DSX_GCS_BUCKET` = the bucket name.
+   Then delete the downloaded key file.
+5. Run the **ci** workflow manually. The `gcs-real` job must show 12 conformance checks passed with **none
+   skipped**; tell Claude, and F-2.5 gets ticked.
+

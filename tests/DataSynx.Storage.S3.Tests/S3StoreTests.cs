@@ -107,37 +107,6 @@ public sealed class S3StoreTests
         }));
         Assert.Equal("s3-unit", store.Id.Value);
     }
-
-    // ---- ExactLengthStream ----
-
-    [Fact]
-    public async Task Exact_source_reads_through()
-    {
-        var s = new ExactLengthStream(new MemoryStream([1, 2, 3, 4, 5]), 5);
-        using var ms = new MemoryStream();
-        await s.CopyToAsync(ms, 2, Ct);
-        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, ms.ToArray());
-    }
-
-    [Fact]
-    public async Task Short_source_fails()
-    {
-        var s = new ExactLengthStream(new MemoryStream([1, 2, 3]), 5);
-        await Assert.ThrowsAsync<ExactLengthStream.LengthMismatchException>(() => s.CopyToAsync(Stream.Null, Ct));
-    }
-
-    [Fact]
-    public async Task Long_source_fails_before_the_last_bytes_are_handed_over()
-    {
-        var s = new ExactLengthStream(new MemoryStream([1, 2, 3, 4, 5, 6]), 5);
-        var buffer = new byte[3];
-        Assert.Equal(3, await s.ReadAsync(buffer, Ct));
-        await Assert.ThrowsAsync<ExactLengthStream.LengthMismatchException>(async () => _ = await s.ReadAsync(buffer, Ct));
-
-        var sync = new ExactLengthStream(new MemoryStream([1, 2, 3, 4, 5, 6]), 5);
-        Assert.Equal(3, sync.Read(buffer, 0, 3));
-        Assert.Throws<ExactLengthStream.LengthMismatchException>(() => sync.Read(buffer, 0, 3));
-    }
 }
 
 internal static class OptionsExtensions

@@ -71,6 +71,11 @@ jobs:
       DSX_TEST_AZURE_ACCOUNT: devstoreaccount1
       DSX_TEST_AZURE_KEY: Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
       DSX_TEST_AZURE_CONTAINER: datasynx-ci
+      # GCS conformance against fake-gcs-server, with two declared emulator gaps (D-36). Tickets are signed with a
+      # throwaway key generated per run.
+      DSX_REQUIRE_GCS: "1"
+      DSX_TEST_GCS_ENDPOINT: http://127.0.0.1:4443
+      DSX_TEST_GCS_BUCKET: datasynx-ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -108,6 +113,16 @@ jobs:
           done
           docker logs azurite | tail -50
           exit 1
+      - name: Start fake-gcs-server for GCS conformance (same pinned image as the dev stack)
+        run: |
+          docker run -d --name fake-gcs -p 127.0.0.1:4443:4443 fsouza/fake-gcs-server:1.56.1 \
+            -scheme http -port 4443 -public-host 127.0.0.1:4443 -backend memory
+          for i in $(seq 1 30); do
+            if curl -sf -o /dev/null "http://127.0.0.1:4443/storage/v1/b?project=datasynx-test"; then echo "fake-gcs ready"; exit 0; fi
+            sleep 1
+          done
+          docker logs fake-gcs | tail -50
+          exit 1
       - name: Restore (locked), build, test, vulnerability + secret checks
         run: scripts/check.sh
       - name: Emulator logs on failure
@@ -115,6 +130,7 @@ jobs:
         run: |
           docker logs seaweedfs 2>&1 | tail -100
           docker logs azurite 2>&1 | tail -100
+          docker logs fake-gcs 2>&1 | tail -100
       - name: Test with coverage
         run: dotnet test --solution DataSynx.slnx -c Release --no-build -- --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
       - name: Upload coverage
@@ -206,4 +222,21 @@ jobs:
           dotnet-version: 10.0.x
       - name: Azure conformance against real Azure Blob
         run: dotnet test --project tests/DataSynx.Storage.Azure.Tests -c Release
+
+  # Real Google Cloud Storage, nightly or on manual runs (F-2.5). Dormant until Jon sets it up: see
+  # docs/runbooks/real-cloud-nightly.md (action A12). Must pass all 12 checks: no emulator gaps against real GCS (D-36).
+  gcs-real:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.DSX_GCS_BUCKET != ''
+    runs-on: ubuntu-latest
+    env:
+      DSX_REQUIRE_GCS: "1"
+      DSX_TEST_GCS_BUCKET: ${{ vars.DSX_GCS_BUCKET }}
+      DSX_TEST_GCS_SA_JSON: ${{ secrets.DSX_GCS_SA_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: GCS conformance against real Google Cloud Storage
+        run: dotnet test --project tests/DataSynx.Storage.Gcs.Tests -c Release
 

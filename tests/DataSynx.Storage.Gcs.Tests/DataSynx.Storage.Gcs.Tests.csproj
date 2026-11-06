@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Storage.Gcs/DataSynx.Storage.Gcs.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.Conformance/DataSynx.Storage.Conformance.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="golden/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
