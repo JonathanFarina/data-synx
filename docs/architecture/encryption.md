@@ -143,7 +143,7 @@ Every wrapped key (AMK, identity private keys, root/folder/file keys) is 32 byte
 version(1) ‖ nonce(12) ‖ ciphertext(32) ‖ tag(16)            = 61 bytes, AES-256-GCM
 AAD = version ‖ "dsx/wrap/v1" ‖ 0x00 ‖ purpose(1) ‖ subjectId(16) ‖ generation(1) ‖ wrapperId(16)
 ```
-- `purpose`: 1 AMK-by-password, 2 AMK-by-recovery, 3 identity-agreement-by-AMK, 4 identity-signing-by-AMK, 5 root-folder-by-AMK, 6 folder-by-parent, 7 file-by-parent.
+- `purpose`: 1 AMK-by-password, 2 AMK-by-recovery, 3 identity-agreement-by-AMK, 4 identity-signing-by-AMK, 5 root-folder-by-AMK, 6 folder-by-parent, 7 file-by-parent, 8 node-by-link (wrapper = link ID; F-1.10).
 - `subjectId` is the account ID (account keys) or node ID. `wrapperId` is the account ID or parent node ID. IDs are RFC 4122 big-endian GUID bytes.
 - So a wrapped key can't be re-attached to another node, moved under another parent, presented as a different kind (file/folder), or replayed at an older generation.
 
@@ -153,8 +153,17 @@ AAD = version ‖ "dsx/wrap/v1" ‖ 0x00 ‖ purpose(1) ‖ subjectId(16) ‖ ge
 
 All of these are covered by golden vectors from an independent Python reference (`tests/DataSynx.Keys.Tests/golden/keys_reference.py`).
 
-### 4.7 Share grant (sealed to recipient)
-`grant = { shareId, nodeId, permission, canReshare, recipientAccountId, recipientKeyFingerprint, expiresAt? }`, signed with the owner's Ed25519 key. `sealedNodeKey = X25519-ECDH(ephemeral, recipientX25519) → HKDF → AES-256-GCM(nodeKey)`, with AAD = hash(grant).
+### 4.7 Share grant v1 (implemented in F-1.10: format and signature in `DataSynx.Core.Formats.ShareGrant`, sealing in `DataSynx.Keys.ShareSeal`)
+**Grant** (121 bytes, integers little-endian, IDs as 16-byte big-endian GUIDs):
+`"DSXG" ‖ 0x01 ‖ shareId ‖ nodeId ‖ kind (1 folder, 2 file) ‖ nodeKeyGeneration ‖ role (1 Viewer, 2 Editor) ‖ canReshare (0/1) ‖ granterAccountId ‖ recipientAccountId ‖ recipientKeyFingerprint(32) ‖ createdAt (i64 Unix ms) ‖ expiresAt (i64 Unix ms, 0 = never)`.
+- `signature = Ed25519(granterIdentityKey, "dsx/share-grant/v1\0" ‖ grant)`. The server and every client can verify a grant without secret keys, so the format lives in `DataSynx.Core` (server projects can't reference `DataSynx.Keys`).
+- `recipientKeyFingerprint = SHA-256("dsx/identity-fp/v1\0" ‖ X25519 public ‖ Ed25519 public)`, the recipient's pinned identity keys (also the basis for safety numbers, F-6.1). A grant made for one identity key can't be accepted with another.
+
+**Sealed node key** (93 bytes): `0x01 ‖ ephemeralPublic(32) ‖ nonce(12) ‖ AES-256-GCM(k, nodeKey) ‖ tag(16)`, with
+- `k = HKDF-SHA256(X25519(ephemeral, recipientX25519), salt = ephemeralPublic ‖ recipientX25519, info = "dsx/share/seal/v1" ‖ 0x00 ‖ SHA-256(grant))`;
+- AAD = `0x01 ‖ "dsx/share/seal/v1\0" ‖ SHA-256(grant)`.
+
+The sealed key is bound to the exact grant, so pairing it with a different grant (e.g. Viewer → Editor) fails. **Accepting** a share means: verify the signature with the granter's pinned key, check the grant names this account and its fingerprint, check it hasn't expired, then open the node key. Golden vectors: `tests/DataSynx.Keys.Tests/golden/sharing-v1.json` from the independent `sharing_reference.py`.
 
 ## 5. Account lifecycle
 
@@ -180,8 +189,11 @@ All of these are covered by golden vectors from an independent Python reference 
 
 ### 6.2 Public links
 1. The owner creates a link to a file or folder. The client generates a 256-bit **link secret S**.
-2. `LinkKEK = HKDF(S, "dsx/link-kek/v1")` wraps the node key. `LinkAuth = HKDF(S, "dsx/link-auth/v1")`, and the server stores only `SHA-256(LinkAuth)`. With an **optional password**, `S' = HKDF(S ‖ Argon2id(password, linkSalt))` replaces S in both derivations.
-3. URL: `https://<host>/l/<linkId>#<base64url(S)>`. **The `#fragment` is never sent to the server** by browsers.
+2. Key derivation (implemented in F-1.10, `DataSynx.Keys.PublicLinks`). The **link ID** (chosen by the client) is the HKDF context everywhere, so one link's secret can't open another link's record.
+   - With an **optional password**: `S' = HKDF(S ‖ Argon2id(password, linkSalt, 32 bytes), "dsx/link/password/v1", linkId)`. The salt is 16 bytes. The Argon2id cost defaults to the floor (64 MiB × 2), because links are opened in browsers, including on phones; the parameters are stored with the link. Without a password, `S' = S`.
+   - `LinkKEK = HKDF(S', "dsx/link/kek/v1", linkId)` wraps the node key as a key-wrap v1 record (§4.6) with purpose 8 `NodeByLink`, subject = node ID, wrapper = link ID.
+   - `LinkAuth = HKDF(S', "dsx/link/auth/v1", linkId)`. The server stores only `SHA-256(LinkAuth)` and compares in constant time. Even with its database, the server can't derive LinkAuth or LinkKEK; that needs S.
+3. URL: `https://<host>/l/<linkId>#<base64url(S)>` (43 characters, no padding; only the canonical encoding is accepted). **The `#fragment` is never sent to the server** by browsers.
 4. Opening the link: the web link viewer (or the desktop app) derives LinkAuth and presents it. The server checks it, plus expiry and revocation, and returns the wrapped node key, the encrypted subtree metadata and download tickets. Decryption happens in the browser or app.
 5. Because the link wraps the *node key*, **folder links are live**: they show the folder's current contents.
 6. Options: expiry date, password, download-only (no preview), revoke at any time (takes effect immediately). Access is logged for the owner (time, approximate location, no content).

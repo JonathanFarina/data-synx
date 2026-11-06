@@ -25,6 +25,9 @@ public enum WrapPurpose : byte
 
     /// <summary>File key wrapped by its parent folder's key.</summary>
     FileByParent = 7,
+
+    /// <summary>A shared file or folder's key wrapped by a public link's KEK (wrapper = link ID).</summary>
+    NodeByLink = 8,
 }
 
 /// <summary>

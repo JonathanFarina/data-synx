@@ -1,0 +1,82 @@
+{
+ "format": "sharing-v1",
+ "granterSigningPrivate": "010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794",
+ "granterSigningPublic": "098f9f3908b407db2cbfb61df028acc52d5f8da74a9d7e03ab9c2f8656f6a9f0",
+ "recipientAgreementPrivate": "020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895",
+ "recipientAgreementPublic": "e0d3e29d88e06a8da3788973fb37b71d32a0f8cb43e2ed7a35b27ef291c8365e",
+ "recipientSigningPrivate": "03101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996",
+ "recipientSigningPublic": "5259857a0dc6fd69113586cdfb502e12005d6bfc33274db5722bac02335890a1",
+ "recipientFingerprint": "ad1c9b1eec1ae0dcd3ff77b95817d064a8e0c6b839f997d6421a816e5bfcd186",
+ "grants": [
+  {
+   "label": "folder-editor-reshare",
+   "shareId": "018f2c1e-0000-7000-8000-000000005100",
+   "nodeId": "018f2c1e-0000-7000-8000-000000005200",
+   "folder": true,
+   "generation": 3,
+   "role": 2,
+   "canReshare": true,
+   "granter": "018f2c1e-0000-7000-8000-00000000a001",
+   "recipient": "018f2c1e-0000-7000-8000-00000000b001",
+   "createdAt": 1762424400000,
+   "expiresAt": null,
+   "grant": "4453584701018f2c1e000070008000000000005100018f2c1e00007000800000000000520001030201018f2c1e00007000800000000000a001018f2c1e00007000800000000000b001ad1c9b1eec1ae0dcd3ff77b95817d064a8e0c6b839f997d6421a816e5bfcd1868028ae589a0100000000000000000000",
+   "signature": "d81dfb6496f4b09e4e307b1b30dd5fdb5fc0c5c28871eaca5c3e2b94510fe02fd462e42aef033cd4d1f2fda81616f8e127c34226ccd534198b20ca5f17afa40f",
+   "nodeKey": "404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3",
+   "sealedNodeKey": "01e1a222cb0cf7d6c16d97fae621d19bdec27e02e1659768c2101e0cd9d6fc5d44707d8a97a4b1becbd8e5f2ffdb2a6a8e3dd915f2abe43224cba15b126496987f40ed6b9d2fb9f9f44c5d72775130237a22a7231a0b60bab72aeb70c4",
+   "grantHash": "0d547fa96fac9e627187544edb245429eb0eaa15527d6935ccc9598f1c221ef1"
+  },
+  {
+   "label": "file-viewer-expiring",
+   "shareId": "018f2c1e-0000-7000-8000-000000005101",
+   "nodeId": "018f2c1e-0000-7000-8000-000000005201",
+   "folder": false,
+   "generation": 0,
+   "role": 1,
+   "canReshare": false,
+   "granter": "018f2c1e-0000-7000-8000-00000000a001",
+   "recipient": "018f2c1e-0000-7000-8000-00000000b001",
+   "createdAt": 1762424400000,
+   "expiresAt": 1767225600000,
+   "grant": "4453584701018f2c1e000070008000000000005101018f2c1e00007000800000000000520102000100018f2c1e00007000800000000000a001018f2c1e00007000800000000000b001ad1c9b1eec1ae0dcd3ff77b95817d064a8e0c6b839f997d6421a816e5bfcd1868028ae589a01000000a8da769b010000",
+   "signature": "5a52f9d08cfc4ddba37a23c6092a53295d96a262d07931249a67519a4c74e49a85fb513d453d26b9dc15e37a37116ca00b3c5bf62933d31cb469092cfe8e4c04",
+   "nodeKey": "414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4",
+   "sealedNodeKey": "019a111e0a1e2beb68070787a93eb483442bbe6477754f8580744a09d41aec602a717e8b98a5b2bfccd9e6f3009275681ec5ce4f10787097d72cbb64b82af7c36fdaab80f9ce701a0e07190484516f3a24eb885143319f2fa462cc51a6",
+   "grantHash": "0e5351e59750b6f15a941f34e5f3d1437f76f808bab3522cdaef9dd9ea4c99eb"
+  }
+ ],
+ "links": [
+  {
+   "label": "no-password",
+   "secret": "808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613",
+   "fragment": "gI2ap7TBztvo9QIPHCk2Q1BdaneEkZ6ruMXS3-z5BhM",
+   "linkId": "018f2c1e-0000-7000-8000-000000005300",
+   "nodeId": "018f2c1e-0000-7000-8000-000000005400",
+   "generation": 1,
+   "password": null,
+   "salt": null,
+   "memoryKiB": null,
+   "iterations": null,
+   "linkAuth": "d8ce7207d8978e0fa5b1b27474aba41a61b568e9a14140d67805b367ad1e2b16",
+   "verifier": "f6dda184aa49e700690a0cffa2c13b0da11f68ac759359b23a8f44ab3771bbac",
+   "nodeKey": "a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633",
+   "wrappedNodeKey": "01b0bdcad7e4f1fe0b1825323fee0d158fef52bf5901835ba19dcd5992933eecc24149156a39596c771ba86229cf705c8cc671aa4f497cf4893dac9a7e"
+  },
+  {
+   "label": "password",
+   "secret": "818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714",
+   "fragment": "gY6bqLXCz9zp9gMQHSo3RFFea3iFkp-sucbT4O36BxQ",
+   "linkId": "018f2c1e-0000-7000-8000-000000005301",
+   "nodeId": "018f2c1e-0000-7000-8000-000000005401",
+   "generation": 1,
+   "password": "correct horse ⚡ staple",
+   "salt": "919eabb8c5d2dfecf90613202d3a4754",
+   "memoryKiB": 65536,
+   "iterations": 2,
+   "linkAuth": "baa32e00e0dbe2ee4bc7630752c02b118def9abb8ee4e7ed9f7ac6c204f937a4",
+   "verifier": "8d81ad13da88c14e0c5629eeef59689dece4010ea73c4223ed59efb111b49d85",
+   "nodeKey": "a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734",
+   "wrappedNodeKey": "01b1becbd8e5f2ff0c192633408e56ea4efd5926baad410501373d180fe46796c7d8a6db4743dbeab0df1deda60aa049533027e6bd0c83e9d6c1200800"
+  }
+ ]
+}
