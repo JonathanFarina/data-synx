@@ -191,3 +191,19 @@ Newest entry at the bottom. Template:
 **Decisions:** none new. (S3 checksum defaults are recorded in storage-and-multicloud.md §2.2.)
 **Blockers / needs Jon:** A10, to turn on the AWS nightly. Only then can F-2.3 be ticked.
 **Next:** F-2.4 Azure Blob provider (Azurite in CI). Then F-2.5 GCS (fake-gcs-server), and F-2.6 server master key provider.
+
+## 2026-11-06 — Session 13 (F-2.4)
+**Done:**
+- **F-2.4 code complete** (4c8bc84 + CI fix 8e15c0e; CI run 42296267579 green on all OSes). **Not ticked:** its last criterion, a nightly run against real Azure, is 👤 and waits on **A11**.
+  - `AzureBlobStore`: create/write-only and read-only service SAS tickets; Azure verifies `Content-MD5` on uploads.
+  - Server-side writes stage MD5-verified blocks and commit only after the whole object's length and checksums match, so rejected writes stay invisible. Works for any size and non-seekable sources.
+  - Strict ranges and guarded listings.
+- **100% conformance against Azurite 3.37.0,** locally (npm, install scripts disabled) and in the Linux CI job (`DSX_REQUIRE_AZURE=1`). Mutation-checked twice: no `Content-MD5` on tickets, and no checksum before commit; each is caught by the right check.
+- **Azurite's published dev key** is allow-listed in `.gitleaks.toml` as that exact value only; a one-character change is still flagged.
+- **Real-Azure nightly (`azure-real`)** wired and dormant; runbook and action **A11** added.
+- **New PLAN item F-2.9:** workload-identity auth for stores (Entra ID user-delegation SAS, GCP impersonation, proven AWS credential chain). The total is now 95 items, 92 for v1.0.
+**Problems found and fixed:**
+- **SeaweedFS ran out of volumes in CI** ("No writable volumes"). Its defaults (30 GB volumes, count from free disk) leave none on a small runner disk; the previous run got lucky. CI and the dev stack now use `-master.volumeSizeLimitMB=512 -volume.max=64`, verified locally first.
+- **My first mutation run was meaningless.** The environment didn't carry over between shell calls, so the suite skipped (0 passed, 0 failed). I spotted it and re-ran with the environment set in the same command. The S3 mutation check from session 12 had set it correctly.
+**Blockers / needs Jon:** A10 (AWS) and A11 (Azure), to tick F-2.3 and F-2.4.
+**Next:** F-2.5 Google Cloud Storage provider (fake-gcs-server in CI).
