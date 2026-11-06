@@ -143,3 +143,18 @@ Newest entry at the bottom. Template:
 **Decisions:** none new. The format choices are recorded in encryption.md §4.4–4.7 and §6.2.
 **Phase 1 is complete (10/10).**
 **Next:** Phase 2 (storage and multi-cloud) is next: F-2.1 blob-store contract and conformance suite.
+
+## 2026-11-06 — Session 10 (Phase 2 starts: F-2.1)
+**Done:**
+- **F-2.1 ✅** (d051c81; CI run 42225325802 green on all OSes). The multi-cloud storage contract:
+  - `IBlobStore` with written guarantees, `BlobKey`, and typed exceptions.
+  - `TransferTicket` and `ByteRange` in Core. Both client and stores can use them, so the client still never references Storage. The ticket's `ToString` and every executor error omit the signed query string.
+  - `BlobChecksum` (SHA-256 + MD5 in one pass), so every provider has an integrity header it can verify without the client knowing which.
+  - `TicketExecutor`: generic HTTP; retries with jitter and `Retry-After`, never past expiry; classifies failures; checks range and length.
+  - **Conformance suite** of 12 checks in a reusable library, with a 96 MiB large-object check and store-enforced expiry.
+- **The suite is itself tested.** It passes against an in-memory reference store with a real HTTP endpoint, and 12 deliberate faults are each caught by the named check. Doing this found two gaps in the suite, both closed:
+  - a store that truncated a range straddling the end was never exercised via tickets;
+  - the length checks only failed because the checksum also differed.
+- The S3 nuance is now explicit in the contract. A straddling range may come back truncated with an honest `Content-Range`, which the executor rejects. The client never silently gets short data.
+**Decisions:** none new. Contract details are in storage-and-multicloud.md §2.1 and §2.3.
+**Next:** F-2.2 file-system provider plus the server-proxied ticket endpoint (first real provider through the suite). F-2.3 S3 against SeaweedFS follows.
