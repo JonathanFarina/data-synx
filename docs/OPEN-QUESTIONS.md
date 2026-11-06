@@ -20,6 +20,7 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 | A7 | Delete the old branches `master`, `init` and `docs/plan-and-guardrails` (Jon asked for this 2026-11-05; branch deletion is blocked from Claude's environment, D-32). Run: `git push origin --delete master init docs/plan-and-guardrails` | — | ✅ Done 2026-11-05 |
 | A9 | **Try the quickstart on your Mac** (README → Quickstart: `make setup`, `make check`, `make up`, `make smoke`) and tell Claude whether it worked. It's proven on Linux CI, but Claude can't run Docker on macOS. | F-0.5 | ✅ Done 2026-11-05 |
 | A8 | **Re-clone the repo on your Mac.** History was rewritten, so your existing local copy (with its untracked `docs/`) no longer matches GitHub. Then run `scripts/setup-dev.sh` and `brew install gitleaks`. | — | ✅ Done 2026-11-05 |
+| A10 | **Turn on the nightly real-AWS S3 test.** Create a test bucket, a GitHub OIDC role scoped to it, and three repository variables. Step-by-step with copy-paste policies: [runbooks/real-cloud-nightly.md](runbooks/real-cloud-nightly.md#aws-s3-f-23-action-a10). No AWS keys are stored in GitHub. | F-2.3 (last criterion) | Waiting |
 
 ## Answered
 

@@ -1,0 +1,48 @@
+# Real-cloud nightly conformance
+
+The storage conformance suite runs on every push against emulators (SeaweedFS for S3; Azurite and fake-gcs-server
+follow in F-2.4 and F-2.5). The nightly CI run also runs it against **real** cloud storage. Each provider's nightly
+job is dormant until Jon sets it up (action A10 and its successors), because Claude never touches real cloud
+accounts or credentials (CLAUDE.md).
+
+## AWS S3 (F-2.3, action A10)
+
+The nightly job `s3-aws` signs in with **GitHub OIDC**, so no long-lived AWS keys are stored in GitHub. It can only
+reach one dedicated test bucket.
+
+1. **Create a dedicated test bucket** in an account you use for testing, e.g. `datasynx-ci-<random>` in `eu-west-2`:
+   - block all public access (the default);
+   - add a lifecycle rule that expires objects under `conformance/` after 1 day and aborts incomplete multipart
+     uploads after 1 day (the suite cleans up after itself; this catches anything a cancelled run leaves).
+2. **Add GitHub as an OIDC identity provider** (IAM → Identity providers): provider URL
+   `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`. Skip this if it already exists.
+3. **Create a role** `datasynx-ci-s3-conformance` with this trust policy, so only this repository's `main` branch
+   can assume it:
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Principal": { "Federated": "arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com" },
+       "Action": "sts:AssumeRoleWithWebIdentity",
+       "Condition": {
+         "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
+         "StringLike": { "token.actions.githubusercontent.com:sub": "repo:JonathanFarina/data-synx:ref:refs/heads/main" }
+       }
+     }]
+   }
+   ```
+   and this inline permission policy (the bucket only, nothing else):
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::<BUCKET>" },
+       { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::<BUCKET>/*" }
+     ]
+   }
+   ```
+4. **Set three repository variables** (GitHub → Settings → Secrets and variables → Actions → *Variables*; none of
+   these is a secret): `DSX_AWS_ROLE_ARN` (the role's ARN), `DSX_AWS_BUCKET`, `DSX_AWS_REGION`.
+5. Run the **ci** workflow manually (Actions → ci → Run workflow) or wait for the nightly run. The `s3-aws` job
+   must show 12 conformance checks passed; tell Claude, and F-2.3 gets ticked.

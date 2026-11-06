@@ -56,6 +56,14 @@ jobs:
   linux:
     needs: changes
     runs-on: ubuntu-latest
+    env:
+      # S3 conformance against SeaweedFS (D-33). DSX_REQUIRE_S3 makes a missing endpoint a failure, so this
+      # job can never pass by skipping. Credentials are the dev-only ones from deploy/dev/s3-identities.json.
+      DSX_REQUIRE_S3: "1"
+      DSX_TEST_S3_ENDPOINT: http://127.0.0.1:8333
+      DSX_TEST_S3_BUCKET: datasynx-ci
+      DSX_TEST_S3_ACCESS_KEY: datasynx-dev
+      DSX_TEST_S3_SECRET_KEY: datasynx-dev-only
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,8 +77,24 @@ jobs:
           cache: false
       - name: Install gitleaks (pinned, verified by the Go checksum database)
         run: go install github.com/zricethezav/gitleaks/v8@v8.30.1 && echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Start SeaweedFS for S3 conformance (same pinned image as the dev stack)
+        run: |
+          docker run -d --name seaweedfs -p 127.0.0.1:8333:8333 \
+            -v "$PWD/deploy/dev/s3-identities.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:4.52 server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0
+          for i in $(seq 1 60); do
+            if docker exec seaweedfs sh -c "echo 's3.bucket.create -name datasynx-ci' | weed shell -master=localhost:9333" 2>/dev/null | grep -q "created bucket"; then
+              echo "bucket ready"; exit 0
+            fi
+            sleep 2
+          done
+          docker logs seaweedfs | tail -50
+          exit 1
       - name: Restore (locked), build, test, vulnerability + secret checks
         run: scripts/check.sh
+      - name: SeaweedFS logs on failure
+        if: failure()
+        run: docker logs seaweedfs 2>&1 | tail -100
       - name: Test with coverage
         run: dotnet test --solution DataSynx.slnx -c Release --no-build -- --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
       - name: Upload coverage
@@ -118,3 +142,29 @@ jobs:
       - name: Stop
         if: always()
         run: docker compose down -v
+
+  # Real AWS S3, nightly or on manual runs (F-2.3). Dormant until Jon sets it up: see docs/runbooks/real-cloud-nightly.md
+  # (action A10). GitHub OIDC assumes a role scoped to one test bucket, so no AWS keys are stored here.
+  s3-aws:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.DSX_AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DSX_REQUIRE_S3: "1"
+      DSX_TEST_S3_BUCKET: ${{ vars.DSX_AWS_BUCKET }}
+      DSX_TEST_S3_REGION: ${{ vars.DSX_AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DSX_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.DSX_AWS_REGION }}
+          role-session-name: datasynx-ci-s3-conformance
+      - name: S3 conformance against real AWS
+        run: dotnet test --project tests/DataSynx.Storage.S3.Tests -c Release
+

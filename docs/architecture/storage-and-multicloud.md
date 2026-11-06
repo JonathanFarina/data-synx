@@ -98,6 +98,16 @@ The client only ever sees `TransferTicket`: a method, a URL and some headers. **
 | Google Cloud Storage | `DataSynx.Storage.Gcs` | V4 signed URL `PUT` | V4 signed `GET` + `Range` | `x-goog-hash` (crc32c) |
 | Local file system | `DataSynx.Storage.FileSystem` | Server-proxied `PUT /blob/fs/{storeId}` + signed token in `Authorization` | Server-proxied `GET`, signed range | SHA-256 + MD5 (signed into the token) |
 
+The S3 provider (`S3BlobStore`, AWSSDK.S3 4.0.104.4; code complete in F-2.3) covers AWS and S3-compatible stores:
+- **Upload tickets** are SigV4 pre-signed `PUT`s with `Content-MD5` **signed into the URL**, so the store itself rejects a body that differs in content or length (`BadDigest`). This is mutation-checked: without the signed MD5, the corrupted-upload check fails against SeaweedFS. `x-amz-checksum-sha256` is also signed when `UseSha256Checksum` is on (the default for AWS; for S3-compatibles, on once confirmed; SeaweedFS 4.52 supports it).
+- **SDK settings for compatibility:** flexible-checksum trailers are "when required" (many S3-compatibles don't support aws-chunked trailers), and custom endpoints use path-style addressing.
+- **Download tickets** are pre-signed `GET`s. The range travels as an unsigned `Range` header; the executor's `Content-Range` check catches a store that ignores or truncates it.
+- **Server-side writes** wrap the source in an exact-length stream that peeks one byte ahead before handing over the last bytes. An over-long source therefore aborts the `PUT` before S3 can commit, and a short one fails too.
+- **Ranged reads** turn S3's truncated answer to a range that straddles the end into `BlobRangeException`.
+- **Listing** pages with `ListObjectsV2`. A store returning malformed, duplicate or out-of-order keys can't make the listing go backwards.
+- **Options:** `{ Id, Bucket, Region, ServiceUrl (null = AWS), ForcePathStyle, KeyPrefix, AccessKeyId/SecretAccessKey (null = credential chain: IAM role, workload identity), UseSha256Checksum, MaxTicketTtl (≤ 7 days, SigV4), ListPageSize }`.
+- **Tests:** 100% conformance against SeaweedFS 4.52 in the Linux CI job (`DSX_REQUIRE_S3=1`, so it can't pass by skipping). The nightly real-AWS job is wired with GitHub OIDC and waits on action A10 ([runbook](../runbooks/real-cloud-nightly.md)).
+
 The file-system provider is for development, tests and self-hosting. It uses the **same ticket shape**, so the client path is identical. Details (implemented in F-2.2):
 - **Tickets** are stateless tokens: `base64url(payload).base64url(HMAC-SHA256(storeKey, "dsx/fs-ticket/v1\0" ‖ payload))`. The payload carries the method, store, key and expiry, plus the length and both checksums (uploads) or the range (downloads). Any API instance with the store's signing key can verify them. The request can't change anything signed: the signed range wins over a `Range` header, a `Content-Length` that differs is refused, and only canonical base64 is accepted. Unknown store, bad token, wrong method and expired all return the same 403.
 - **The token travels in `Authorization: DataSynx-Ticket <token>`, never in the URL** (D-35). ASP.NET Core's hosting diagnostics log full request URLs, query included. A test runs the API at Trace logging and asserts no token or signing key appears; a mutation that puts the token in the URL makes it fail.

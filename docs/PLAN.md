@@ -88,6 +88,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - 100% conformance.
 - [ ] **F-2.3 S3 provider (AWS + S3-compatible, incl. on-prem stores)** · deps: F-2.1
   - 100% conformance against SeaweedFS in CI (D-33). Nightly against a real AWS bucket 👤.
+  - *Status 2026-11-06:* code complete, with SeaweedFS conformance green in CI. The real-AWS nightly job is wired (OIDC, dormant) and waits on **A10**; ticked once it runs green.
 - [ ] **F-2.4 Azure Blob provider** · deps: F-2.1
   - 100% conformance against Azurite in CI. Nightly against real Azure 👤.
 - [ ] **F-2.5 Google Cloud Storage provider** · deps: F-2.1

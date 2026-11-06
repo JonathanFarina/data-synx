@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup Label="Cryptography (DataSynx.Core only, GUARDRAILS G1.3)">
     <PackageVersion Include="Blake3" Version="3.0.2" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.0.104.4" />
     <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
   </ItemGroup>
   <ItemGroup Label="Compression">
