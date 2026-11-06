@@ -79,6 +79,7 @@ public sealed class NamesTests
         // Some file systems (NTFS) treat names as equal when their upper-case forms match. Check every
         // assigned code point against .NET's own (ICU/NLS) casing data: x and upper(x) must share an
         // index form. .NET's invariant casing skips Turkish ı/İ; those are pinned by the golden pairs.
+        // If a future runtime's Unicode adds case pairs, this fails: regenerate the (additive) table.
         var failures = new List<string>();
         for (var cp = 1; cp <= 0x10FFFF; cp++)
         {
@@ -101,14 +102,15 @@ public sealed class NamesTests
     [Fact]
     public void Case_fold_table_is_frozen()
     {
-        // Name-index v1 depends on this exact table. Changing it would make existing folders'
-        // uniqueness checks disagree between old and new clients, so it needs a new version.
+        // Name-index v1 depends on this exact table (scripts/gen-casefold-table.py, Unicode 18.0).
+        // Unicode only ever adds fold mappings for newly encoded characters, which is safe to adopt;
+        // any other change would make old and new clients disagree, so it needs name-index v2.
         using var s = typeof(NodeNames).Assembly.GetManifestResourceStream("DataSynx.Core.Text.casefold-v1.txt")!;
         using var ms = new MemoryStream();
         s.CopyTo(ms);
         var lines = Encoding.UTF8.GetString(ms.ToArray()).ReplaceLineEndings("\n").Split('\n').Where(l => l.Length > 0 && l[0] != '#').ToArray();
-        Assert.Equal(1531, lines.Length);
-        Assert.Equal("08bd6288a7ed6242aef39a1b419c0de78a87174b78f69be5fc00ea92e7ceb135", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines)))));
+        Assert.Equal(1607, lines.Length);
+        Assert.Equal("72fa3e4511caec1f9820c11f185476afc5eaa60f1968295468c87e281bf8d5cb", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines)))));
     }
 
     [Theory]

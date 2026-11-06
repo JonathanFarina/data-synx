@@ -66,7 +66,7 @@ public static class NodeNames
 
     /// <summary>
     /// The form used for the case-insensitive name index: NFC(fullCaseFold(NFC(name))), using the
-    /// frozen table <c>casefold-v1.txt</c>: Unicode 15.1 statuses C + F, locale-independent, plus
+    /// frozen table <c>casefold-v1.txt</c>: Unicode 18.0 statuses C + F, locale-independent, plus
     /// dotless ı → i, because ı upper-cases to I and some file systems compare by upper-casing.
     /// Capital İ stays distinct.
     /// </summary>
