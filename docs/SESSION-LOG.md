@@ -111,3 +111,17 @@ Newest entry at the bottom. Template:
 **Decisions:** D-34 (crypto libraries, Argon2id parameters; RFC 9106 vector replaced by reference KATs because libsodium lacks p > 1 and secret/AD).
 **Slip:** 83d485f's commit message claimed doc updates that a failed edit script hadn't applied. Corrected in 0772d43.
 **Next:** F-1.5 account keys & node key tree.
+
+## 2026-11-06 — Session 8 (F-1.5 account keys & node key tree)
+**Done:**
+- **F-1.5 ✅** (7eba5e5; CI run 42200283098 green on all OSes). `DataSynx.Keys`:
+  - one 61-byte wrapped-key format whose AAD binds purpose, subject, generation and wrapper;
+  - password → Argon2id → HKDF AuthKey + KEK;
+  - 24-word BIP39 recovery key (tolerant parsing, checksum catches typos);
+  - `AccountKeys` covering every lifecycle row of encryption.md §5 (sign-up, unlock by password / recovery / device approval, change password, regenerate recovery key, re-key root on device revoke);
+  - node key tree: create, move, copy with a shared key for dedup, and re-key;
+  - device approval seal.
+- Golden vectors from an independent Python reference (`cryptography` + argon2-cffi) and all 24 Trezor BIP39 vectors. 33 tests.
+- The architecture rule now allows `CryptographicException` (an exception type with no capability), with a test.
+**Flaky test, now properly fixed:** the API start-up test failed on macOS again, this time with `ObjectDisposedException`. Yesterday's fix (eb4a3d3) had only widened the exception walk. The real problem is that `WebApplicationFactory` reports start-up failures non-deterministically. The test now asserts that start-up fails and that the host logged `OptionsValidationException`, via a test-owned logger (a017a54).
+**Next:** F-1.6 chunk envelope v1.
