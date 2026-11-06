@@ -207,3 +207,20 @@ Newest entry at the bottom. Template:
 - **My first mutation run was meaningless.** The environment didn't carry over between shell calls, so the suite skipped (0 passed, 0 failed). I spotted it and re-ran with the environment set in the same command. The S3 mutation check from session 12 had set it correctly.
 **Blockers / needs Jon:** A10 (AWS) and A11 (Azure), to tick F-2.3 and F-2.4.
 **Next:** F-2.5 Google Cloud Storage provider (fake-gcs-server in CI).
+
+## 2026-11-06 — Session 14 (F-2.5)
+**Done:**
+- **F-2.5 code complete** (54c06f7; CI run 42302482382 green on all OSes). **Not ticked:** the gate is the real-GCS nightly at 100% (**A12**).
+  - `GcsBlobStore`: V4 signed tickets with `Content-MD5` bound into upload signatures.
+  - Server-side writes with two independent guards: MD5 declared to GCS, plus `VerifyingReadStream`.
+  - Streaming ranged reads via the JSON media endpoint.
+- **`VerifyingReadStream`** moved into `DataSynx.Storage` and shared with S3. It now also checks SHA-256 + MD5 before the final bytes. S3 re-verified against SeaweedFS.
+- **D-36, emulator gaps.** fake-gcs-server ignores signed-URL signatures, expiry and `Content-MD5` (read in its source), so two checks can't pass against it by construction.
+  - The suite now lets emulators declare named gaps with reasons, shown as skips.
+  - The F-2.5 criterion is amended: the tick needs real GCS at 100% with no gaps.
+  - What the emulator can't show is proven offline by an **independent V4 signature verifier**. It is validated against all 29 of Google's published signing vectors (vendored, Apache-2.0) and then applied to every ticket.
+- Mutation-checked: either GCS write guard alone rejects bad data; with neither, the suite fails.
+**Problems found:** my first verifier was wrong in two ways that only Google's vectors exposed. The signed host omits the port, and tabs collapse like spaces. Validating the verifier before trusting it is what caught this.
+**Decisions:** D-36.
+**Blockers / needs Jon:** A10 (AWS), A11 (Azure) and A12 (GCS). Each turns on one nightly real-cloud run and lets me tick F-2.3, F-2.4 and F-2.5.
+**Next:** F-2.6 `IServerKeyProvider`, the server master key that encrypts store credentials at rest (portable default plus cloud KMS adapters).
