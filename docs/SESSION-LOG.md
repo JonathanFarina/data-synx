@@ -175,3 +175,19 @@ Newest entry at the bottom. Template:
 - Two smaller bugs caught by tests: a disposed-stream read in the range path, and non-canonical base64 tokens accepted (same bytes, so not a forgery, but now refused).
 **Decisions:** D-35. DataSynx-issued ticket secrets never travel in URLs.
 **Next:** F-2.3 S3 provider (AWS + S3-compatible), run against SeaweedFS in CI.
+
+## 2026-11-06 — Session 12 (F-2.3)
+**Done:**
+- **F-2.3 code complete** (bcab300; CI run 42287626012 green on all OSes). **Not ticked:** its last criterion, a nightly run against a real AWS bucket, is 👤 and waits on **A10**.
+  - `S3BlobStore`: SigV4 pre-signed tickets with `Content-MD5` signed in, so the store enforces content and length; optional signed SHA-256.
+  - SDK set up for S3-compatibles (no aws-chunked trailers; path style).
+  - Exact-length writes that abort before commit; strict ranges; guarded listings; key prefix; credential chain.
+- **100% conformance against SeaweedFS 4.52.**
+  - Locally, from a source build (no Docker here; `go install` refuses SeaweedFS's `replace` directives, so I cloned the tag and built it).
+  - In the Linux CI job via the pinned image, with `DSX_REQUIRE_S3=1` so it can't pass by skipping.
+  - Also passes with SHA-256 checksums on.
+  - Mutation-checked: without the signed MD5, SeaweedFS accepts a corrupted upload and the suite fails.
+- **Real-AWS nightly (`s3-aws`) wired but dormant.** It uses GitHub OIDC to assume a role scoped to one test bucket, so no AWS keys are stored. [Runbook](runbooks/real-cloud-nightly.md) with copy-paste policies; action **A10** added.
+**Decisions:** none new. (S3 checksum defaults are recorded in storage-and-multicloud.md §2.2.)
+**Blockers / needs Jon:** A10, to turn on the AWS nightly. Only then can F-2.3 be ticked.
+**Next:** F-2.4 Azure Blob provider (Azurite in CI). Then F-2.5 GCS (fake-gcs-server), and F-2.6 server master key provider.
