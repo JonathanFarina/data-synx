@@ -85,8 +85,15 @@ offset  size  field
 AAD = bytes[0..8) ‖ chunkId(32)       (header + chunk ID; the nonce is protected by GCM itself)
 ```
 
-### 4.2 Pack v1
-A concatenation of chunk envelopes plus a **plaintext footer** of `(chunkId, offset, length)`, footer length and magic `"DSXP"`. Chunk IDs are opaque keyed hashes, so the footer leaks nothing. Workers can compact packs without keys, and the chunk index can be rebuilt from storage alone.
+### 4.2 Pack v1 (implemented in F-1.7, `DataSynx.Core.Formats.PackWriter` / `PackReader`)
+```
+pack    = envelope_0 ‖ … ‖ envelope_{n-1} ‖ index ‖ trailer
+index   = n × ( chunkId(32) ‖ offset(u64 LE) ‖ length(u32 LE) )      44 bytes per entry, in offset order
+trailer = entryCount(u32 LE) ‖ BLAKE3(index)(32) ‖ version(1) = 1 ‖ "DSXP"   41 bytes
+```
+- The index is **plaintext**: chunk IDs are already opaque keyed hashes, so it leaks nothing new. Workers can **compact packs without any keys**, and the chunk index can be rebuilt from storage alone in a disaster.
+- A reader needs **two range reads** to get the index (trailer, then index), and one per envelope.
+- The BLAKE3 hash in the trailer detects a corrupt or truncated index. Entries must be contiguous from offset 0, unique, sized within envelope bounds, and exactly cover the data region. Corruption inside an envelope is caught by its GCM tag when the chunk is opened.
 
 ### 4.3 File manifest v1 (encrypted with `ManifestKey`)
 The ordered chunk list `(chunkId, plaintextLength)`, the whole-file BLAKE3 hash, size, mtime, POSIX mode / Windows attributes, and selected extended attributes. Manifests over 1 MiB (roughly files over 50 GB) are **paged** into encrypted manifest pages stored as blobs.
