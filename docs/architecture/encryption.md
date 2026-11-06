@@ -82,7 +82,7 @@ offset  size  field
 8       12    nonce (random)
 20      n     ciphertext
 20+n    16    GCM tag
-AAD = bytes[0..20) ‖ chunkId(32)
+AAD = bytes[0..8) ‖ chunkId(32)       (header + chunk ID; the nonce is protected by GCM itself)
 ```
 
 ### 4.2 Pack v1
