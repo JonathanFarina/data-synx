@@ -12,7 +12,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | Phase | Items | Done |
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
-| 1 · Core formats & crypto | 10 | 8 |
+| 1 · Core formats & crypto | 10 | 9 |
 | 2 · Storage & multi-cloud | 8 | 0 |
 | 3 · Accounts, auth & admin | 10 | 0 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **14** |
+| **Total** | **94** (91 for v1.0) | **15** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -75,7 +75,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - The reader works from range reads alone. Corrupt or truncated footers detected. Golden vectors.
 - [x] **F-1.8 File manifest v1 (with paging)** · deps: F-1.6 · ✅ 2026-11-06 · 7c24f2c (CI run 42204446588 green on Linux, macOS, Windows)
   - A 1,000,000-chunk manifest round-trips with bounded memory.
-- [ ] **F-1.9 Encrypted names, name index, version MAC & author signature** · deps: F-1.5
+- [x] **F-1.9 Encrypted names, name index, version MAC & author signature** · deps: F-1.5 · ✅ 2026-11-06 · a82daf1 + fix caf4214 (CI run 42206570519 green on Linux, macOS, Windows)
   - NFC/NFD and case-folding tests (Turkish ı/İ, ß, emoji). AAD stops a name moving to another node. Forged MAC or signature rejected.
 - [ ] **F-1.10 Share-grant sealing & link-key derivation** · deps: F-1.5
   - Sealed grants open only with the recipient's key. A tampered grant or wrong recipient fails. Link derivation with and without password. Golden vectors.
