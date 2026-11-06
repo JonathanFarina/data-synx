@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.Conformance/DataSynx.Storage.Conformance.csproj" />
+  </ItemGroup>
+</Project>

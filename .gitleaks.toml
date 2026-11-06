@@ -12,3 +12,8 @@ paths = [
   # Golden test vectors are public, deterministic test data (published RFC / NIST vectors).
   '''^tests/.*/(golden|vectors)/''',
 ]
+regexes = [
+  # Azurite's well-known development account key, published by Microsoft in the Azurite docs. It only opens the
+  # local emulator, never a real account. Allowed as this exact value only (used by the Azure conformance job in CI).
+  '''Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==''',
+]

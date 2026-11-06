@@ -64,6 +64,13 @@ jobs:
       DSX_TEST_S3_BUCKET: datasynx-ci
       DSX_TEST_S3_ACCESS_KEY: datasynx-dev
       DSX_TEST_S3_SECRET_KEY: datasynx-dev-only
+      # Azure conformance against Azurite. The key is Azurite's published development key (emulator only;
+      # allow-listed as that exact value in .gitleaks.toml).
+      DSX_REQUIRE_AZURE: "1"
+      DSX_TEST_AZURE_URL: http://127.0.0.1:10000/devstoreaccount1
+      DSX_TEST_AZURE_ACCOUNT: devstoreaccount1
+      DSX_TEST_AZURE_KEY: Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
+      DSX_TEST_AZURE_CONTAINER: datasynx-ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,11 +97,24 @@ jobs:
           done
           docker logs seaweedfs | tail -50
           exit 1
+      - name: Start Azurite for Azure conformance (same pinned image as the dev stack)
+        run: |
+          docker run -d --name azurite -p 127.0.0.1:10000:10000 mcr.microsoft.com/azure-storage/azurite:3.37.0 \
+            azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --loose --skipApiVersionCheck
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:10000/devstoreaccount1?comp=list" || true)
+            if [ "$code" = "403" ] || [ "$code" = "200" ]; then echo "azurite ready"; exit 0; fi
+            sleep 1
+          done
+          docker logs azurite | tail -50
+          exit 1
       - name: Restore (locked), build, test, vulnerability + secret checks
         run: scripts/check.sh
-      - name: SeaweedFS logs on failure
+      - name: Emulator logs on failure
         if: failure()
-        run: docker logs seaweedfs 2>&1 | tail -100
+        run: |
+          docker logs seaweedfs 2>&1 | tail -100
+          docker logs azurite 2>&1 | tail -100
       - name: Test with coverage
         run: dotnet test --solution DataSynx.slnx -c Release --no-build -- --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
       - name: Upload coverage
@@ -167,4 +187,23 @@ jobs:
           role-session-name: datasynx-ci-s3-conformance
       - name: S3 conformance against real AWS
         run: dotnet test --project tests/DataSynx.Storage.S3.Tests -c Release
+
+  # Real Azure Blob, nightly or on manual runs (F-2.4). Dormant until Jon sets it up: see docs/runbooks/real-cloud-nightly.md
+  # (action A11). Uses a storage-account key for a dedicated test account until workload-identity auth lands (F-2.9).
+  azure-real:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.DSX_AZURE_URL != ''
+    runs-on: ubuntu-latest
+    env:
+      DSX_REQUIRE_AZURE: "1"
+      DSX_TEST_AZURE_URL: ${{ vars.DSX_AZURE_URL }}
+      DSX_TEST_AZURE_ACCOUNT: ${{ vars.DSX_AZURE_ACCOUNT }}
+      DSX_TEST_AZURE_CONTAINER: ${{ vars.DSX_AZURE_CONTAINER }}
+      DSX_TEST_AZURE_KEY: ${{ secrets.DSX_AZURE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Azure conformance against real Azure Blob
+        run: dotnet test --project tests/DataSynx.Storage.Azure.Tests -c Release
 

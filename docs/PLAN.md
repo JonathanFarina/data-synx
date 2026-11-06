@@ -13,7 +13,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
 | 1 · Core formats & crypto | 10 | 10 |
-| 2 · Storage & multi-cloud | 8 | 2 |
+| 2 · Storage & multi-cloud | 9 | 2 |
 | 3 · Accounts, auth & admin | 10 | 0 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
 | 5 · Sync agent | 13 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **94** (91 for v1.0) | **18** |
+| **Total** | **95** (92 for v1.0) | **18** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -91,6 +91,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Status 2026-11-06:* code complete, with SeaweedFS conformance green in CI. The real-AWS nightly job is wired (OIDC, dormant) and waits on **A10**; ticked once it runs green.
 - [ ] **F-2.4 Azure Blob provider** · deps: F-2.1
   - 100% conformance against Azurite in CI. Nightly against real Azure 👤.
+  - *Status 2026-11-06:* code complete, with Azurite conformance green in CI. The real-Azure nightly job is wired (dormant) and waits on **A11**; ticked once it runs green.
 - [ ] **F-2.5 Google Cloud Storage provider** · deps: F-2.1
   - 100% conformance against fake-gcs-server in CI. Nightly against real GCS 👤.
 - [ ] **F-2.6 Server secret & master-key provider (cloud-agnostic)** · deps: F-0.6
@@ -101,6 +102,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Profiles map stores to tiers or accounts, with a default profile.
   - Switching an account's profile to another provider changes **no** client or API code (proven by running the E2E suite against each provider).
 - [ ] **F-2.8 Store provisioning guides & reference modules** · deps: F-2.3, F-2.4, F-2.5
+- [ ] **F-2.9 Workload-identity auth for stores** · deps: F-2.3, F-2.4, F-2.5
+  - Stores can authenticate without long-lived keys where the host supports it: Azure via Entra ID (managed identity / workload identity) with **user-delegation SAS** tickets; GCS via service-account impersonation / Workload Identity; AWS via the default credential chain (IAM role / IRSA), already supported by `S3BlobStore` but not yet proven against real AWS.
+  - Proven against each real cloud in the nightly jobs (👤 identity setup), and the nightly jobs switch to identity-based auth.
   - Documented least-privilege set-up for S3, Azure, GCS and self-hosted S3-compatible stores (SeaweedFS reference; private, SSE, abort-incomplete-multipart lifecycle, access logging), plus optional Terraform modules.
 
 ## Phase 3 — Accounts, auth & admin (`DataSynx.Api`)

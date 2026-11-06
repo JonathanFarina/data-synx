@@ -46,3 +46,22 @@ reach one dedicated test bucket.
    these is a secret): `DSX_AWS_ROLE_ARN` (the role's ARN), `DSX_AWS_BUCKET`, `DSX_AWS_REGION`.
 5. Run the **ci** workflow manually (Actions → ci → Run workflow) or wait for the nightly run. The `s3-aws` job
    must show 12 conformance checks passed; tell Claude, and F-2.3 gets ticked.
+
+## Azure Blob (F-2.4, action A11)
+
+Until workload-identity auth lands (F-2.9), the nightly job `azure-real` signs SAS tickets with a storage-account
+key. So it must be a **dedicated test account** holding nothing else.
+
+1. **Create a storage account just for this** (Standard, LRS, any region), e.g. `datasynxci<random>`:
+   - disable anonymous blob access (the default);
+   - add a lifecycle rule that deletes blobs with prefix `datasynx-ci/conformance/` after 1 day. In practice the
+     suite deletes its own objects; the rule catches cancelled runs.
+2. Create a container `datasynx-ci` (private).
+3. Copy **key1** (Security + networking → Access keys).
+4. In GitHub → Settings → Secrets and variables → Actions:
+   - **Secret** `DSX_AZURE_KEY` = key1;
+   - **Variables** `DSX_AZURE_URL` = `https://<account>.blob.core.windows.net`, `DSX_AZURE_ACCOUNT` = `<account>`,
+     `DSX_AZURE_CONTAINER` = `datasynx-ci`.
+5. Run the **ci** workflow manually. The `azure-real` job must show 12 conformance checks passed; tell Claude, and
+   F-2.4 gets ticked. Rotate key1 whenever you like: update the secret, and nothing else changes.
+
