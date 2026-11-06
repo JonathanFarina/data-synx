@@ -55,33 +55,63 @@ public sealed class ApiHostTests
         LogLeakDetector.AssertNoLeaks(records, [configCanary, bearerCanary, cookieCanary]);
     }
 
+    /// <summary>
+    /// The API must refuse to start on invalid telemetry configuration. WebApplicationFactory surfaces a
+    /// start-up failure non-deterministically (the validation exception, a wrapper, or an
+    /// ObjectDisposedException after the failed host is torn down, seen on macOS CI), so assert on what
+    /// is deterministic: start-up fails, and the host logged the OptionsValidationException.
+    /// </summary>
     [Fact]
     public async Task Invalid_telemetry_configuration_stops_the_api_starting()
     {
-        await using var factory = Factory(("Telemetry:TraceSamplingRatio", "7"));
-        var ex = Record.Exception(() => factory.CreateClient());
-        Assert.NotNull(ex);
-
-        // Start-up failures may arrive wrapped (InnerException) or aggregated (AggregateException),
-        // depending on timing, so walk the whole exception tree.
-        var chain = new List<Exception>();
-        var pending = new Stack<Exception>([ex]);
-        while (pending.TryPop(out var e))
+        var captured = new CapturingLoggerProvider();
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
-            chain.Add(e);
-            if (e is AggregateException agg)
-            {
-                foreach (var inner in agg.InnerExceptions)
-                {
-                    pending.Push(inner);
-                }
-            }
-            else if (e.InnerException is not null)
-            {
-                pending.Push(e.InnerException);
-            }
+            web.UseEnvironment("Test");
+            web.ConfigureAppConfiguration((_, config) =>
+                config.AddInMemoryCollection([new KeyValuePair<string, string?>("Telemetry:TraceSamplingRatio", "7")]));
+            web.ConfigureLogging(logging => logging.AddProvider(captured));
+        });
+
+        Assert.NotNull(Record.Exception(() => factory.CreateClient()));
+        Assert.Contains(captured.Exceptions, e =>
+            e is OptionsValidationException ove && ove.Message.Contains("TraceSamplingRatio", StringComparison.Ordinal));
+    }
+
+    /// <summary>Captures logged exceptions in a list owned by the test, so they outlive the host.</summary>
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Exception> _exceptions = new();
+
+        public IReadOnlyCollection<Exception> Exceptions => _exceptions;
+
+        public ILogger CreateLogger(string categoryName) => new Logger(_exceptions);
+
+        public void Dispose()
+        {
         }
 
-        Assert.Contains(chain, e => e is OptionsValidationException);
+        private sealed class Logger(System.Collections.Concurrent.ConcurrentQueue<Exception> sink) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                for (var e = exception; e is not null; e = e.InnerException)
+                {
+                    sink.Enqueue(e);
+                    if (e is AggregateException agg)
+                    {
+                        foreach (var inner in agg.InnerExceptions)
+                        {
+                            sink.Enqueue(inner);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
