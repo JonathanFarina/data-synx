@@ -302,3 +302,17 @@ Newest entry at the bottom. Template:
 - The local PostgreSQL stopped after another container restart; I added a small restart helper (scratchpad only).
 **Decisions:** D-39 (Ed25519 JWT access tokens; device-signed refresh; per-call session check).
 **Next:** F-3.4 MFA (TOTP + backup codes). It's next in plan order, all its deps are ticked, and it plugs into the login just built. F-3.5–F-3.7 and F-3.10 are also unblocked now.
+
+## 2026-11-07 — Session 19 (F-3.4)
+**Done:**
+- **F-3.4 ✅** (32012a4; CI run 42371666745 green on all OSes).
+  - TOTP (RFC 6238, checked against the RFC 6238 and 4226 vectors) and base32 in Core.
+  - Enrollment with an `otpauth://` URI and 10 backup codes. It can't be restarted while two-factor is on.
+  - With two-factor on, a password gives only a challenge: hashed, 5 minutes, 5 attempts. No device, session or wrapped keys are released until `CompleteMfa` succeeds.
+  - Codes are replay-protected per step, with ±1 step of drift allowed. Backup codes are stored as keyed hashes and work once.
+  - Disabling two-factor or regenerating backup codes needs the password and a code.
+  - The TOTP secret is envelope-encrypted under the master key. Migration 0004; audit events 7–11.
+- Mutation-checked: 9 of 10 mutations caught. The survivor makes the second-factor check accept an unconfirmed enrollment. It's equivalent: two-factor only counts as "on" once confirmed, and there's one TOTP row per account, so no reachable state tells the two apart. The check stays as defence in depth.
+**Problems found:** none in the product this time. The analyzer flagged HMAC-SHA1 (CA5350); RFC 6238 requires it, so the warning is suppressed at that one line with the reason (D-40).
+**Decisions:** D-40 (two-factor is a server-side authentication factor; WebAuthn/passkeys deferred as a follow-up). Added a criterion to F-3.5: decide and test what a recovery-key reset does to two-factor when the phone and backup codes are lost.
+**Next:** F-3.5 change password and recovery-key reset (deps F-3.3 ✓). It has the most crypto-sensitive acceptance criterion in Phase 3: all earlier data and received shares stay decryptable.
