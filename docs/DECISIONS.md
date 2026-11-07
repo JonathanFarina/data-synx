@@ -204,3 +204,8 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Consequences:** No ORM model or change tracking. Mapping is explicit (a micro-mapper such as Dapper can be added later if it pays for itself). Reviewers read real DDL.
 **Rejected:** EF Core migrations. They generate C# model snapshots and migration code that obscure the DDL, and the features above would need raw SQL anyway.
 
+### D-38 Transactional email outbox
+**Decision (implemented in F-3.2):** the API never talks to SMTP during a request. Emails are inserted into `email_outbox` in the same database transaction as the change that causes them (e.g. a new account and its verification token), and a dispatcher sends them afterwards.
+**Why:** an account is never created without its email, and an email is never sent for a rolled-back change. A slow or down SMTP relay can't slow or fail registration, and retries survive restarts. It also keeps the API's response the same whether an address is new or taken (no timing or error difference from sending).
+**Consequences:** delivery is at-least-once (an email could be sent twice if a dispatcher dies between the relay's acceptance and the commit); verification links tolerate that. Sent and failed rows have their bodies wiped. Small installs run the dispatcher inside the API (`Email:DispatchInProcess`); larger ones run it in the Workers host, on as many instances as wanted.
+

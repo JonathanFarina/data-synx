@@ -34,7 +34,7 @@ public sealed class FileSystemBlobEndpointTests : IDisposable
     private WebApplicationFactory<Program> Factory(string signingKey) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
-            web.UseEnvironment("Test");
+            ApiTestHost.Configure(web);
             web.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Storage:FileSystem:0:Id"] = "local-dev",

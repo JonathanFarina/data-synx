@@ -7,5 +7,7 @@
     <ProjectReference Include="../../src/DataSynx.Api/DataSynx.Api.csproj" />
     <ProjectReference Include="../DataSynx.Testing/DataSynx.Testing.csproj" />
     <ProjectReference Include="../../src/DataSynx.Transfer/DataSynx.Transfer.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Keys/DataSynx.Keys.csproj" />
+    <PackageReference Include="Grpc.Net.Client" />
   </ItemGroup>
 </Project>

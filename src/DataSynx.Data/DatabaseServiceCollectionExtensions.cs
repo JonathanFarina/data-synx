@@ -29,28 +29,39 @@ public static class DatabaseServiceCollectionExtensions
             return new NpgsqlDataSourceBuilder(cs).Build();
         });
         services.AddSingleton<MigrationRunner>();
-        services.AddHostedService(sp => new DatabaseStartup(sp.GetRequiredService<MigrationRunner>(), section.GetValue<bool>("MigrateOnStartup"), sp.GetRequiredService<ILogger<MigrationRunner>>()));
+        services.AddSingleton(_ => new DatabaseStartupOptions(section.GetValue<bool>("MigrateOnStartup"))); // read lazily: hosts may add configuration after registration
+        services.AddHostedService<DatabaseStartupCheck>();
         return services;
     }
+}
 
-    private sealed class DatabaseStartup(MigrationRunner runner, bool migrate, ILogger logger) : IHostedService
+/// <summary>Whether the host migrates the schema at start-up.</summary>
+/// <param name="MigrateOnStartup">Migrate at start (otherwise refuse to start while migrations are pending).</param>
+public sealed record DatabaseStartupOptions(bool MigrateOnStartup);
+
+/// <summary>
+/// Runs at host start: migrates the schema if enabled, otherwise refuses to start while migrations are pending, so
+/// code never runs against an older schema.
+/// </summary>
+public sealed class DatabaseStartupCheck(MigrationRunner runner, DatabaseStartupOptions options, ILogger<DatabaseStartupCheck> logger) : IHostedService
+{
+    /// <inheritdoc />
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
-        public async Task StartAsync(CancellationToken cancellationToken)
+        if (options.MigrateOnStartup)
         {
-            if (migrate)
-            {
-                var result = await runner.MigrateAsync(cancellationToken).ConfigureAwait(false);
-                Log.SchemaReady(logger, result.DatabaseVersion, result.Applied.Count);
-                return;
-            }
-
-            var pending = await runner.PendingAsync(cancellationToken).ConfigureAwait(false);
-            if (pending.Count > 0)
-            {
-                throw new MigrationException($"Database schema is behind this build (pending migrations: {string.Join(", ", pending)}). Run migrations first, or set Database:MigrateOnStartup.");
-            }
+            var result = await runner.MigrateAsync(cancellationToken).ConfigureAwait(false);
+            Log.SchemaReady(logger, result.DatabaseVersion, result.Applied.Count);
+            return;
         }
 
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        var pending = await runner.PendingAsync(cancellationToken).ConfigureAwait(false);
+        if (pending.Count > 0)
+        {
+            throw new MigrationException($"Database schema is behind this build (pending migrations: {string.Join(", ", pending)}). Run migrations first, or set Database:MigrateOnStartup.");
+        }
     }
+
+    /// <inheritdoc />
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

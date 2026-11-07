@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
-  <!-- Server background workers: GC, compaction, scrub, metering. Never handles plaintext or user keys. -->
+  <!-- Server background workers: email outbox, GC, compaction, scrub, metering. Never handles plaintext or user keys. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
+    <ProjectReference Include="../DataSynx.Mail/DataSynx.Mail.csproj" />
     <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
     <ProjectReference Include="../DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />
     <ProjectReference Include="../DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />

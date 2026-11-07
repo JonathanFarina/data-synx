@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Server-only: outgoing email over SMTP (any provider; Mailpit in dev) via a transactional outbox (F-3.2). -->
+  <ItemGroup>
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
+  </ItemGroup>
+</Project>

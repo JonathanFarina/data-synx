@@ -119,6 +119,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Fresh-database-per-test harness on real Postgres, required in CI. The host refuses to start on an old schema unless set to migrate.
 - [ ] **F-3.2 Registration & email verification** · deps: F-3.1, F-1.5
   - Keys are created on the client; the server stores only the verifier, wrapped keys and public keys. Email goes through `IEmailSender` over **SMTP** (any provider; Mailpit in dev). Uploads are blocked until the email is verified. Open sign-up sits behind a feature flag.
+  - *Status (Session 17):* built and tested end to end (real gRPC, PostgreSQL, SMTP). The upload gate (`Registration.MayUploadAsync`) is built and tested here; the test that a real upload call is refused before verification moves to **F-4.4**, the first item with an upload call. Outbox: D-38.
 - [ ] **F-3.3 Login, tokens, device registration** · deps: F-3.2
   - PreLogin resists enumeration. Split-key login. Rotating refresh tokens with reuse detection. Device-bound tokens. Token-signing keys come from F-2.6.
 - [ ] **F-3.4 MFA (TOTP + backup codes)** · deps: F-3.3
@@ -144,7 +145,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-4.3 Commit protocol** · deps: F-4.2, F-1.9
   - Atomic multi-op, base-version conflicts, name uniqueness, idempotency keys, moves with key re-wrap. 50-way concurrency test.
 - [ ] **F-4.4 Upload/download coordination** · deps: F-4.2, F-2.7
-  - `PrepareUpload` (missing chunks + tickets in one call), `ConfirmPack`, `GetDownloadTickets`, chunk pins, transactional refcounts.
+  - `PrepareUpload` (missing chunks + tickets in one call), `ConfirmPack`, `GetDownloadTickets`, chunk pins, transactional refcounts. `PrepareUpload` refuses accounts whose email isn't verified (`Registration.MayUploadAsync`, F-3.2), proven by a test.
 - [ ] **F-4.5 Change notifications** · deps: F-4.2
   - `WatchChanges` stream. Fan-out across ≥ 2 API instances via Postgres LISTEN/NOTIFY. p95 < 500 ms.
 - [ ] **F-4.6 Version history, trash & restore** · deps: F-4.3

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Mail/DataSynx.Mail.csproj" />
+    <ProjectReference Include="../DataSynx.Testing/DataSynx.Testing.csproj" />
+  </ItemGroup>
+</Project>

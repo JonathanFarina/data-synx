@@ -1,10 +1,13 @@
 table accounts
 table audit_log
 table devices
+table email_outbox
+table email_verifications
 table identity_key_history
 table mfa_backup_codes
 table mfa_totp
 table schema_migrations
+table server_secrets
 table sessions
 column accounts.id uuid not null
 column accounts.email text not null
@@ -48,6 +51,24 @@ column devices.approved_at timestamp with time zone
 column devices.created_at timestamp with time zone not null default now()
 column devices.last_seen_at timestamp with time zone
 column devices.revoked_at timestamp with time zone
+column email_outbox.id bigint not null identity a
+column email_outbox.kind smallint not null
+column email_outbox.to_address text not null
+column email_outbox.subject text not null
+column email_outbox.text_body text
+column email_outbox.html_body text
+column email_outbox.attempts integer not null default 0
+column email_outbox.next_attempt_at timestamp with time zone not null default now()
+column email_outbox.last_error text
+column email_outbox.sent_at timestamp with time zone
+column email_outbox.failed_at timestamp with time zone
+column email_outbox.created_at timestamp with time zone not null default now()
+column email_verifications.token_hash bytea not null
+column email_verifications.account_id uuid not null
+column email_verifications.email_normalized text not null
+column email_verifications.created_at timestamp with time zone not null default now()
+column email_verifications.expires_at timestamp with time zone not null
+column email_verifications.used_at timestamp with time zone
 column identity_key_history.account_id uuid not null
 column identity_key_history.x25519_pub bytea not null
 column identity_key_history.ed25519_pub bytea not null
@@ -66,6 +87,10 @@ column schema_migrations.name text not null
 column schema_migrations.checksum text not null
 column schema_migrations.applied_at timestamp with time zone not null default now()
 column schema_migrations.duration_ms integer not null
+column server_secrets.purpose text not null
+column server_secrets.envelope bytea not null
+column server_secrets.created_at timestamp with time zone not null default now()
+column server_secrets.rotated_at timestamp with time zone
 column sessions.id uuid not null
 column sessions.account_id uuid not null
 column sessions.device_id uuid not null
@@ -138,6 +163,27 @@ constraint devices.devices_platform_check CHECK (platform >= 1 AND platform <= 4
 constraint devices.devices_platform_not_null NOT NULL platform
 constraint devices.devices_x25519_pub_check CHECK (octet_length(x25519_pub) = 32)
 constraint devices.devices_x25519_pub_not_null NOT NULL x25519_pub
+constraint email_outbox.email_outbox_attempts_check CHECK (attempts >= 0)
+constraint email_outbox.email_outbox_attempts_not_null NOT NULL attempts
+constraint email_outbox.email_outbox_created_at_not_null NOT NULL created_at
+constraint email_outbox.email_outbox_id_not_null NOT NULL id
+constraint email_outbox.email_outbox_kind_check CHECK (kind >= 1 AND kind <= 100)
+constraint email_outbox.email_outbox_kind_not_null NOT NULL kind
+constraint email_outbox.email_outbox_next_attempt_at_not_null NOT NULL next_attempt_at
+constraint email_outbox.email_outbox_pkey PRIMARY KEY (id)
+constraint email_outbox.email_outbox_subject_check CHECK (char_length(subject) >= 1 AND char_length(subject) <= 200)
+constraint email_outbox.email_outbox_subject_not_null NOT NULL subject
+constraint email_outbox.email_outbox_to_address_check CHECK (char_length(to_address) >= 3 AND char_length(to_address) <= 254)
+constraint email_outbox.email_outbox_to_address_not_null NOT NULL to_address
+constraint email_verifications.email_verifications_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint email_verifications.email_verifications_account_id_not_null NOT NULL account_id
+constraint email_verifications.email_verifications_check CHECK (expires_at > created_at)
+constraint email_verifications.email_verifications_created_at_not_null NOT NULL created_at
+constraint email_verifications.email_verifications_email_normalized_not_null NOT NULL email_normalized
+constraint email_verifications.email_verifications_expires_at_not_null NOT NULL expires_at
+constraint email_verifications.email_verifications_pkey PRIMARY KEY (token_hash)
+constraint email_verifications.email_verifications_token_hash_check CHECK (octet_length(token_hash) = 32)
+constraint email_verifications.email_verifications_token_hash_not_null NOT NULL token_hash
 constraint identity_key_history.identity_key_history_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint identity_key_history.identity_key_history_account_id_not_null NOT NULL account_id
 constraint identity_key_history.identity_key_history_check CHECK (valid_to IS NULL OR valid_to > valid_from)
@@ -164,6 +210,12 @@ constraint schema_migrations.schema_migrations_duration_ms_not_null NOT NULL dur
 constraint schema_migrations.schema_migrations_name_not_null NOT NULL name
 constraint schema_migrations.schema_migrations_pkey PRIMARY KEY (version)
 constraint schema_migrations.schema_migrations_version_not_null NOT NULL version
+constraint server_secrets.server_secrets_created_at_not_null NOT NULL created_at
+constraint server_secrets.server_secrets_envelope_check CHECK (octet_length(envelope) >= 32 AND octet_length(envelope) <= 70000)
+constraint server_secrets.server_secrets_envelope_not_null NOT NULL envelope
+constraint server_secrets.server_secrets_pkey PRIMARY KEY (purpose)
+constraint server_secrets.server_secrets_purpose_check CHECK (purpose ~ '^[a-z0-9:._/-]{1,200}$'::text)
+constraint server_secrets.server_secrets_purpose_not_null NOT NULL purpose
 constraint sessions.sessions_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint sessions.sessions_account_id_not_null NOT NULL account_id
 constraint sessions.sessions_check CHECK (expires_at > created_at)
@@ -185,10 +237,15 @@ index CREATE INDEX audit_log_account_at_idx ON public.audit_log USING btree (acc
 index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
 index CREATE INDEX devices_account_idx ON public.devices USING btree (account_id)
 index CREATE UNIQUE INDEX devices_pkey ON public.devices USING btree (id)
+index CREATE INDEX email_outbox_due_idx ON public.email_outbox USING btree (next_attempt_at) WHERE ((sent_at IS NULL) AND (failed_at IS NULL))
+index CREATE UNIQUE INDEX email_outbox_pkey ON public.email_outbox USING btree (id)
+index CREATE INDEX email_verifications_account_idx ON public.email_verifications USING btree (account_id)
+index CREATE UNIQUE INDEX email_verifications_pkey ON public.email_verifications USING btree (token_hash)
 index CREATE UNIQUE INDEX identity_key_history_pkey ON public.identity_key_history USING btree (account_id, valid_from)
 index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING btree (account_id, code_hash)
 index CREATE UNIQUE INDEX mfa_totp_pkey ON public.mfa_totp USING btree (account_id)
 index CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (version)
+index CREATE UNIQUE INDEX server_secrets_pkey ON public.server_secrets USING btree (purpose)
 index CREATE INDEX sessions_account_idx ON public.sessions USING btree (account_id)
 index CREATE INDEX sessions_family_idx ON public.sessions USING btree (family_id)
 index CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)

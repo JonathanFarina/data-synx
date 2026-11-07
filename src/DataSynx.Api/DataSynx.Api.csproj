@@ -2,10 +2,14 @@
   <!-- Control-plane API (stateless). Never receives plaintext or user keys (GUARDRAILS G1.2). -->
   <ItemGroup>
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
+    <ProjectReference Include="../DataSynx.Mail/DataSynx.Mail.csproj" />
+    <ProjectReference Include="../DataSynx.Secrets/DataSynx.Secrets.csproj" />
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
     <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
     <ProjectReference Include="../DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />

@@ -1,0 +1,57 @@
+// DataSynx account API, v1 (server-and-ops.md §1). Byte fields carry raw bytes; UUIDs are 16 bytes, big-endian
+// (RFC 4122 order). The server never receives a password or any key it could use to decrypt user data.
+syntax = "proto3";
+
+package datasynx.account.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Account.V1";
+
+service AccountService {
+  // Creates an account from key material generated on the client (F-3.2). The response is the same whether or not
+  // the email was already registered (no account enumeration); the owner of an existing address gets a notice by email.
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  // Confirms an email address with the token from the verification email.
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+
+  // Sends a fresh verification email if the address belongs to an unverified account. Always succeeds (no enumeration).
+  rpc ResendVerification(ResendVerificationRequest) returns (ResendVerificationResponse);
+}
+
+message KdfParameters {
+  uint32 algorithm = 1;   // 1 = Argon2id
+  uint32 memory_kib = 2;
+  uint32 iterations = 3;
+  bytes salt = 4;         // 16 bytes
+}
+
+message RegisterRequest {
+  bytes account_id = 1;                 // client-generated UUIDv7
+  string email = 2;
+  KdfParameters kdf = 3;
+  bytes auth_key = 4;                   // HKDF(Argon2id(password), "dsx/auth/v1"); the server stores only HMAC(pepper, auth_key)
+  bytes wrapped_amk_password = 5;
+  bytes wrapped_amk_recovery = 6;
+  bytes identity_x25519_public = 7;
+  bytes identity_ed25519_public = 8;
+  bytes wrapped_identity_x25519 = 9;
+  bytes wrapped_identity_ed25519 = 10;
+  bytes root_folder_id = 11;
+  uint32 root_folder_generation = 12;
+  bytes wrapped_root_folder_key = 13;
+  bytes registration_signature = 14;    // Ed25519 by the new identity key over RegistrationProof.Message (proves key ownership)
+}
+
+message RegisterResponse {}
+
+message VerifyEmailRequest {
+  string token = 1;
+}
+
+message VerifyEmailResponse {}
+
+message ResendVerificationRequest {
+  string email = 1;
+}
+
+message ResendVerificationResponse {}

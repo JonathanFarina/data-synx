@@ -15,7 +15,7 @@ public sealed class ApiHostTests
     private static WebApplicationFactory<Program> Factory(params (string Key, string Value)[] settings) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
-            web.UseEnvironment("Test");
+            ApiTestHost.Configure(web);
             web.ConfigureAppConfiguration((_, config) =>
                 config.AddInMemoryCollection(settings.Select(s => new KeyValuePair<string, string?>(s.Key, s.Value))));
             web.ConfigureLogging(logging =>
@@ -70,7 +70,7 @@ public sealed class ApiHostTests
         var captured = new CapturingLoggerProvider();
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
-            web.UseEnvironment("Test");
+            ApiTestHost.Configure(web);
             web.ConfigureAppConfiguration((_, config) =>
                 config.AddInMemoryCollection([new KeyValuePair<string, string?>("Telemetry:TraceSamplingRatio", "7")]));
             web.ConfigureLogging(logging => logging.AddProvider(captured));

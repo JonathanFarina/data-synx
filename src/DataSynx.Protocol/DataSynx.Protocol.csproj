@@ -1,3 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Versioned gRPC/Protobuf contracts: client-server API and the agent's local IPC API. -->
+  <!-- Versioned gRPC/Protobuf contracts: client-server API and the agent's local IPC API. Generates both client stubs
+       (agent) and server bases (API). Breaking-change policy and checks: F-4.1. -->
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="Protos/**/*.proto" ProtoRoot="Protos" GrpcServices="Both" />
+  </ItemGroup>
 </Project>
