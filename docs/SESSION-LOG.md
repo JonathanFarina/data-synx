@@ -261,3 +261,23 @@ Newest entry at the bottom. Template:
 - A safety check blocked an `rm -rf` built from a shell variable. I used a fresh directory instead and deleted nothing.
 **Decisions:** D-37. Plain versioned SQL migrations and Npgsql, not EF Core.
 **Next:** F-3.2 registration and email verification (needs F-1.5 ✓ and F-3.1 ✓). This is the first consumer wiring `DataSynx.Data` and `DataSynx.Secrets` (auth pepper) into the API.
+
+## 2026-11-07 — Session 17 (F-3.2)
+**Done:**
+- **F-3.2 ✅** (74049f2; CI run 42367662938 green on all OSes; Linux runs the database tests on `postgres:18.6`).
+  - `datasynx.account.v1.AccountService` over gRPC: `Register`, `VerifyEmail`, `ResendVerification`.
+  - The server stores `HMAC(pepper, AuthKey)`, never the AuthKey. The pepper is an F-2.6 server secret, created once even under concurrent first use (tested).
+  - An Ed25519 registration proof binds the account ID, email, public keys and root folder.
+  - No enumeration: a taken address gets the same reply, and its owner gets an email. Resend is silent and throttled.
+  - Verification tokens travel in the URL fragment; they are hashed at rest, single-use and expire after 48 h.
+  - Transactional email outbox (D-38): new `DataSynx.Mail` (MailKit SMTP), a dispatcher that is safe on many instances, backoff, and body wiping.
+  - Migration 0002; the upload gate is built (enforcement test moved to F-4.4, the first item with an upload call).
+  - Dev `appsettings.Development.json` for the API and Workers point at `make up` (Mailpit). The keyring still comes from the environment.
+- Mutation-checked: link expiry, single use, outbox body wipe, signature check, `SKIP LOCKED` (200 sends instead of 60 without it), backoff cap.
+**Problems found and fixed:**
+- **Late test configuration again.** `MigrateOnStartup` and `Email:DispatchInProcess` were read at registration, before the test host's settings arrived. Both are now read when the host starts.
+- **My mutation script lied twice.** Restoring a file kept its old timestamp, so the build reused the mutated binary (caught when the outbox tests failed against correct source). And one replacement hit a doc comment instead of the SQL, so a mutation "survived". Both fixed. The concurrency test also needed a slowed sender to force real overlap.
+- **Mailpit:** building it from source locally was blocked by the session's permission system, so the tests use a small in-process SMTP server (`SmtpSink`). Mailpit stays in `compose.yaml` for dev.
+- The local PostgreSQL had stopped after a container restart; restarted it.
+**Decisions:** D-38 (transactional email outbox).
+**Next:** F-3.3 login, tokens and device registration (deps F-3.2 ✓).

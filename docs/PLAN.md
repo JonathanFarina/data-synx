@@ -117,7 +117,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Versioned SQL migrations (D-37) with a runner that is advisory-locked (safe with many instances), transactional, checksummed (edits refused), gap-detecting and tolerant of a newer database for rolling deploys. Destructive changes must be explicit `dsx:contract` steps.
   - Initial schema for accounts, identity keys, devices, sessions, MFA and the audit log, with key/verifier lengths and KDF bounds enforced by the database. Schema-snapshot diff on every change.
   - Fresh-database-per-test harness on real Postgres, required in CI. The host refuses to start on an old schema unless set to migrate.
-- [ ] **F-3.2 Registration & email verification** · deps: F-3.1, F-1.5
+- [x] **F-3.2 Registration & email verification** · deps: F-3.1, F-1.5
   - Keys are created on the client; the server stores only the verifier, wrapped keys and public keys. Email goes through `IEmailSender` over **SMTP** (any provider; Mailpit in dev). Uploads are blocked until the email is verified. Open sign-up sits behind a feature flag.
   - *Status (Session 17):* built and tested end to end (real gRPC, PostgreSQL, SMTP). The upload gate (`Registration.MayUploadAsync`) is built and tested here; the test that a real upload call is refused before verification moves to **F-4.4**, the first item with an upload call. Outbox: D-38.
 - [ ] **F-3.3 Login, tokens, device registration** · deps: F-3.2
