@@ -101,6 +101,7 @@ column sessions.expires_at timestamp with time zone not null
 column sessions.replaced_at timestamp with time zone
 column sessions.revoked_at timestamp with time zone
 column sessions.revoke_reason smallint
+column sessions.replaced_by uuid
 constraint accounts.accounts_auth_pepper_id_check CHECK (char_length(auth_pepper_id) >= 1 AND char_length(auth_pepper_id) <= 64)
 constraint accounts.accounts_auth_pepper_id_not_null NOT NULL auth_pepper_id
 constraint accounts.accounts_auth_verifier_check CHECK (octet_length(auth_verifier) = 32)
@@ -229,6 +230,8 @@ constraint sessions.sessions_pkey PRIMARY KEY (id)
 constraint sessions.sessions_refresh_hash_check CHECK (octet_length(refresh_hash) = 32)
 constraint sessions.sessions_refresh_hash_key UNIQUE (refresh_hash)
 constraint sessions.sessions_refresh_hash_not_null NOT NULL refresh_hash
+constraint sessions.sessions_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES sessions(id) ON DELETE SET NULL
+constraint sessions.sessions_replaced_consistent CHECK ((replaced_at IS NULL) = (replaced_by IS NULL))
 constraint sessions.sessions_revoke_reason_check CHECK (revoke_reason >= 1 AND revoke_reason <= 10)
 index CREATE UNIQUE INDEX accounts_email_normalized_key ON public.accounts USING btree (email_normalized)
 index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)

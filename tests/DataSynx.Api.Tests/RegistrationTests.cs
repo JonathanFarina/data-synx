@@ -71,7 +71,7 @@ public sealed class RegistrationTests : IAsyncLifetime
     });
 
     /// <summary>What a real client does: create keys locally, then send only the material the server may hold.</summary>
-    private static (RegisterRequest Request, NewAccount Account) NewRegistration(string email, Action<RegisterRequest>? tamper = null)
+    internal static (RegisterRequest Request, NewAccount Account) NewRegistration(string email, Action<RegisterRequest>? tamper = null)
     {
         var accountId = Guid.CreateVersion7();
         var account = AccountKeys.Create(accountId, "correct horse battery staple", Argon2idParameters.Minimum);
@@ -105,7 +105,7 @@ public sealed class RegistrationTests : IAsyncLifetime
         return ByteString.CopyFrom(b);
     }
 
-    private static string Token(string raw)
+    internal static string Token(string raw)
     {
         var message = MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw)));
         var m = Regex.Match(message.TextBody ?? string.Empty, @"https://datasynx\.test/verify-email#([A-Za-z0-9_-]{43})");

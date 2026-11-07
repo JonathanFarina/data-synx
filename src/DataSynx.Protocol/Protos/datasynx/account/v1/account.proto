@@ -16,6 +16,24 @@ service AccountService {
 
   // Sends a fresh verification email if the address belongs to an unverified account. Always succeeds (no enumeration).
   rpc ResendVerification(ResendVerificationRequest) returns (ResendVerificationResponse);
+
+  // The KDF parameters and salt to derive keys from the password (F-3.3). Unknown addresses get stable, plausible
+  // parameters derived from a server secret, so the reply doesn't reveal whether an account exists.
+  rpc PreLogin(PreLoginRequest) returns (PreLoginResponse);
+
+  // Signs in with the AuthKey and registers (or re-attaches) this device. Wrong email and wrong password fail the
+  // same way (UNAUTHENTICATED). Returns a session and the account's wrapped keys, which only the client can open.
+  rpc Login(LoginRequest) returns (LoginResponse);
+
+  // Swaps a refresh token for a new access and refresh token. Must be signed by the device the session belongs to.
+  // Each refresh token works once; presenting a used one revokes the whole session (reuse detection).
+  rpc Refresh(RefreshRequest) returns (RefreshResponse);
+
+  // Ends this device's session (requires an access token).
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+
+  // The signed-in account (requires an access token).
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse);
 }
 
 message KdfParameters {
@@ -55,3 +73,91 @@ message ResendVerificationRequest {
 }
 
 message ResendVerificationResponse {}
+
+message PreLoginRequest {
+  string email = 1;
+}
+
+message PreLoginResponse {
+  KdfParameters kdf = 1;
+}
+
+enum DevicePlatform {
+  DEVICE_PLATFORM_UNSPECIFIED = 0;
+  DEVICE_PLATFORM_MACOS = 1;
+  DEVICE_PLATFORM_WINDOWS = 2;
+  DEVICE_PLATFORM_WEB = 3;
+  DEVICE_PLATFORM_CLI = 4;
+}
+
+// This device, as the client presents it at login. The private keys stay in the device's keychain.
+message DeviceRegistration {
+  bytes device_id = 1;           // client-generated UUIDv7, kept for the life of the install
+  bytes enc_name = 2;            // device name sealed on the client (1–512 bytes); the server never sees the name
+  DevicePlatform platform = 3;
+  bytes x25519_public = 4;
+  bytes ed25519_public = 5;
+  int64 proof_unix_seconds = 6;  // the client's clock; must be within a few minutes of the server's
+  bytes proof_signature = 7;     // Ed25519 by this device key over DeviceProof.LoginMessage
+}
+
+message LoginRequest {
+  string email = 1;
+  bytes auth_key = 2;
+  DeviceRegistration device = 3;
+}
+
+// Tokens for one device session. Never log these.
+message Session {
+  string access_token = 1;       // short-lived bearer token: "authorization: Bearer <token>"
+  int64 access_expires_unix_seconds = 2;
+  string refresh_token = 3;      // single use; keep in the keychain
+  int64 refresh_expires_unix_seconds = 4;
+}
+
+// Everything the client needs to unlock the account after deriving keys from the password. All opaque to the server.
+message AccountKeyMaterial {
+  bytes account_id = 1;
+  KdfParameters kdf = 2;
+  bytes wrapped_amk_password = 3;
+  bytes identity_x25519_public = 4;
+  bytes identity_ed25519_public = 5;
+  bytes wrapped_identity_x25519 = 6;
+  bytes wrapped_identity_ed25519 = 7;
+  bytes root_folder_id = 8;
+  uint32 root_folder_generation = 9;
+  bytes wrapped_root_folder_key = 10;
+  uint32 key_material_version = 11;
+}
+
+message LoginResponse {
+  Session session = 1;
+  AccountKeyMaterial keys = 2;
+  bool email_verified = 3;
+  bool new_device = 4;
+}
+
+message RefreshRequest {
+  string refresh_token = 1;
+  bytes device_id = 2;
+  int64 proof_unix_seconds = 3;
+  bytes proof_signature = 4;     // Ed25519 by the device key over DeviceProof.RefreshMessage
+}
+
+message RefreshResponse {
+  Session session = 1;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message GetAccountRequest {}
+
+message GetAccountResponse {
+  bytes account_id = 1;
+  string email = 2;
+  bool email_verified = 3;
+  bytes device_id = 4;
+  uint32 key_material_version = 5;
+}

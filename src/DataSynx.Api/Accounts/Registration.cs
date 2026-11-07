@@ -74,6 +74,18 @@ public enum AuditEvent : short
 
     /// <summary>Email address verified.</summary>
     EmailVerified = 2,
+
+    /// <summary>Signed in (device in <c>device_id</c>).</summary>
+    SignedIn = 3,
+
+    /// <summary>A new device was added to the account.</summary>
+    DeviceAdded = 4,
+
+    /// <summary>A used refresh token was presented again; the session was revoked as possibly stolen.</summary>
+    RefreshTokenReused = 5,
+
+    /// <summary>Signed out.</summary>
+    SignedOut = 6,
 }
 
 /// <summary>

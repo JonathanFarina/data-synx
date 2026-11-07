@@ -26,6 +26,7 @@ builder.Services.AddOptions<AppOptions>().Bind(builder.Configuration.GetSection(
     .Validate(o => o.PublicBaseUrl is { IsAbsoluteUri: true } u && u.Scheme is "https" or "http", "App:PublicBaseUrl must be an absolute http(s) URL (it's used in email links).")
     .ValidateOnStart();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ServerSecretStore>();
 builder.Services.AddSingleton<AuthPepper>();
 builder.Services.AddSingleton(sp => new Registration(
     sp.GetRequiredService<Npgsql.NpgsqlDataSource>(),
@@ -33,9 +34,28 @@ builder.Services.AddSingleton(sp => new Registration(
     sp.GetRequiredService<IOptions<RegistrationOptions>>().Value,
     sp.GetRequiredService<IOptions<AppOptions>>().Value,
     sp.GetRequiredService<TimeProvider>()));
+
+// Sign-in and sessions (F-3.3).
+builder.Services.AddOptions<AuthOptions>().Bind(builder.Configuration.GetSection("Auth"))
+    .Validate(o => o.AccessTokenLifetime > TimeSpan.Zero && o.AccessTokenLifetime <= TimeSpan.FromHours(1), "Auth:AccessTokenLifetime must be between 0 and 1 hour.")
+    .Validate(o => o.RefreshIdleLifetime > o.AccessTokenLifetime, "Auth:RefreshIdleLifetime must exceed the access-token lifetime.")
+    .Validate(o => o.RefreshReuseGrace >= TimeSpan.Zero && o.RefreshReuseGrace <= TimeSpan.FromMinutes(5), "Auth:RefreshReuseGrace must be 0–5 minutes.")
+    .Validate(o => o.ProofClockSkew > TimeSpan.Zero && o.ProofClockSkew <= TimeSpan.FromMinutes(15), "Auth:ProofClockSkew must be up to 15 minutes.")
+    .Validate(o => !string.IsNullOrWhiteSpace(o.Issuer), "Auth:Issuer is required.")
+    .ValidateOnStart();
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AuthOptions>>().Value);
+builder.Services.AddSingleton<TokenSigningKeys>();
+builder.Services.AddSingleton<AccessTokens>();
+builder.Services.AddSingleton<SignIn>();
+builder.Services.AddAuthentication(AccessTokenAuthenticationHandler.SchemeName)
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null);
+builder.Services.AddAuthorization();
 builder.Services.AddGrpc();
 
 var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 app.MapFileSystemBlobEndpoints();

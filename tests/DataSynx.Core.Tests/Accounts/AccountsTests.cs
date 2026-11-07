@@ -70,3 +70,51 @@ public sealed class RegistrationProofTests
         Assert.Equal(16 + 16 + 7 + 1 + 32 + 32 + 16, m.Length);
     }
 }
+
+public sealed class DeviceProofTests
+{
+    private static readonly Guid Device = Guid.Parse("0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d");
+
+    [Fact]
+    public void A_login_proof_binds_email_device_keys_and_time()
+    {
+        using var key = Ed25519KeyPair.Generate();
+        using var other = Ed25519KeyPair.Generate();
+        var x = new byte[32];
+        x[3] = 9;
+        var sig = DeviceProof.SignLogin(key, "a@b.com", Device, x, 1_800_000_000);
+        Assert.True(DeviceProof.VerifyLogin(sig, "a@b.com", Device, x, key.PublicKey, 1_800_000_000));
+
+        var otherX = (byte[])x.Clone();
+        otherX[0] ^= 1;
+        Assert.False(DeviceProof.VerifyLogin(sig, "c@b.com", Device, x, key.PublicKey, 1_800_000_000));
+        Assert.False(DeviceProof.VerifyLogin(sig, "a@b.com", Guid.NewGuid(), x, key.PublicKey, 1_800_000_000));
+        Assert.False(DeviceProof.VerifyLogin(sig, "a@b.com", Device, otherX, key.PublicKey, 1_800_000_000));
+        Assert.False(DeviceProof.VerifyLogin(sig, "a@b.com", Device, x, other.PublicKey, 1_800_000_000));
+        Assert.False(DeviceProof.VerifyLogin(sig, "a@b.com", Device, x, key.PublicKey, 1_800_000_001));
+        Assert.False(DeviceProof.VerifyLogin(sig, "a@b.com", Device, x, new byte[31], 1_800_000_000));
+    }
+
+    [Fact]
+    public void A_refresh_proof_binds_the_token_device_and_time()
+    {
+        using var key = Ed25519KeyPair.Generate();
+        var sig = DeviceProof.SignRefresh(key, "dsx_rt_token", Device, 1_800_000_000);
+        Assert.True(DeviceProof.VerifyRefresh(sig, "dsx_rt_token", Device, key.PublicKey, 1_800_000_000));
+        Assert.False(DeviceProof.VerifyRefresh(sig, "dsx_rt_tokeN", Device, key.PublicKey, 1_800_000_000));
+        Assert.False(DeviceProof.VerifyRefresh(sig, "dsx_rt_token", Guid.NewGuid(), key.PublicKey, 1_800_000_000));
+        Assert.False(DeviceProof.VerifyRefresh(sig, "dsx_rt_token", Device, key.PublicKey, 1_799_999_999));
+    }
+
+    [Fact]
+    public void Proof_messages_are_domain_separated_and_never_contain_the_token()
+    {
+        var refresh = DeviceProof.RefreshMessage("dsx_rt_secret", Device, 1);
+        Assert.StartsWith("dsx/refresh/v1\0", System.Text.Encoding.ASCII.GetString(refresh, 0, 15), StringComparison.Ordinal);
+        Assert.Equal(15 + 32 + 16 + 8, refresh.Length);
+        Assert.DoesNotContain("secret", System.Text.Encoding.Latin1.GetString(refresh), StringComparison.Ordinal);
+        var login = DeviceProof.LoginMessage("a@b.com", Device, new byte[32], new byte[32], 1);
+        Assert.StartsWith("dsx/login/v1\0", System.Text.Encoding.ASCII.GetString(login, 0, 13), StringComparison.Ordinal);
+        Assert.Equal(13 + 7 + 1 + 16 + 32 + 32 + 8, login.Length);
+    }
+}

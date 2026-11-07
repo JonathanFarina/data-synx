@@ -14,8 +14,14 @@ public static class SecretPurposes
     /// <summary>The server-side pepper for password-auth verifiers (F-3.2).</summary>
     public const string AuthPepper = "auth-pepper";
 
+    /// <summary>Keys the stable fake PreLogin salts for unknown addresses (F-3.3).</summary>
+    public const string PreLoginSaltKey = "prelogin-salt-key";
+
+    /// <summary>Prefix of every token-signing key's purpose.</summary>
+    public const string TokenSigningKeyPrefix = "token-signing-key:";
+
     /// <summary>A token-signing key, by key ID (F-3.3).</summary>
-    public static string TokenSigningKey(string keyId) => "token-signing-key:" + keyId;
+    public static string TokenSigningKey(string keyId) => TokenSigningKeyPrefix + keyId;
 }
 
 /// <summary>

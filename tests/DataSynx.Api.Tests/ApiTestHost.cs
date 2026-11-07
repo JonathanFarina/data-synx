@@ -16,7 +16,7 @@ namespace DataSynx.Api.Tests;
 /// </summary>
 internal static class ApiTestHost
 {
-    public static void Configure(IWebHostBuilder web, PostgresTestDatabase? db = null, int smtpPort = 2525)
+    public static void Configure(IWebHostBuilder web, PostgresTestDatabase? db = null, int smtpPort = 2525, string? keyringJson = null)
     {
         web.UseEnvironment("Test");
         web.ConfigureAppConfiguration((_, config) =>
@@ -26,7 +26,7 @@ internal static class ApiTestHost
             config.Sources.Clear();
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ServerKeys:KeyringJson"] = LocalKeyringProvider.NewKeyringJson("test"),
+                ["ServerKeys:KeyringJson"] = keyringJson ?? LocalKeyringProvider.NewKeyringJson("test"), // instances sharing a database must share this, as in production
                 ["App:PublicBaseUrl"] = "https://datasynx.test",
                 ["Email:Smtp:Host"] = "127.0.0.1",
                 ["Email:Smtp:Port"] = smtpPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
