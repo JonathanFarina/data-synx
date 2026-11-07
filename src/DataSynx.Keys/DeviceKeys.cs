@@ -32,6 +32,34 @@ public sealed class DeviceKeys : IDisposable
     public SecretBytes OpenApproval(Guid accountId, ReadOnlySpan<byte> sealedAmk) =>
         DeviceApproval.Open(Agreement, accountId, sealedAmk);
 
+    /// <summary>This device's comparison phrase (see <see cref="ComparisonPhrase(ReadOnlySpan{byte}, ReadOnlySpan{byte})"/>).</summary>
+    public string ComparisonPhrase() => ComparisonPhrase(Agreement.PublicKey, Signing.PublicKey);
+
+    /// <summary>
+    /// Five words from the BIP39 list (55 bits) derived from a device's public keys:
+    /// <c>SHA-256("dsx/device-approval-phrase/v1\0" ‖ x25519Public ‖ ed25519Public)</c>, first 55 bits, 11 bits per word.
+    /// The new device shows its own phrase; the approving device computes it from the keys the server relayed. The user
+    /// approves only if they match, so a server that swapped in its own key (to receive the AMK) is caught: finding
+    /// another key with the same phrase takes about 2^55 key generations, far beyond an approval's 10-minute life.
+    /// </summary>
+    public static string ComparisonPhrase(ReadOnlySpan<byte> x25519Public, ReadOnlySpan<byte> ed25519Public)
+    {
+        if (x25519Public.Length != X25519KeyPair.KeySize || ed25519Public.Length != Ed25519KeyPair.PublicKeySize)
+        {
+            throw new ArgumentException("Invalid device public keys.");
+        }
+
+        var hash = Sha256.Hash([.. "dsx/device-approval-phrase/v1\0"u8, .. x25519Public, .. ed25519Public]).AsSpan();
+        var bits = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(hash);
+        var words = new string[5];
+        for (var i = 0; i < words.Length; i++)
+        {
+            words[i] = Bip39.Word((int)((bits >> (64 - (11 * (i + 1)))) & 0x7ff));
+        }
+
+        return string.Join(' ', words);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

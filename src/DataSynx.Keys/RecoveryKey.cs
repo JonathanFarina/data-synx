@@ -90,6 +90,9 @@ internal static class Bip39
     private static readonly Dictionary<string, int> ByWord = Words.Select((w, i) => (w, i)).ToDictionary(x => x.w, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> ByPrefix = Words.Select((w, i) => (p: w.Length > 4 ? w[..4] : w, i)).ToDictionary(x => x.p, x => x.i, StringComparer.Ordinal);
 
+    /// <summary>The word at <paramref name="index"/> (0–2047).</summary>
+    public static string Word(int index) => Words[index];
+
     public static int IndexOf(string word)
     {
         var w = word.Trim().ToLowerInvariant();

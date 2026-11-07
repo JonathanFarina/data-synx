@@ -45,6 +45,34 @@ public static class DeviceProof
         ];
     }
 
+    /// <summary>
+    /// The approval-poll message: <c>"dsx/approval-poll/v1\0" ‖ SHA-256(poll token) ‖ deviceId ‖ timestamp</c>. A new device
+    /// collecting its approval proves it holds the key it asked to be approved for.
+    /// </summary>
+    public static byte[] ApprovalPollMessage(string pollToken, Guid deviceId, long unixSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(pollToken);
+        return
+        [
+            .. "dsx/approval-poll/v1\0"u8,
+            .. Sha256.Hash(System.Text.Encoding.UTF8.GetBytes(pollToken)).AsSpan(),
+            .. Id(deviceId),
+            .. Time(unixSeconds),
+        ];
+    }
+
+    /// <summary>Signs an approval poll as the device.</summary>
+    public static byte[] SignApprovalPoll(Ed25519KeyPair device, string pollToken, Guid deviceId, long unixSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return device.Sign(ApprovalPollMessage(pollToken, deviceId, unixSeconds));
+    }
+
+    /// <summary>Verifies an approval-poll proof.</summary>
+    public static bool VerifyApprovalPoll(ReadOnlySpan<byte> signature, string pollToken, Guid deviceId, ReadOnlySpan<byte> ed25519Public, long unixSeconds) =>
+        ed25519Public.Length == Ed25519KeyPair.PublicKeySize &&
+        Ed25519KeyPair.Verify(ed25519Public, ApprovalPollMessage(pollToken, deviceId, unixSeconds), signature);
+
     /// <summary>Signs a login as the device.</summary>
     public static byte[] SignLogin(Ed25519KeyPair device, string normalizedEmail, Guid deviceId, ReadOnlySpan<byte> x25519Public, long unixSeconds)
     {

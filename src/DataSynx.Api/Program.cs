@@ -49,6 +49,7 @@ builder.Services.AddSingleton<AccessTokens>();
 builder.Services.AddSingleton<Mfa>();
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<AccountKeyChanges>();
+builder.Services.AddSingleton<DeviceManagement>();
 builder.Services.AddAuthentication(AccessTokenAuthenticationHandler.SchemeName)
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
@@ -63,6 +64,7 @@ app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 app.MapFileSystemBlobEndpoints();
 app.MapVerifyEmailEndpoints();
 app.MapGrpcService<AccountGrpcService>();
+app.MapGrpcService<DeviceGrpcService>();
 
 await app.RunAsync().ConfigureAwait(false);
 

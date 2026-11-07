@@ -262,7 +262,7 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn,
         }
     }
 
-    private static LoginResponse ToProto(LoginResult result)
+    internal static LoginResponse ToProto(LoginResult result)
     {
         var response = new LoginResponse { EmailVerified = result.EmailVerified, NewDevice = result.NewDevice };
         if (result.MfaChallenge is { } challenge)

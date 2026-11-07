@@ -1,5 +1,6 @@
 table accounts
 table audit_log
+table device_approvals
 table devices
 table email_outbox
 table email_verifications
@@ -43,6 +44,20 @@ column audit_log.event smallint not null
 column audit_log.ip_prefix cidr
 column audit_log.details jsonb
 column audit_log.at timestamp with time zone not null default now()
+column device_approvals.id uuid not null
+column device_approvals.poll_token_hash bytea not null
+column device_approvals.account_id uuid
+column device_approvals.device_id uuid not null
+column device_approvals.device_platform smallint not null
+column device_approvals.device_x25519_pub bytea not null
+column device_approvals.device_ed25519_pub bytea not null
+column device_approvals.status smallint not null default 1
+column device_approvals.sealed_amk bytea
+column device_approvals.decided_by_device uuid
+column device_approvals.created_at timestamp with time zone not null
+column device_approvals.expires_at timestamp with time zone not null
+column device_approvals.decided_at timestamp with time zone
+column device_approvals.collected_at timestamp with time zone
 column devices.id uuid not null
 column devices.account_id uuid not null
 column devices.enc_name bytea not null
@@ -53,6 +68,7 @@ column devices.approved_at timestamp with time zone
 column devices.created_at timestamp with time zone not null default now()
 column devices.last_seen_at timestamp with time zone
 column devices.revoked_at timestamp with time zone
+column devices.approved_by_device uuid
 column email_outbox.id bigint not null identity a
 column email_outbox.kind smallint not null
 column email_outbox.to_address text not null
@@ -171,8 +187,30 @@ constraint audit_log.audit_log_event_check CHECK (event >= 1 AND event <= 1000)
 constraint audit_log.audit_log_event_not_null NOT NULL event
 constraint audit_log.audit_log_id_not_null NOT NULL id
 constraint audit_log.audit_log_pkey PRIMARY KEY (id)
+constraint device_approvals.device_approvals_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint device_approvals.device_approvals_check CHECK (expires_at > created_at)
+constraint device_approvals.device_approvals_created_at_not_null NOT NULL created_at
+constraint device_approvals.device_approvals_decided_by_device_fkey FOREIGN KEY (decided_by_device) REFERENCES devices(id) ON DELETE SET NULL
+constraint device_approvals.device_approvals_device_ed25519_pub_check CHECK (octet_length(device_ed25519_pub) = 32)
+constraint device_approvals.device_approvals_device_ed25519_pub_not_null NOT NULL device_ed25519_pub
+constraint device_approvals.device_approvals_device_id_not_null NOT NULL device_id
+constraint device_approvals.device_approvals_device_platform_check CHECK (device_platform >= 1 AND device_platform <= 4)
+constraint device_approvals.device_approvals_device_platform_not_null NOT NULL device_platform
+constraint device_approvals.device_approvals_device_x25519_pub_check CHECK (octet_length(device_x25519_pub) = 32)
+constraint device_approvals.device_approvals_device_x25519_pub_not_null NOT NULL device_x25519_pub
+constraint device_approvals.device_approvals_expires_at_not_null NOT NULL expires_at
+constraint device_approvals.device_approvals_id_not_null NOT NULL id
+constraint device_approvals.device_approvals_pkey PRIMARY KEY (id)
+constraint device_approvals.device_approvals_poll_token_hash_check CHECK (octet_length(poll_token_hash) = 32)
+constraint device_approvals.device_approvals_poll_token_hash_key UNIQUE (poll_token_hash)
+constraint device_approvals.device_approvals_poll_token_hash_not_null NOT NULL poll_token_hash
+constraint device_approvals.device_approvals_seal_only_while_approved CHECK ((status = 2) = (sealed_amk IS NOT NULL))
+constraint device_approvals.device_approvals_sealed_amk_check CHECK (sealed_amk IS NULL OR octet_length(sealed_amk) = 93)
+constraint device_approvals.device_approvals_status_check CHECK (status >= 1 AND status <= 4)
+constraint device_approvals.device_approvals_status_not_null NOT NULL status
 constraint devices.devices_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint devices.devices_account_id_not_null NOT NULL account_id
+constraint devices.devices_approved_by_device_fkey FOREIGN KEY (approved_by_device) REFERENCES devices(id) ON DELETE SET NULL
 constraint devices.devices_created_at_not_null NOT NULL created_at
 constraint devices.devices_ed25519_pub_check CHECK (octet_length(ed25519_pub) = 32)
 constraint devices.devices_ed25519_pub_not_null NOT NULL ed25519_pub
@@ -288,6 +326,10 @@ index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
 index CREATE UNIQUE INDEX accounts_root_folder_id_key ON public.accounts USING btree (root_folder_id)
 index CREATE INDEX audit_log_account_at_idx ON public.audit_log USING btree (account_id, at DESC)
 index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
+index CREATE INDEX device_approvals_account_pending ON public.device_approvals USING btree (account_id) WHERE (status = 1)
+index CREATE UNIQUE INDEX device_approvals_open_device ON public.device_approvals USING btree (device_id) WHERE (status = ANY (ARRAY[1, 2]))
+index CREATE UNIQUE INDEX device_approvals_pkey ON public.device_approvals USING btree (id)
+index CREATE UNIQUE INDEX device_approvals_poll_token_hash_key ON public.device_approvals USING btree (poll_token_hash)
 index CREATE INDEX devices_account_idx ON public.devices USING btree (account_id)
 index CREATE UNIQUE INDEX devices_pkey ON public.devices USING btree (id)
 index CREATE INDEX email_outbox_due_idx ON public.email_outbox USING btree (next_attempt_at) WHERE ((sent_at IS NULL) AND (failed_at IS NULL))

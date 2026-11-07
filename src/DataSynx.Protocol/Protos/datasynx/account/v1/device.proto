@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package datasynx.account.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Account.V1";
+
+import "datasynx/account/v1/account.proto";
+
+// Devices (F-3.6). Everything except RequestDeviceApproval and GetDeviceApproval needs an access token.
+service DeviceService {
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc RenameDevice(RenameDeviceRequest) returns (RenameDeviceResponse);
+
+  // Ends the device's sessions at once; it can't sign in again (it would register as a new device).
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+
+  // Approving a new device without the password:
+  // 1. The new device calls RequestDeviceApproval and shows DeviceKeys.ComparisonPhrase().
+  // 2. A signed-in device lists pending requests, computes the phrase from the relayed keys, and if the user confirms the
+  //    two match, calls ApproveDevice with the AMK sealed to the new device's X25519 key (AccountKeys.ApproveDevice).
+  // 3. The new device polls GetDeviceApproval and, once approved, receives a session, the wrapped key material and the
+  //    sealed AMK (once).
+  rpc RequestDeviceApproval(RequestDeviceApprovalRequest) returns (RequestDeviceApprovalResponse);
+  rpc ListPendingApprovals(ListPendingApprovalsRequest) returns (ListPendingApprovalsResponse);
+  rpc ApproveDevice(ApproveDeviceRequest) returns (ApproveDeviceResponse);
+  rpc DenyDevice(DenyDeviceRequest) returns (DenyDeviceResponse);
+  rpc GetDeviceApproval(GetDeviceApprovalRequest) returns (GetDeviceApprovalResponse);
+}
+
+message Device {
+  bytes device_id = 1;
+  bytes enc_name = 2;
+  DevicePlatform platform = 3;
+  bytes x25519_public = 4;
+  bytes ed25519_public = 5;
+  int64 created_unix_seconds = 6;
+  int64 last_seen_unix_seconds = 7;     // 0 if never
+  int64 revoked_unix_seconds = 8;       // 0 if live
+  bool current = 9;                     // the device making this call
+}
+
+message ListDevicesRequest {}
+
+message ListDevicesResponse {
+  repeated Device devices = 1;
+}
+
+message RenameDeviceRequest {
+  bytes device_id = 1;
+  bytes enc_name = 2;
+}
+
+message RenameDeviceResponse {}
+
+message RevokeDeviceRequest {
+  bytes device_id = 1;
+}
+
+message RevokeDeviceResponse {}
+
+message RequestDeviceApprovalRequest {
+  string email = 1;
+  DeviceRegistration device = 2;   // enc_name is ignored (the approver names the device)
+}
+
+message RequestDeviceApprovalResponse {
+  bytes request_id = 1;
+  string poll_token = 2;           // secret; keep in memory only
+  int64 expires_unix_seconds = 3;
+}
+
+message PendingApproval {
+  bytes request_id = 1;
+  DevicePlatform platform = 2;
+  bytes x25519_public = 3;
+  bytes ed25519_public = 4;
+  int64 created_unix_seconds = 5;
+  int64 expires_unix_seconds = 6;
+}
+
+message ListPendingApprovalsRequest {}
+
+message ListPendingApprovalsResponse {
+  repeated PendingApproval requests = 1;
+}
+
+message ApproveDeviceRequest {
+  bytes request_id = 1;
+  bytes sealed_amk = 2;   // AccountKeys.ApproveDevice(new device's X25519 public key)
+  bytes enc_name = 3;     // the new device's name, sealed by the approver
+}
+
+message ApproveDeviceResponse {}
+
+message DenyDeviceRequest {
+  bytes request_id = 1;
+}
+
+message DenyDeviceResponse {}
+
+message GetDeviceApprovalRequest {
+  bytes request_id = 1;
+  string poll_token = 2;
+  int64 proof_unix_seconds = 3;
+  bytes proof_signature = 4;   // Ed25519 by the new device's key over DeviceProof.ApprovalPollMessage
+}
+
+enum ApprovalState {
+  APPROVAL_STATE_UNSPECIFIED = 0;
+  APPROVAL_STATE_PENDING = 1;
+  APPROVAL_STATE_APPROVED = 2;
+  APPROVAL_STATE_DENIED = 3;
+  APPROVAL_STATE_EXPIRED = 4;   // or already collected
+}
+
+message GetDeviceApprovalResponse {
+  ApprovalState state = 1;
+  LoginResponse login = 2;   // when APPROVED: session and wrapped key material
+  bytes sealed_amk = 3;      // when APPROVED: open with DeviceKeys.OpenApproval, then AccountKeys.UnlockWithAmk
+}

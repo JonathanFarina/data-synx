@@ -48,6 +48,9 @@ public enum SessionRevokeReason : short
 
     /// <summary>Signed out because the account was recovered.</summary>
     AccountRecovered = 5,
+
+    /// <summary>Signed out because the device was revoked.</summary>
+    DeviceRevoked = 6,
 }
 
 /// <summary>A device as presented at login (raw bytes as received).</summary>
@@ -398,6 +401,28 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         return await r.ReadAsync(cancellationToken).ConfigureAwait(false)
             ? new AccountSummary(accountId, r.GetString(0), r.GetBoolean(1), r.GetInt32(2))
             : throw SignInAgain();
+    }
+
+    /// <summary>
+    /// Starts a session for a device a signed-in device just approved (F-3.6), and commits <paramref name="tx"/>.
+    /// The caller has already checked the approval and registered the device.
+    /// </summary>
+    internal async Task<LoginResult> StartApprovedSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, CancellationToken ct)
+    {
+        var account = await ReadAccountAsync(c, tx, "id = @k", accountId, ct).ConfigureAwait(false);
+        if (account is null || account.Suspended)
+        {
+            throw SignInAgain();
+        }
+
+        var now = time.GetUtcNow();
+        var family = Guid.CreateVersion7();
+        var (refresh, refreshExpires) = await InsertSessionAsync(c, tx, accountId, deviceId, family, now, ct).ConfigureAwait(false);
+        await Exec(c, tx, "UPDATE devices SET last_seen_at = @now WHERE id = @d", ct, ("now", now), ("d", deviceId)).ConfigureAwait(false);
+        await AuditAsync(c, tx, accountId, deviceId, AuditEvent.SignedIn, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        var (access, accessExpires) = await tokens.IssueAsync(accountId, deviceId, family, ct).ConfigureAwait(false);
+        return new LoginResult(new SessionTokens(access, accessExpires, refresh, refreshExpires), account.Keys, account.EmailVerified, true, deviceId);
     }
 
     internal static bool TryHashRefreshToken(string? token, out byte[] hash)

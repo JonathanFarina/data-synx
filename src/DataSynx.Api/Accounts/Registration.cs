@@ -110,6 +110,18 @@ public enum AuditEvent : short
 
     /// <summary>A recovery attempt failed (wrong recovery key or code).</summary>
     RecoveryFailed = 14,
+
+    /// <summary>A device was revoked (its sessions were ended).</summary>
+    DeviceRevoked = 15,
+
+    /// <summary>A new device was approved from a signed-in device (<c>device_id</c> is the approver).</summary>
+    DeviceApproved = 16,
+
+    /// <summary>A device approval request was denied.</summary>
+    DeviceApprovalDenied = 17,
+
+    /// <summary>A device was renamed.</summary>
+    DeviceRenamed = 18,
 }
 
 /// <summary>
