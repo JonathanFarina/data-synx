@@ -13,7 +13,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
 | 1 · Core formats & crypto | 10 | 10 |
-| 2 · Storage & multi-cloud | 10 | 2 |
+| 2 · Storage & multi-cloud | 10 | 3 |
 | 3 · Accounts, auth & admin | 10 | 0 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
 | 5 · Sync agent | 13 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **96** (93 for v1.0) | **18** |
+| **Total** | **96** (93 for v1.0) | **19** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -95,7 +95,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-2.5 Google Cloud Storage provider** · deps: F-2.1
   - Conformance against fake-gcs-server in CI, with the emulator's two gaps declared (it ignores signed-URL expiry and `Content-MD5`; D-36). Ticket signatures, including the bound `Content-MD5`, are proven offline by an independent V4 verifier checked against Google's vectors. **100% (no gaps) against real GCS nightly** 👤, which is the tick gate.
   - *Status 2026-11-06:* code complete; emulator run green in CI. The real-GCS nightly job is wired (dormant) and waits on **A12**.
-- [ ] **F-2.6 Server secret & master-key provider (cloud-agnostic)** · deps: F-0.6
+- [x] **F-2.6 Server secret & master-key provider (cloud-agnostic)** · deps: F-0.6 · ✅ 2026-11-07 · 2054d02 (CI run 42352939392 green on Linux, macOS, Windows)
   - `IServerKeyProvider` with file/env/Kubernetes-secret implementations (the portable default). External KMS adapters are F-2.10.
   - Envelope encryption for store credentials, auth pepper and token-signing keys. Key rotation tested.
 - [ ] **F-2.7 Admin-managed store registry & storage profiles** · deps: F-2.2, F-2.6, F-3.10

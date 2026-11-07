@@ -224,3 +224,22 @@ Newest entry at the bottom. Template:
 **Decisions:** D-36.
 **Blockers / needs Jon:** A10 (AWS), A11 (Azure) and A12 (GCS). Each turns on one nightly real-cloud run and lets me tick F-2.3, F-2.4 and F-2.5.
 **Next:** F-2.6 `IServerKeyProvider`, the server master key that encrypts store credentials at rest (portable default plus cloud KMS adapters).
+
+## 2026-11-07 — Session 15 (F-2.6)
+**Done:**
+- **F-2.6 ✅** (2054d02; CI run 42352939392 green on all OSes). Server master-key provider and envelope encryption of server secrets, in a new server-only project `DataSynx.Secrets`. The architecture allow-list keeps clients out.
+  - Per-secret data keys; the purpose is bound into both the payload AAD and the data-key wrap.
+  - Rotation re-wraps data keys only, leaving payloads byte-identical.
+  - `LocalKeyringProvider`: file, Kubernetes secret or inline config/env, with validation that never echoes key material.
+  - The host fails fast on a bad keyring.
+  - `scripts/new-master-keyring.sh` generates or rotates keyrings; operator runbook added.
+- **PLAN changes:**
+  - KMS adapters split out of F-2.6 into **F-2.10**, each to be proven against an emulator and the real service.
+  - F-2.8's description, displaced under F-2.9 in session 13, put back.
+  - The total is now 96 items, 93 for v1.0.
+**Problems found and fixed:**
+- **A script that hangs in automation.** The first `new-master-keyring.sh` picked "rotate" mode by testing whether stdin was a terminal. In non-interactive shells stdin is neither a terminal nor closed, so it waited forever (it hung my own session). It now takes an explicit `--rotate <file>` and never reads stdin.
+- **The crypto architecture rule refused to pass** until the new assembly was in its scan set. That's correct behaviour: new projects can't dodge the rule.
+**Note:** the agent proxy now refuses the GitHub Actions *variables* API. CI run monitoring is unaffected. I don't need settings access, so I asked nothing; Jon sets the A10–A12 variables himself.
+**Decisions:** none new.
+**Next:** F-2.7, the admin store registry, needs F-3.10 (admin API) first. So the next buildable items are Phase 3: **F-3.1** (Postgres schema, migrations and test harness), then F-3.2 onwards.
