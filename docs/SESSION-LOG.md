@@ -281,3 +281,24 @@ Newest entry at the bottom. Template:
 - The local PostgreSQL had stopped after a container restart; restarted it.
 **Decisions:** D-38 (transactional email outbox).
 **Next:** F-3.3 login, tokens and device registration (deps F-3.2 ✓).
+
+## 2026-11-07 — Session 18 (F-3.3)
+**Done:**
+- **F-3.3 ✅** (ef07692; CI run 42370382488 green on all OSes).
+  - `PreLogin`, `Login`, `Refresh`, `Logout`, `GetAccount`.
+  - PreLogin returns stable, real-looking parameters for unknown addresses.
+  - A wrong password and an unknown email fail identically, and no check before the account lookup depends on whether the address exists.
+  - Devices register at login, proving they hold their Ed25519 key. Device IDs can't be hijacked, and revoked devices are refused.
+  - Refresh tokens are single use, hashed at rest and signed by the device on every refresh.
+  - Reuse revokes the session family. The one exception is a same-device retry within 30 s whose successor is still unused (a lost response).
+  - Access tokens are Ed25519-signed JWTs (D-39), strictly validated, and each call checks that the session is still live. Sign-out, revocation and suspension take effect immediately.
+  - Migration 0003. `ServerSecretStore` now backs the pepper, the PreLogin salt key and the signing keys.
+- Mutation-checked: 15 mutations across the grace window, successor check, device signature, idle expiry, password comparison, clock check, session check, token header shape, issuer, lifetime, device-key match and first-key creation. All are caught.
+**Problems found and fixed:**
+- **Key rotation across instances.** The first design let other instances refuse tokens from a just-rotated key for up to 10 s. Keys are now published first and sign only after 60 s, with 30 s reloads everywhere.
+- **Concurrent first start.** Instances starting together on a fresh database could each create a different first signing key. The first key now has a fixed ID, so exactly one is created (tested with 4 instances, and mutation-checked).
+- **Two surviving mutations:** the `alg` and header-shape checks were masked by the signature check in my forged-token tests. Added header tests signed with the genuine key.
+- Multi-instance tests need a shared master keyring, as production does. The harness now supports that.
+- The local PostgreSQL stopped after another container restart; I added a small restart helper (scratchpad only).
+**Decisions:** D-39 (Ed25519 JWT access tokens; device-signed refresh; per-call session check).
+**Next:** F-3.4 MFA (TOTP + backup codes). It's next in plan order, all its deps are ticked, and it plugs into the login just built. F-3.5–F-3.7 and F-3.10 are also unblocked now.

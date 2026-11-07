@@ -120,7 +120,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-3.2 Registration & email verification** · deps: F-3.1, F-1.5
   - Keys are created on the client; the server stores only the verifier, wrapped keys and public keys. Email goes through `IEmailSender` over **SMTP** (any provider; Mailpit in dev). Uploads are blocked until the email is verified. Open sign-up sits behind a feature flag.
   - *Status (Session 17):* built and tested end to end (real gRPC, PostgreSQL, SMTP). The upload gate (`Registration.MayUploadAsync`) is built and tested here; the test that a real upload call is refused before verification moves to **F-4.4**, the first item with an upload call. Outbox: D-38.
-- [ ] **F-3.3 Login, tokens, device registration** · deps: F-3.2
+- [x] **F-3.3 Login, tokens, device registration** · deps: F-3.2
   - PreLogin resists enumeration. Split-key login. Rotating refresh tokens with reuse detection. Device-bound tokens. Token-signing keys come from F-2.6.
   - *Status (Session 18):* built and tested end to end (gRPC, PostgreSQL). Decision D-39 (Ed25519 JWTs, device-signed refresh). Login rate limits and lockout stay with F-3.7.
 - [ ] **F-3.4 MFA (TOTP + backup codes)** · deps: F-3.3
