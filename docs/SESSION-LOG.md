@@ -333,3 +333,18 @@ Newest entry at the bottom. Template:
 - Test-data slip: files can't wrap child keys (only folders do), so the test now uses a subfolder.
 **Decisions:** D-41 (recovery by identity-key signature, recovery key replaced on use, emailed code as the lost-two-factor fallback; a waiting period noted as a possible F-3.7 addition).
 **Next:** F-3.6 device management and approval (deps F-3.3 ✓): list, rename and revoke devices, and approve a new device from an existing one without a password (`ApproveDevice` already exists client-side).
+
+## 2026-11-07 — Session 21 (F-3.6)
+**Done:**
+- **F-3.6 ✅** (8704a54; CI run 42384355910 green on all OSes).
+  - `DeviceService`: list, rename and revoke devices. Revocation ends the device's sessions in the same transaction and blocks it from signing in again.
+  - Password-less approval: the new device asks and proves its key. A signed-in device checks the **comparison phrase** (five BIP39 words over the new device's public keys, D-42) and seals the AMK to it.
+  - The new device collects once, with a signed poll: a normal device-bound session plus the seal, which is then wiped (enforced by a check constraint).
+  - Unknown addresses, and requests beyond 5 open per account, are stored as decoys that behave like requests nobody approves.
+  - The plan entry had no detailed criteria; I wrote them into PLAN from the architecture docs.
+- End-to-end proof: a newly approved device opens a subfolder, a file inside it and a received share made before, without the password. A key-swap test shows a substituted key gives a different phrase and can't open the seal.
+- Mutation-checked: 11 of 11 caught. The first run caught 10; the survivor (dropping the step that ends a revoked device's sessions) was masked by the per-call session check, so the test now also checks that the sessions are ended in the database.
+**Problems found and fixed:** none in the product. The test code had a name clash between the server's and the protocol's `ApprovalState`, and I removed a placeholder assertion I'd written before finishing.
+**Decisions:** D-42 (comparison phrase; the server only relays an opaque seal; decoy requests).
+**Follow-ups noted:** a cleanup job for expired or collected approval rows and other expired challenges (MFA, recovery), to be added with the Workers tasks. The clients must make "phrases match" an explicit step (F-8.6).
+**Next:** F-3.7 abuse controls and audit log (deps F-3.3 ✓). It brings the rate limits and lockout that F-3.3–F-3.6 deferred, plus the user-visible audit log.

@@ -129,7 +129,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - All earlier data and received shares stay decryptable afterwards (tested).
   - Decide and test what happens to two-factor on a recovery-key reset when the phone and backup codes are lost (D-40).
   - *Status (Session 20):* built and tested end to end, including data and a received share opened from a fresh install after each change. D-41: recovery is signed by the identity key and always replaces the recovery key; with two-factor on it needs a code, or an emailed code that also turns two-factor off.
-- [ ] **F-3.6 Device management & approval** · deps: F-3.3
+- [x] **F-3.6 Device management & approval** · deps: F-3.3
   - List, rename and revoke devices (revocation ends sessions at once). Approve a new device from a signed-in one without the password; a comparison phrase guards against a server swapping keys (D-42). Unknown addresses can't be told apart.
   - *Status (Session 21):* built and tested end to end, including a new device that, once approved, opens data and a share made before.
 - [ ] **F-3.7 Abuse controls & audit log** · deps: F-3.3
