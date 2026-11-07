@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Data/DataSynx.Data.csproj" />
+    <ProjectReference Include="../DataSynx.Testing/DataSynx.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="schema-snapshot.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

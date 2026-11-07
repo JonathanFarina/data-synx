@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Server-only: PostgreSQL schema (versioned SQL migrations), the migration runner and data access (F-3.1, D-37). -->
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations/*.sql" LogicalName="DataSynx.Data.Migrations.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

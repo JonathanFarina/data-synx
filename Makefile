@@ -4,10 +4,10 @@ SLN   := DataSynx.slnx
 export DOTNET_CLI_TELEMETRY_OPTOUT := 1
 export DOTNET_NOLOGO := 1
 
-.PHONY: help setup build test check up down reset smoke logs
+.PHONY: help setup build test test-db check up down reset smoke logs
 
 help: ## Show targets
-	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
 
 setup: ## One-time clone set-up (git hooks)
 	scripts/setup-dev.sh
@@ -17,6 +17,10 @@ build: ## Build the solution (Release)
 
 test: ## Run all tests
 	dotnet test --solution $(SLN) -c Release
+
+test-db: ## Database tests against the dev stack's Postgres (run `make up` first)
+	DSX_TEST_PG="Host=127.0.0.1;Port=5432;Username=datasynx;Password=$${DSX_DEV_PG_PASSWORD:-datasynx-dev-only};Database=postgres" \
+	DSX_REQUIRE_PG=1 dotnet test --project tests/DataSynx.Data.Tests -c Release
 
 check: ## Everything CI's Linux job runs (do this before every push)
 	scripts/check.sh

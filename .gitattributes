@@ -5,3 +5,5 @@
 *.txt text eol=lf
 *.json text eol=lf
 *.py text eol=lf
+# Migrations are checksummed: identical bytes on every OS.
+*.sql text eol=lf

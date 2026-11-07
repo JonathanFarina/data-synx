@@ -198,3 +198,9 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - **A provider is ticked only when a real-store run passes all checks with no gaps.** For GCS that is the nightly job (action A12). This replaces F-2.5's original criterion "100% conformance against fake-gcs-server", which no correct implementation can meet.
 **Rejected:** Wrapping the emulator in a test proxy that enforces signatures and expiry (that would test the proxy, not GCS). Silently dropping the two checks for GCS.
 
+### D-37 Plain versioned SQL migrations and Npgsql, not EF Core
+**Context:** The architecture sketch said "EF Core migrations (schema) and Npgsql/Dapper on hot paths". The schema leans on Postgres features that are clearer in SQL: partial unique indexes (name uniqueness ignoring deleted nodes), per-account sequence allocation, advisory locks, check constraints on key lengths, and later partitioning. The hot paths were going to be hand-written SQL anyway.
+**Decision (F-3.1):** The schema lives in numbered SQL files embedded in `DataSynx.Data`, applied by a small, strictly tested `MigrationRunner`: advisory-locked, transactional, checksummed, gap-detecting, tolerant of a newer database for rolling deploys, and with an expand/contract lint. Data access is Npgsql with explicit SQL. Every schema change is visible as a committed schema-snapshot diff.
+**Consequences:** No ORM model or change tracking. Mapping is explicit (a micro-mapper such as Dapper can be added later if it pays for itself). Reviewers read real DDL.
+**Rejected:** EF Core migrations. They generate C# model snapshots and migration code that obscure the DDL, and the features above would need raw SQL anyway.
+

@@ -1,0 +1,195 @@
+table accounts
+table audit_log
+table devices
+table identity_key_history
+table mfa_backup_codes
+table mfa_totp
+table schema_migrations
+table sessions
+column accounts.id uuid not null
+column accounts.email text not null
+column accounts.email_normalized text not null
+column accounts.email_verified_at timestamp with time zone
+column accounts.kdf_algorithm smallint not null default 1
+column accounts.kdf_salt bytea not null
+column accounts.kdf_memory_kib integer not null
+column accounts.kdf_iterations integer not null
+column accounts.auth_verifier bytea not null
+column accounts.auth_pepper_id text not null
+column accounts.wrapped_amk_password bytea not null
+column accounts.wrapped_amk_recovery bytea not null
+column accounts.identity_x25519_pub bytea not null
+column accounts.identity_ed25519_pub bytea not null
+column accounts.wrapped_identity_x25519 bytea not null
+column accounts.wrapped_identity_ed25519 bytea not null
+column accounts.root_folder_id uuid not null
+column accounts.root_folder_generation smallint not null
+column accounts.wrapped_root_folder_key bytea not null
+column accounts.key_material_version integer not null default 1
+column accounts.quota_bytes_override bigint
+column accounts.suspended_at timestamp with time zone
+column accounts.deletion_requested_at timestamp with time zone
+column accounts.created_at timestamp with time zone not null default now()
+column accounts.updated_at timestamp with time zone not null default now()
+column audit_log.id bigint not null identity a
+column audit_log.account_id uuid not null
+column audit_log.device_id uuid
+column audit_log.event smallint not null
+column audit_log.ip_prefix cidr
+column audit_log.details jsonb
+column audit_log.at timestamp with time zone not null default now()
+column devices.id uuid not null
+column devices.account_id uuid not null
+column devices.enc_name bytea not null
+column devices.platform smallint not null
+column devices.x25519_pub bytea not null
+column devices.ed25519_pub bytea not null
+column devices.approved_at timestamp with time zone
+column devices.created_at timestamp with time zone not null default now()
+column devices.last_seen_at timestamp with time zone
+column devices.revoked_at timestamp with time zone
+column identity_key_history.account_id uuid not null
+column identity_key_history.x25519_pub bytea not null
+column identity_key_history.ed25519_pub bytea not null
+column identity_key_history.valid_from timestamp with time zone not null default now()
+column identity_key_history.valid_to timestamp with time zone
+column mfa_backup_codes.account_id uuid not null
+column mfa_backup_codes.code_hash bytea not null
+column mfa_backup_codes.used_at timestamp with time zone
+column mfa_totp.account_id uuid not null
+column mfa_totp.secret_enc bytea not null
+column mfa_totp.confirmed_at timestamp with time zone
+column mfa_totp.last_used_step bigint
+column mfa_totp.created_at timestamp with time zone not null default now()
+column schema_migrations.version integer not null
+column schema_migrations.name text not null
+column schema_migrations.checksum text not null
+column schema_migrations.applied_at timestamp with time zone not null default now()
+column schema_migrations.duration_ms integer not null
+column sessions.id uuid not null
+column sessions.account_id uuid not null
+column sessions.device_id uuid not null
+column sessions.family_id uuid not null
+column sessions.refresh_hash bytea not null
+column sessions.created_at timestamp with time zone not null default now()
+column sessions.expires_at timestamp with time zone not null
+column sessions.replaced_at timestamp with time zone
+column sessions.revoked_at timestamp with time zone
+column sessions.revoke_reason smallint
+constraint accounts.accounts_auth_pepper_id_check CHECK (char_length(auth_pepper_id) >= 1 AND char_length(auth_pepper_id) <= 64)
+constraint accounts.accounts_auth_pepper_id_not_null NOT NULL auth_pepper_id
+constraint accounts.accounts_auth_verifier_check CHECK (octet_length(auth_verifier) = 32)
+constraint accounts.accounts_auth_verifier_not_null NOT NULL auth_verifier
+constraint accounts.accounts_created_at_not_null NOT NULL created_at
+constraint accounts.accounts_email_check CHECK (char_length(email) >= 3 AND char_length(email) <= 320)
+constraint accounts.accounts_email_normalized_check CHECK (email_normalized = lower(email_normalized) AND char_length(email_normalized) >= 3 AND char_length(email_normalized) <= 320)
+constraint accounts.accounts_email_normalized_key UNIQUE (email_normalized)
+constraint accounts.accounts_email_normalized_not_null NOT NULL email_normalized
+constraint accounts.accounts_email_not_null NOT NULL email
+constraint accounts.accounts_id_not_null NOT NULL id
+constraint accounts.accounts_identity_ed25519_pub_check CHECK (octet_length(identity_ed25519_pub) = 32)
+constraint accounts.accounts_identity_ed25519_pub_not_null NOT NULL identity_ed25519_pub
+constraint accounts.accounts_identity_x25519_pub_check CHECK (octet_length(identity_x25519_pub) = 32)
+constraint accounts.accounts_identity_x25519_pub_not_null NOT NULL identity_x25519_pub
+constraint accounts.accounts_kdf_algorithm_check CHECK (kdf_algorithm = 1)
+constraint accounts.accounts_kdf_algorithm_not_null NOT NULL kdf_algorithm
+constraint accounts.accounts_kdf_iterations_check CHECK (kdf_iterations >= 2 AND kdf_iterations <= 10)
+constraint accounts.accounts_kdf_iterations_not_null NOT NULL kdf_iterations
+constraint accounts.accounts_kdf_memory_kib_check CHECK (kdf_memory_kib >= 65536 AND kdf_memory_kib <= 1048576)
+constraint accounts.accounts_kdf_memory_kib_not_null NOT NULL kdf_memory_kib
+constraint accounts.accounts_kdf_salt_check CHECK (octet_length(kdf_salt) = 16)
+constraint accounts.accounts_kdf_salt_not_null NOT NULL kdf_salt
+constraint accounts.accounts_key_material_version_check CHECK (key_material_version >= 1)
+constraint accounts.accounts_key_material_version_not_null NOT NULL key_material_version
+constraint accounts.accounts_pkey PRIMARY KEY (id)
+constraint accounts.accounts_quota_bytes_override_check CHECK (quota_bytes_override >= 0)
+constraint accounts.accounts_root_folder_generation_check CHECK (root_folder_generation >= 0 AND root_folder_generation <= 255)
+constraint accounts.accounts_root_folder_generation_not_null NOT NULL root_folder_generation
+constraint accounts.accounts_root_folder_id_key UNIQUE (root_folder_id)
+constraint accounts.accounts_root_folder_id_not_null NOT NULL root_folder_id
+constraint accounts.accounts_updated_at_not_null NOT NULL updated_at
+constraint accounts.accounts_wrapped_amk_password_check CHECK (octet_length(wrapped_amk_password) >= 32 AND octet_length(wrapped_amk_password) <= 512)
+constraint accounts.accounts_wrapped_amk_password_not_null NOT NULL wrapped_amk_password
+constraint accounts.accounts_wrapped_amk_recovery_check CHECK (octet_length(wrapped_amk_recovery) >= 32 AND octet_length(wrapped_amk_recovery) <= 512)
+constraint accounts.accounts_wrapped_amk_recovery_not_null NOT NULL wrapped_amk_recovery
+constraint accounts.accounts_wrapped_identity_ed25519_check CHECK (octet_length(wrapped_identity_ed25519) >= 32 AND octet_length(wrapped_identity_ed25519) <= 512)
+constraint accounts.accounts_wrapped_identity_ed25519_not_null NOT NULL wrapped_identity_ed25519
+constraint accounts.accounts_wrapped_identity_x25519_check CHECK (octet_length(wrapped_identity_x25519) >= 32 AND octet_length(wrapped_identity_x25519) <= 512)
+constraint accounts.accounts_wrapped_identity_x25519_not_null NOT NULL wrapped_identity_x25519
+constraint accounts.accounts_wrapped_root_folder_key_check CHECK (octet_length(wrapped_root_folder_key) >= 32 AND octet_length(wrapped_root_folder_key) <= 512)
+constraint accounts.accounts_wrapped_root_folder_key_not_null NOT NULL wrapped_root_folder_key
+constraint audit_log.audit_log_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint audit_log.audit_log_account_id_not_null NOT NULL account_id
+constraint audit_log.audit_log_at_not_null NOT NULL at
+constraint audit_log.audit_log_event_check CHECK (event >= 1 AND event <= 1000)
+constraint audit_log.audit_log_event_not_null NOT NULL event
+constraint audit_log.audit_log_id_not_null NOT NULL id
+constraint audit_log.audit_log_pkey PRIMARY KEY (id)
+constraint devices.devices_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint devices.devices_account_id_not_null NOT NULL account_id
+constraint devices.devices_created_at_not_null NOT NULL created_at
+constraint devices.devices_ed25519_pub_check CHECK (octet_length(ed25519_pub) = 32)
+constraint devices.devices_ed25519_pub_not_null NOT NULL ed25519_pub
+constraint devices.devices_enc_name_check CHECK (octet_length(enc_name) >= 1 AND octet_length(enc_name) <= 512)
+constraint devices.devices_enc_name_not_null NOT NULL enc_name
+constraint devices.devices_id_not_null NOT NULL id
+constraint devices.devices_pkey PRIMARY KEY (id)
+constraint devices.devices_platform_check CHECK (platform >= 1 AND platform <= 4)
+constraint devices.devices_platform_not_null NOT NULL platform
+constraint devices.devices_x25519_pub_check CHECK (octet_length(x25519_pub) = 32)
+constraint devices.devices_x25519_pub_not_null NOT NULL x25519_pub
+constraint identity_key_history.identity_key_history_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint identity_key_history.identity_key_history_account_id_not_null NOT NULL account_id
+constraint identity_key_history.identity_key_history_check CHECK (valid_to IS NULL OR valid_to > valid_from)
+constraint identity_key_history.identity_key_history_ed25519_pub_check CHECK (octet_length(ed25519_pub) = 32)
+constraint identity_key_history.identity_key_history_ed25519_pub_not_null NOT NULL ed25519_pub
+constraint identity_key_history.identity_key_history_pkey PRIMARY KEY (account_id, valid_from)
+constraint identity_key_history.identity_key_history_valid_from_not_null NOT NULL valid_from
+constraint identity_key_history.identity_key_history_x25519_pub_check CHECK (octet_length(x25519_pub) = 32)
+constraint identity_key_history.identity_key_history_x25519_pub_not_null NOT NULL x25519_pub
+constraint mfa_backup_codes.mfa_backup_codes_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint mfa_backup_codes.mfa_backup_codes_account_id_not_null NOT NULL account_id
+constraint mfa_backup_codes.mfa_backup_codes_code_hash_check CHECK (octet_length(code_hash) = 32)
+constraint mfa_backup_codes.mfa_backup_codes_code_hash_not_null NOT NULL code_hash
+constraint mfa_backup_codes.mfa_backup_codes_pkey PRIMARY KEY (account_id, code_hash)
+constraint mfa_totp.mfa_totp_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint mfa_totp.mfa_totp_account_id_not_null NOT NULL account_id
+constraint mfa_totp.mfa_totp_created_at_not_null NOT NULL created_at
+constraint mfa_totp.mfa_totp_pkey PRIMARY KEY (account_id)
+constraint mfa_totp.mfa_totp_secret_enc_check CHECK (octet_length(secret_enc) >= 32 AND octet_length(secret_enc) <= 1024)
+constraint mfa_totp.mfa_totp_secret_enc_not_null NOT NULL secret_enc
+constraint schema_migrations.schema_migrations_applied_at_not_null NOT NULL applied_at
+constraint schema_migrations.schema_migrations_checksum_not_null NOT NULL checksum
+constraint schema_migrations.schema_migrations_duration_ms_not_null NOT NULL duration_ms
+constraint schema_migrations.schema_migrations_name_not_null NOT NULL name
+constraint schema_migrations.schema_migrations_pkey PRIMARY KEY (version)
+constraint schema_migrations.schema_migrations_version_not_null NOT NULL version
+constraint sessions.sessions_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint sessions.sessions_account_id_not_null NOT NULL account_id
+constraint sessions.sessions_check CHECK (expires_at > created_at)
+constraint sessions.sessions_created_at_not_null NOT NULL created_at
+constraint sessions.sessions_device_id_fkey FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+constraint sessions.sessions_device_id_not_null NOT NULL device_id
+constraint sessions.sessions_expires_at_not_null NOT NULL expires_at
+constraint sessions.sessions_family_id_not_null NOT NULL family_id
+constraint sessions.sessions_id_not_null NOT NULL id
+constraint sessions.sessions_pkey PRIMARY KEY (id)
+constraint sessions.sessions_refresh_hash_check CHECK (octet_length(refresh_hash) = 32)
+constraint sessions.sessions_refresh_hash_key UNIQUE (refresh_hash)
+constraint sessions.sessions_refresh_hash_not_null NOT NULL refresh_hash
+constraint sessions.sessions_revoke_reason_check CHECK (revoke_reason >= 1 AND revoke_reason <= 10)
+index CREATE UNIQUE INDEX accounts_email_normalized_key ON public.accounts USING btree (email_normalized)
+index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
+index CREATE UNIQUE INDEX accounts_root_folder_id_key ON public.accounts USING btree (root_folder_id)
+index CREATE INDEX audit_log_account_at_idx ON public.audit_log USING btree (account_id, at DESC)
+index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
+index CREATE INDEX devices_account_idx ON public.devices USING btree (account_id)
+index CREATE UNIQUE INDEX devices_pkey ON public.devices USING btree (id)
+index CREATE UNIQUE INDEX identity_key_history_pkey ON public.identity_key_history USING btree (account_id, valid_from)
+index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING btree (account_id, code_hash)
+index CREATE UNIQUE INDEX mfa_totp_pkey ON public.mfa_totp USING btree (account_id)
+index CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (version)
+index CREATE INDEX sessions_account_idx ON public.sessions USING btree (account_id)
+index CREATE INDEX sessions_family_idx ON public.sessions USING btree (family_id)
+index CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
+index CREATE UNIQUE INDEX sessions_refresh_hash_key ON public.sessions USING btree (refresh_hash)

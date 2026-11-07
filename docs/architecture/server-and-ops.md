@@ -60,7 +60,17 @@ feature_flags(key, value jsonb)
 audit_log(id, account_id, device_id, event, ip, at)
 ```
 
-Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `account_id` once volume warrants it. Migrations use EF Core migrations (schema) and Npgsql/Dapper on hot paths.
+Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `account_id` once volume warrants it.
+
+**Migrations and data access (F-3.1, D-37).** The schema lives in versioned SQL files, `src/DataSynx.Data/Migrations/NNNN_name.sql`, embedded in the assembly and applied by `MigrationRunner`. Data access is Npgsql with hand-written SQL.
+- **Each migration** runs in one transaction with its bookkeeping row, under `lock_timeout = 10s`, so a failure leaves nothing half-applied. `-- dsx:no-transaction` opts out, e.g. for `CREATE INDEX CONCURRENTLY`.
+- **Concurrent runs** (many instances starting) are serialised by a Postgres advisory lock. This is mutation-checked: without the lock, the 8-runner test fails.
+- **The runner refuses** an applied migration whose SQL changed (SHA-256, line endings normalised) and a gap (an earlier migration missing while later ones are applied). It **tolerates a database ahead of the code**, because that's normal mid-way through a rolling deploy.
+- **Expand → migrate → contract:** a migration with a destructive statement (drop, rename, type change, `SET NOT NULL`, truncate) must start with `-- dsx:contract` (enforced by a test).
+- **Start-up:** with `Database:MigrateOnStartup` the host migrates at start; otherwise it refuses to start while migrations are pending, so code never runs against an older schema.
+- **Schema snapshot:** `tests/DataSynx.Data.Tests/schema-snapshot.txt` (tables, columns, constraints, indexes, read from the catalogue) is checked on every test run, so each schema change is a reviewable diff. Regenerate with `DSX_UPDATE_SCHEMA_SNAPSHOT=1`.
+- **Tests** use a fresh database per test class on real Postgres (`PostgresTestDatabase`): in CI via the pinned `postgres:18.6` image, locally via `make up` + `make test-db`.
+- **Tables arrive with the items that use them.** Migration 0001 (F-3.1) creates accounts, identity-key history, devices, sessions, MFA and the audit log. It enforces key and verifier byte lengths, the D-34 KDF bounds and normalised-email uniqueness in the database itself, and device names are stored sealed (`enc_name`).
 
 **Disaster recovery note:** encrypted manifests and packs live in object storage. On top of that, a nightly job writes an **encrypted-at-rest export of each account's namespace metadata** (already opaque to us) to the blob store. Combined with Postgres PITR backups, this means losing the database is never the same as losing the data.
 

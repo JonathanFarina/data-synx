@@ -16,6 +16,7 @@ public static partial class ArchitectureRules
     private const string Transfer = "DataSynx.Transfer";
     private const string Hosting = "DataSynx.Hosting";
     private const string Secrets = "DataSynx.Secrets";
+    private const string Data = "DataSynx.Data";
 
     private static readonly string[] StorageProviders =
         ["DataSynx.Storage.S3", "DataSynx.Storage.Azure", "DataSynx.Storage.Gcs", "DataSynx.Storage.FileSystem"];
@@ -34,6 +35,7 @@ public static partial class ArchitectureRules
             [Protocol] = Set(),
             [Hosting] = Set(),
             [Secrets] = Set(Core), // server-only: master keys and envelope-encrypted server secrets (F-2.6)
+            [Data] = Set(Core), // server-only: PostgreSQL schema, migrations and data access (F-3.1)
             [Storage] = Set(Core),
             ["DataSynx.Storage.S3"] = Set(Storage, Core),
             ["DataSynx.Storage.Azure"] = Set(Storage, Core),
@@ -45,8 +47,8 @@ public static partial class ArchitectureRules
             ["DataSynx.Agent"] = Set(Core, Keys, Protocol, Sync, Transfer, Hosting),
             ["DataSynx.Desktop"] = Set(Protocol),
             // Server side (composition roots may reference storage providers)
-            ["DataSynx.Api"] = Set([Core, Protocol, Hosting, Secrets, Storage, .. StorageProviders]),
-            ["DataSynx.Workers"] = Set([Core, Hosting, Secrets, Storage, .. StorageProviders]),
+            ["DataSynx.Api"] = Set([Core, Protocol, Hosting, Secrets, Data, Storage, .. StorageProviders]),
+            ["DataSynx.Workers"] = Set([Core, Hosting, Secrets, Data, Storage, .. StorageProviders]),
             ["DataSynx.Web"] = Set(Protocol, Hosting),
         };
 
