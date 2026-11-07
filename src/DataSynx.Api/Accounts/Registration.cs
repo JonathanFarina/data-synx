@@ -86,6 +86,21 @@ public enum AuditEvent : short
 
     /// <summary>Signed out.</summary>
     SignedOut = 6,
+
+    /// <summary>Two-factor sign-in turned on.</summary>
+    MfaEnabled = 7,
+
+    /// <summary>Two-factor sign-in turned off.</summary>
+    MfaDisabled = 8,
+
+    /// <summary>A backup code was used to sign in.</summary>
+    BackupCodeUsed = 9,
+
+    /// <summary>New backup codes were generated (the old ones stopped working).</summary>
+    BackupCodesRegenerated = 10,
+
+    /// <summary>A wrong second-factor code was entered at sign-in.</summary>
+    MfaFailed = 11,
 }
 
 /// <summary>

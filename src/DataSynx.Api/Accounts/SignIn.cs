@@ -56,8 +56,13 @@ public sealed record AccountKeyMaterialRecord(
     byte[] IdentityX25519Public, byte[] IdentityEd25519Public, byte[] WrappedIdentityX25519, byte[] WrappedIdentityEd25519,
     Guid RootFolderId, int RootFolderGeneration, byte[] WrappedRootFolderKey, int KeyMaterialVersion);
 
-/// <summary>A successful login.</summary>
-public sealed record LoginResult(SessionTokens Session, AccountKeyMaterialRecord Keys, bool EmailVerified, bool NewDevice, Guid DeviceId);
+/// <summary>
+/// A login: either complete (session and keys), or — when the account has two-factor sign-in on — a challenge to
+/// complete with <see cref="SignIn.CompleteMfaAsync"/> (no session, no keys yet).
+/// </summary>
+public sealed record LoginResult(
+    SessionTokens? Session, AccountKeyMaterialRecord? Keys, bool EmailVerified, bool NewDevice, Guid DeviceId,
+    string? MfaChallenge = null, DateTimeOffset? MfaChallengeExpiresAt = null, int? BackupCodesRemaining = null);
 
 /// <summary>The signed-in account.</summary>
 public sealed record AccountSummary(Guid AccountId, string Email, bool EmailVerified, int KeyMaterialVersion);
@@ -66,10 +71,19 @@ public sealed record AccountSummary(Guid AccountId, string Email, bool EmailVeri
 /// Sign-in (F-3.3): PreLogin, split-key login with device registration, device-bound rotating refresh tokens with
 /// reuse detection, sign-out, and the per-request session check behind access tokens.
 /// </summary>
-public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, AccessTokens tokens, AuthOptions options, TimeProvider time)
+public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, AccessTokens tokens, Mfa mfa, AuthOptions options, TimeProvider time)
 {
     /// <summary>Refresh tokens start with this, so secret scanners and people can recognise them.</summary>
     public const string RefreshTokenPrefix = "dsx_rt_";
+
+    /// <summary>Second-factor challenges start with this.</summary>
+    public const string MfaChallengePrefix = "dsx_mfa_";
+
+    /// <summary>How long a second-factor challenge lasts.</summary>
+    public static readonly TimeSpan MfaChallengeLifetime = TimeSpan.FromMinutes(5);
+
+    /// <summary>Wrong codes allowed per challenge (then the user starts again with the password).</summary>
+    public const int MfaMaxAttempts = 5;
 
     private static readonly byte[] DummyVerifier = SecureRandom.GetBytes(32);
 
@@ -135,53 +149,116 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         await using var connection = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        AccountKeyMaterialRecord keys;
-        bool verified;
-        await using (var find = new NpgsqlCommand("""
-            SELECT id, auth_verifier, suspended_at IS NOT NULL, email_verified_at IS NOT NULL, kdf_memory_kib, kdf_iterations, kdf_salt,
-                   wrapped_amk_password, identity_x25519_pub, identity_ed25519_pub, wrapped_identity_x25519, wrapped_identity_ed25519,
-                   root_folder_id, root_folder_generation, wrapped_root_folder_key, key_material_version
-            FROM accounts WHERE email_normalized = @e
-            """, connection, tx))
+        var account = await ReadAccountAsync(connection, tx, "email_normalized = @k", normalized, cancellationToken).ConfigureAwait(false);
+        if (account is null)
         {
-            find.Parameters.AddWithValue("e", normalized);
-            await using var r = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                _ = ConstantTime.Equals(verifier, DummyVerifier); // same work as a real comparison
-                throw BadCredentials();
-            }
+            _ = ConstantTime.Equals(verifier, DummyVerifier); // same work as a real comparison
+            throw BadCredentials();
+        }
 
-            if (!ConstantTime.Equals(verifier, (byte[])r[1]))
-            {
-                throw BadCredentials();
-            }
+        if (!ConstantTime.Equals(verifier, account.Verifier))
+        {
+            throw BadCredentials();
+        }
 
-            if (r.GetBoolean(2))
-            {
-                throw new SignInRejectedException(SignInRejection.Suspended, "This account is suspended.");
-            }
-
-            verified = r.GetBoolean(3);
-            keys = new AccountKeyMaterialRecord(
-                r.GetGuid(0), r.GetInt32(4), r.GetInt32(5), (byte[])r[6], (byte[])r[7], (byte[])r[8], (byte[])r[9], (byte[])r[10], (byte[])r[11],
-                r.GetGuid(12), r.GetInt16(13), (byte[])r[14], r.GetInt32(15));
+        if (account.Suspended)
+        {
+            throw new SignInRejectedException(SignInRejection.Suspended, "This account is suspended.");
         }
 
         var now = time.GetUtcNow();
-        var newDevice = await AttachDeviceAsync(connection, tx, keys.AccountId, deviceId, device, now, cancellationToken).ConfigureAwait(false);
-        var family = Guid.CreateVersion7();
-        var (refresh, refreshExpires) = await InsertSessionAsync(connection, tx, keys.AccountId, deviceId, family, now, cancellationToken).ConfigureAwait(false);
-        if (newDevice)
+        if (await Mfa.IsEnabledAsync(connection, tx, account.Keys.AccountId, cancellationToken).ConfigureAwait(false))
         {
-            await AuditAsync(connection, tx, keys.AccountId, deviceId, AuditEvent.DeviceAdded, cancellationToken).ConfigureAwait(false);
+            // Password right, second factor still needed: nothing about the device is stored and no keys leave yet.
+            await CheckDeviceAsync(connection, tx, account.Keys.AccountId, deviceId, device, cancellationToken).ConfigureAwait(false);
+            var challenge = MfaChallengePrefix + Base64Url.Encode(SecureRandom.GetBytes(32));
+            var expires = now + MfaChallengeLifetime;
+            await Exec(connection, tx, """
+                INSERT INTO mfa_challenges (token_hash, account_id, device_id, device_enc_name, device_platform, device_x25519_pub, device_ed25519_pub, created_at, expires_at)
+                VALUES (@h, @a, @d, @n, @p, @x, @e, @now, @exp)
+                """, cancellationToken,
+                ("h", HashToken(challenge)), ("a", account.Keys.AccountId), ("d", deviceId), ("n", device.EncName), ("p", (short)device.Platform),
+                ("x", device.X25519Public), ("e", device.Ed25519Public), ("now", now), ("exp", expires)).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new LoginResult(null, null, account.EmailVerified, false, deviceId, challenge, expires);
         }
 
-        await AuditAsync(connection, tx, keys.AccountId, deviceId, AuditEvent.SignedIn, cancellationToken).ConfigureAwait(false);
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return await FinishLoginAsync(connection, tx, account, deviceId, device, now, null, cancellationToken).ConfigureAwait(false);
+    }
 
-        var (access, accessExpires) = await tokens.IssueAsync(keys.AccountId, deviceId, family, cancellationToken).ConfigureAwait(false);
-        return new LoginResult(new SessionTokens(access, accessExpires, refresh, refreshExpires), keys, verified, newDevice, deviceId);
+    /// <summary>Completes a login that needed a second factor, with a TOTP code or a backup code.</summary>
+    /// <exception cref="SignInRejectedException">Wrong code, or the challenge is unknown, used, expired or out of attempts.</exception>
+    public async Task<LoginResult> CompleteMfaAsync(string? challenge, string? totpCode, string? backupCode, CancellationToken cancellationToken)
+    {
+        if (challenge is null || !challenge.StartsWith(MfaChallengePrefix, StringComparison.Ordinal) ||
+            !Base64Url.TryDecode(challenge[MfaChallengePrefix.Length..], out var raw) || raw.Length != 32)
+        {
+            throw ChallengeOver();
+        }
+
+        await using var connection = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        Guid accountId, deviceId;
+        DeviceInput device;
+        int attempts;
+        var hash = HashToken(challenge);
+        await using (var find = new NpgsqlCommand("""
+            SELECT account_id, device_id, device_enc_name, device_platform, device_x25519_pub, device_ed25519_pub, attempts
+            FROM mfa_challenges WHERE token_hash = @h AND used_at IS NULL AND expires_at > @now
+            FOR UPDATE
+            """, connection, tx))
+        {
+            find.Parameters.AddWithValue("h", hash);
+            find.Parameters.AddWithValue("now", now);
+            await using var r = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw ChallengeOver();
+            }
+
+            accountId = r.GetGuid(0);
+            deviceId = r.GetGuid(1);
+            var idBytes = new byte[16];
+            _ = deviceId.TryWriteBytes(idBytes, bigEndian: true, out _);
+            device = new DeviceInput(idBytes, (byte[])r[2], r.GetInt16(3), (byte[])r[4], (byte[])r[5], 0, []);
+            attempts = r.GetInt16(6);
+        }
+
+        if (attempts >= MfaMaxAttempts)
+        {
+            throw ChallengeOver();
+        }
+
+        var usedBackup = await mfa.VerifySecondFactorAsync(connection, tx, accountId, totpCode, backupCode, cancellationToken).ConfigureAwait(false);
+        if (usedBackup is null)
+        {
+            await Exec(connection, tx, "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE token_hash = @h", cancellationToken, ("h", hash)).ConfigureAwait(false);
+            await AuditAsync(connection, tx, accountId, deviceId, AuditEvent.MfaFailed, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            throw new SignInRejectedException(SignInRejection.Unauthenticated, "That code isn't right.");
+        }
+
+        await Exec(connection, tx, "UPDATE mfa_challenges SET used_at = @now WHERE token_hash = @h", cancellationToken, ("now", now), ("h", hash)).ConfigureAwait(false);
+        var account = await ReadAccountAsync(connection, tx, "id = @k", accountId, cancellationToken).ConfigureAwait(false);
+        if (account is null || account.Suspended)
+        {
+            throw ChallengeOver();
+        }
+
+        if (usedBackup is true)
+        {
+            await AuditAsync(connection, tx, accountId, deviceId, AuditEvent.BackupCodeUsed, cancellationToken).ConfigureAwait(false);
+        }
+
+        int remaining;
+        await using (var count = new NpgsqlCommand("SELECT count(*) FROM mfa_backup_codes WHERE account_id = @a AND used_at IS NULL", connection, tx))
+        {
+            count.Parameters.AddWithValue("a", accountId);
+            remaining = (int)(long)(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }
+
+        return await FinishLoginAsync(connection, tx, account, deviceId, device, now, remaining, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -336,6 +413,72 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
 
     private static SignInRejectedException SignInAgain() => new(SignInRejection.Unauthenticated, "This session has ended; sign in again.");
 
+    private static SignInRejectedException ChallengeOver() => new(SignInRejection.Unauthenticated, "This sign-in has expired; start again with your password.");
+
+    private static byte[] HashToken(string token) => Sha256.Hash(System.Text.Encoding.UTF8.GetBytes(token)).AsSpan().ToArray();
+
+    private sealed record AccountRow(AccountKeyMaterialRecord Keys, byte[] Verifier, bool Suspended, bool EmailVerified);
+
+    private static async Task<AccountRow?> ReadAccountAsync(NpgsqlConnection c, NpgsqlTransaction tx, string where, object key, CancellationToken ct)
+    {
+        await using var find = new NpgsqlCommand($"""
+            SELECT id, auth_verifier, suspended_at IS NOT NULL, email_verified_at IS NOT NULL, kdf_memory_kib, kdf_iterations, kdf_salt,
+                   wrapped_amk_password, identity_x25519_pub, identity_ed25519_pub, wrapped_identity_x25519, wrapped_identity_ed25519,
+                   root_folder_id, root_folder_generation, wrapped_root_folder_key, key_material_version
+            FROM accounts WHERE {where}
+            """, c, tx);
+        find.Parameters.AddWithValue("k", key);
+        await using var r = await find.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var keys = new AccountKeyMaterialRecord(
+            r.GetGuid(0), r.GetInt32(4), r.GetInt32(5), (byte[])r[6], (byte[])r[7], (byte[])r[8], (byte[])r[9], (byte[])r[10], (byte[])r[11],
+            r.GetGuid(12), r.GetInt16(13), (byte[])r[14], r.GetInt32(15));
+        return new AccountRow(keys, (byte[])r[1], r.GetBoolean(2), r.GetBoolean(3));
+    }
+
+    private async Task<LoginResult> FinishLoginAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccountRow account, Guid deviceId, DeviceInput device, DateTimeOffset now, int? backupCodesRemaining, CancellationToken ct)
+    {
+        var accountId = account.Keys.AccountId;
+        var newDevice = await AttachDeviceAsync(c, tx, accountId, deviceId, device, now, ct).ConfigureAwait(false);
+        var family = Guid.CreateVersion7();
+        var (refresh, refreshExpires) = await InsertSessionAsync(c, tx, accountId, deviceId, family, now, ct).ConfigureAwait(false);
+        if (newDevice)
+        {
+            await AuditAsync(c, tx, accountId, deviceId, AuditEvent.DeviceAdded, ct).ConfigureAwait(false);
+        }
+
+        await AuditAsync(c, tx, accountId, deviceId, AuditEvent.SignedIn, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+
+        var (access, accessExpires) = await tokens.IssueAsync(accountId, deviceId, family, ct).ConfigureAwait(false);
+        return new LoginResult(new SessionTokens(access, accessExpires, refresh, refreshExpires), account.Keys, account.EmailVerified, newDevice, deviceId, BackupCodesRemaining: backupCodesRemaining);
+    }
+
+    /// <summary>A device signing in again must be this account's, with the same keys, and not revoked. Returns whether it exists.</summary>
+    private static async Task<bool> CheckDeviceAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, DeviceInput d, CancellationToken ct)
+    {
+        await using var existing = new NpgsqlCommand("SELECT account_id, x25519_pub, ed25519_pub, revoked_at IS NOT NULL FROM devices WHERE id = @id FOR UPDATE", c, tx);
+        existing.Parameters.AddWithValue("id", deviceId);
+        await using var r = await existing.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (r.GetGuid(0) != accountId || !ConstantTime.Equals((byte[])r[1], d.X25519Public) || !ConstantTime.Equals((byte[])r[2], d.Ed25519Public))
+        {
+            throw new SignInRejectedException(SignInRejection.DeviceIdInUse, "That device ID is already in use; generate a new one and retry.");
+        }
+
+        return r.GetBoolean(3)
+            ? throw new SignInRejectedException(SignInRejection.DeviceRevoked, "This device was signed out remotely. Sign in as a new device.")
+            : true;
+    }
+
     private static Guid Uuid(byte[]? bytes, string field)
     {
         if (bytes is not { Length: 16 })
@@ -393,21 +536,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         }
 
         // A device signing in again: it must be this account's, with the same keys, and not revoked.
-        await using (var existing = new NpgsqlCommand("SELECT account_id, x25519_pub, ed25519_pub, revoked_at IS NOT NULL FROM devices WHERE id = @id FOR UPDATE", c, tx))
-        {
-            existing.Parameters.AddWithValue("id", deviceId);
-            await using var r = await existing.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            _ = await r.ReadAsync(ct).ConfigureAwait(false);
-            if (r.GetGuid(0) != accountId || !ConstantTime.Equals((byte[])r[1], d.X25519Public) || !ConstantTime.Equals((byte[])r[2], d.Ed25519Public))
-            {
-                throw new SignInRejectedException(SignInRejection.DeviceIdInUse, "That device ID is already in use; generate a new one and retry.");
-            }
-
-            if (r.GetBoolean(3))
-            {
-                throw new SignInRejectedException(SignInRejection.DeviceRevoked, "This device was signed out remotely. Sign in as a new device.");
-            }
-        }
+        _ = await CheckDeviceAsync(c, tx, accountId, deviceId, d, ct).ConfigureAwait(false);
 
         await Exec(c, tx, "UPDATE devices SET enc_name = @n, platform = @p, last_seen_at = @now WHERE id = @id", ct,
             ("n", d.EncName), ("p", (short)d.Platform), ("now", now), ("id", deviceId)).ConfigureAwait(false);

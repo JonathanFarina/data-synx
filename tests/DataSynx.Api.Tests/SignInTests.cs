@@ -21,7 +21,7 @@ using KeyMaterial = DataSynx.Keys.AccountKeyMaterial;
 namespace DataSynx.Api.Tests;
 
 /// <summary>Sign-in, device registration and sessions end to end: real client keys, gRPC and PostgreSQL.</summary>
-public sealed class SignInTests : IAsyncLifetime
+public sealed partial class SignInTests : IAsyncLifetime
 {
     private const string Password = "correct horse battery staple";
     private readonly SmtpSink _smtp = new();

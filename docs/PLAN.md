@@ -124,8 +124,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - PreLogin resists enumeration. Split-key login. Rotating refresh tokens with reuse detection. Device-bound tokens. Token-signing keys come from F-2.6.
   - *Status (Session 18):* built and tested end to end (gRPC, PostgreSQL). Decision D-39 (Ed25519 JWTs, device-signed refresh). Login rate limits and lockout stay with F-3.7.
 - [ ] **F-3.4 MFA (TOTP + backup codes)** · deps: F-3.3
+  - *Status (Session 19):* built and tested end to end. Decision D-40. Login returns a challenge when MFA is on; keys and devices only after the second factor; replay-protected codes; keyed-hash backup codes; disable/regenerate need password + code. WebAuthn noted as a follow-up.
 - [ ] **F-3.5 Change password & recovery-key reset** · deps: F-3.3
   - All earlier data and received shares stay decryptable afterwards (tested).
+  - Decide and test what happens to two-factor on a recovery-key reset when the phone and backup codes are lost (D-40).
 - [ ] **F-3.6 Device management & approval** · deps: F-3.3
 - [ ] **F-3.7 Abuse controls & audit log** · deps: F-3.3
 - [ ] **F-3.8 Tiers, quotas & usage metering** · deps: F-3.1

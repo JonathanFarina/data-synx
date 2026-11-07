@@ -17,6 +17,12 @@ public static class SecretPurposes
     /// <summary>Keys the stable fake PreLogin salts for unknown addresses (F-3.3).</summary>
     public const string PreLoginSaltKey = "prelogin-salt-key";
 
+    /// <summary>Keys the hashes of MFA backup codes (F-3.4).</summary>
+    public const string BackupCodeKey = "mfa-backup-code-key";
+
+    /// <summary>An account's TOTP secret (F-3.4); stored in <c>mfa_totp</c>, enveloped with this purpose.</summary>
+    public static string TotpSecret(Guid accountId) => "mfa-totp:" + accountId.ToString("D");
+
     /// <summary>Prefix of every token-signing key's purpose.</summary>
     public const string TokenSigningKeyPrefix = "token-signing-key:";
 

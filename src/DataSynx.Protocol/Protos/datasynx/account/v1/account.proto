@@ -34,6 +34,19 @@ service AccountService {
 
   // The signed-in account (requires an access token).
   rpc GetAccount(GetAccountRequest) returns (GetAccountResponse);
+
+  // Finishes a login that returned mfa_required, with a code from the authenticator app or a backup code (F-3.4).
+  // A challenge lasts 5 minutes and allows 5 wrong codes.
+  rpc CompleteMfa(CompleteMfaRequest) returns (LoginResponse);
+
+  // Two-factor setup (requires an access token): Begin returns the secret for the authenticator app; Confirm checks a
+  // code from it, turns two-factor on and returns backup codes (shown once).
+  rpc BeginTotpEnrollment(BeginTotpEnrollmentRequest) returns (BeginTotpEnrollmentResponse);
+  rpc ConfirmTotpEnrollment(ConfirmTotpEnrollmentRequest) returns (ConfirmTotpEnrollmentResponse);
+
+  // Turning two-factor off and replacing backup codes need the password (auth_key) and a current code.
+  rpc DisableMfa(DisableMfaRequest) returns (DisableMfaResponse);
+  rpc RegenerateBackupCodes(RegenerateBackupCodesRequest) returns (RegenerateBackupCodesResponse);
 }
 
 message KdfParameters {
@@ -131,10 +144,14 @@ message AccountKeyMaterial {
 }
 
 message LoginResponse {
-  Session session = 1;
-  AccountKeyMaterial keys = 2;
+  Session session = 1;                      // unset when mfa_required
+  AccountKeyMaterial keys = 2;              // unset when mfa_required
   bool email_verified = 3;
   bool new_device = 4;
+  bool mfa_required = 5;                    // password right; call CompleteMfa with mfa_challenge
+  string mfa_challenge = 6;
+  int64 mfa_challenge_expires_unix_seconds = 7;
+  optional uint32 backup_codes_remaining = 8;  // set after CompleteMfa
 }
 
 message RefreshRequest {
@@ -160,4 +177,50 @@ message GetAccountResponse {
   bool email_verified = 3;
   bytes device_id = 4;
   uint32 key_material_version = 5;
+  bool mfa_enabled = 6;
+  uint32 backup_codes_remaining = 7;
+}
+
+// A second factor: a 6-digit code from the authenticator app, or a backup code ("ABCDE-FGHJK"; case, spaces and dashes ignored).
+message SecondFactor {
+  oneof code {
+    string totp_code = 1;
+    string backup_code = 2;
+  }
+}
+
+message CompleteMfaRequest {
+  string mfa_challenge = 1;
+  SecondFactor factor = 2;
+}
+
+message BeginTotpEnrollmentRequest {}
+
+message BeginTotpEnrollmentResponse {
+  string secret_base32 = 1;   // for manual entry
+  string otpauth_uri = 2;     // for a QR code
+}
+
+message ConfirmTotpEnrollmentRequest {
+  string totp_code = 1;
+}
+
+message ConfirmTotpEnrollmentResponse {
+  repeated string backup_codes = 1;
+}
+
+message DisableMfaRequest {
+  bytes auth_key = 1;
+  SecondFactor factor = 2;
+}
+
+message DisableMfaResponse {}
+
+message RegenerateBackupCodesRequest {
+  bytes auth_key = 1;
+  SecondFactor factor = 2;
+}
+
+message RegenerateBackupCodesResponse {
+  repeated string backup_codes = 1;
 }

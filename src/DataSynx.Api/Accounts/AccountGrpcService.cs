@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace DataSynx.Api.Accounts;
 
 /// <summary>gRPC <c>AccountService</c>: registration and email verification (F-3.2), sign-in and sessions (F-3.3).</summary>
-public sealed class AccountGrpcService(Registration registration, SignIn signIn) : AccountService.AccountServiceBase
+public sealed class AccountGrpcService(Registration registration, SignIn signIn, Mfa mfa) : AccountService.AccountServiceBase
 {
     /// <inheritdoc />
     public override async Task<RegisterResponse> Register(RegisterRequest request, ServerCallContext context)
@@ -89,27 +89,7 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn)
             request.AuthKey.ToByteArray(),
             new DeviceInput(d.DeviceId.ToByteArray(), d.EncName.ToByteArray(), (int)d.Platform, d.X25519Public.ToByteArray(), d.Ed25519Public.ToByteArray(), d.ProofUnixSeconds, d.ProofSignature.ToByteArray()),
             context.CancellationToken)).ConfigureAwait(false);
-        var k = result.Keys;
-        return new LoginResponse
-        {
-            Session = ToProto(result.Session),
-            EmailVerified = result.EmailVerified,
-            NewDevice = result.NewDevice,
-            Keys = new AccountKeyMaterial
-            {
-                AccountId = Id(k.AccountId),
-                Kdf = new KdfParameters { Algorithm = 1, MemoryKib = (uint)k.KdfMemoryKiB, Iterations = (uint)k.KdfIterations, Salt = ByteString.CopyFrom(k.KdfSalt) },
-                WrappedAmkPassword = ByteString.CopyFrom(k.WrappedAmkPassword),
-                IdentityX25519Public = ByteString.CopyFrom(k.IdentityX25519Public),
-                IdentityEd25519Public = ByteString.CopyFrom(k.IdentityEd25519Public),
-                WrappedIdentityX25519 = ByteString.CopyFrom(k.WrappedIdentityX25519),
-                WrappedIdentityEd25519 = ByteString.CopyFrom(k.WrappedIdentityEd25519),
-                RootFolderId = Id(k.RootFolderId),
-                RootFolderGeneration = (uint)k.RootFolderGeneration,
-                WrappedRootFolderKey = ByteString.CopyFrom(k.WrappedRootFolderKey),
-                KeyMaterialVersion = (uint)k.KeyMaterialVersion,
-            },
-        };
+        return ToProto(result);
     }
 
     /// <inheritdoc />
@@ -135,7 +115,120 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn)
     {
         var claims = AccessTokenAuthenticationHandler.Claims(context);
         var a = await Guard(() => signIn.GetAccountAsync(claims.AccountId, context.CancellationToken)).ConfigureAwait(false);
-        return new GetAccountResponse { AccountId = Id(a.AccountId), Email = a.Email, EmailVerified = a.EmailVerified, DeviceId = Id(claims.DeviceId), KeyMaterialVersion = (uint)a.KeyMaterialVersion };
+        var (enabled, remaining) = await mfa.StatusAsync(claims.AccountId, context.CancellationToken).ConfigureAwait(false);
+        return new GetAccountResponse
+        {
+            AccountId = Id(a.AccountId), Email = a.Email, EmailVerified = a.EmailVerified, DeviceId = Id(claims.DeviceId), KeyMaterialVersion = (uint)a.KeyMaterialVersion,
+            MfaEnabled = enabled, BackupCodesRemaining = (uint)remaining,
+        };
+    }
+
+    /// <inheritdoc />
+    public override async Task<LoginResponse> CompleteMfa(CompleteMfaRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var (totp, backup) = Factor(request.Factor);
+        return ToProto(await Guard(() => signIn.CompleteMfaAsync(request.MfaChallenge, totp, backup, context.CancellationToken)).ConfigureAwait(false));
+    }
+
+    /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<BeginTotpEnrollmentResponse> BeginTotpEnrollment(BeginTotpEnrollmentRequest request, ServerCallContext context)
+    {
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        var e = await GuardMfa(() => mfa.BeginTotpAsync(claims.AccountId, context.CancellationToken)).ConfigureAwait(false);
+        return new BeginTotpEnrollmentResponse { SecretBase32 = e.SecretBase32, OtpauthUri = e.OtpAuthUri.AbsoluteUri };
+    }
+
+    /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<ConfirmTotpEnrollmentResponse> ConfirmTotpEnrollment(ConfirmTotpEnrollmentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        var codes = await GuardMfa(() => mfa.ConfirmTotpAsync(claims.AccountId, claims.DeviceId, request.TotpCode, context.CancellationToken)).ConfigureAwait(false);
+        return new ConfirmTotpEnrollmentResponse { BackupCodes = { codes } };
+    }
+
+    /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<DisableMfaResponse> DisableMfa(DisableMfaRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        var (totp, backup) = Factor(request.Factor);
+        await GuardMfa(async () =>
+        {
+            await mfa.DisableAsync(claims.AccountId, claims.DeviceId, request.AuthKey.ToByteArray(), totp, backup, context.CancellationToken).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        return new DisableMfaResponse();
+    }
+
+    /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<RegenerateBackupCodesResponse> RegenerateBackupCodes(RegenerateBackupCodesRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        var (totp, backup) = Factor(request.Factor);
+        var codes = await GuardMfa(() => mfa.RegenerateBackupCodesAsync(claims.AccountId, claims.DeviceId, request.AuthKey.ToByteArray(), totp, backup, context.CancellationToken)).ConfigureAwait(false);
+        return new RegenerateBackupCodesResponse { BackupCodes = { codes } };
+    }
+
+    private static (string? Totp, string? Backup) Factor(SecondFactor? f) => f?.CodeCase switch
+    {
+        SecondFactor.CodeOneofCase.TotpCode => (f.TotpCode, null),
+        SecondFactor.CodeOneofCase.BackupCode => (null, f.BackupCode),
+        _ => (null, null),
+    };
+
+    private static async Task<T> GuardMfa<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (MfaRejectedException e)
+        {
+            throw new RpcException(new Status(e.Reason == MfaRejection.WrongCode ? StatusCode.PermissionDenied : StatusCode.FailedPrecondition, e.Message));
+        }
+    }
+
+    private static LoginResponse ToProto(LoginResult result)
+    {
+        var response = new LoginResponse { EmailVerified = result.EmailVerified, NewDevice = result.NewDevice };
+        if (result.MfaChallenge is { } challenge)
+        {
+            response.MfaRequired = true;
+            response.MfaChallenge = challenge;
+            response.MfaChallengeExpiresUnixSeconds = result.MfaChallengeExpiresAt!.Value.ToUnixTimeSeconds();
+            return response;
+        }
+
+        var k = result.Keys!;
+        response.Session = ToProto(result.Session!);
+        if (result.BackupCodesRemaining is { } remaining)
+        {
+            response.BackupCodesRemaining = (uint)remaining;
+        }
+
+        response.Keys = new AccountKeyMaterial
+        {
+            AccountId = Id(k.AccountId),
+            Kdf = new KdfParameters { Algorithm = 1, MemoryKib = (uint)k.KdfMemoryKiB, Iterations = (uint)k.KdfIterations, Salt = ByteString.CopyFrom(k.KdfSalt) },
+            WrappedAmkPassword = ByteString.CopyFrom(k.WrappedAmkPassword),
+            IdentityX25519Public = ByteString.CopyFrom(k.IdentityX25519Public),
+            IdentityEd25519Public = ByteString.CopyFrom(k.IdentityEd25519Public),
+            WrappedIdentityX25519 = ByteString.CopyFrom(k.WrappedIdentityX25519),
+            WrappedIdentityEd25519 = ByteString.CopyFrom(k.WrappedIdentityEd25519),
+            RootFolderId = Id(k.RootFolderId),
+            RootFolderGeneration = (uint)k.RootFolderGeneration,
+            WrappedRootFolderKey = ByteString.CopyFrom(k.WrappedRootFolderKey),
+            KeyMaterialVersion = (uint)k.KeyMaterialVersion,
+        };
+        return response;
     }
 
     private static async Task<T> Guard<T>(Func<Task<T>> call)

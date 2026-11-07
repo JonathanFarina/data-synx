@@ -5,6 +5,7 @@ table email_outbox
 table email_verifications
 table identity_key_history
 table mfa_backup_codes
+table mfa_challenges
 table mfa_totp
 table schema_migrations
 table server_secrets
@@ -77,6 +78,17 @@ column identity_key_history.valid_to timestamp with time zone
 column mfa_backup_codes.account_id uuid not null
 column mfa_backup_codes.code_hash bytea not null
 column mfa_backup_codes.used_at timestamp with time zone
+column mfa_challenges.token_hash bytea not null
+column mfa_challenges.account_id uuid not null
+column mfa_challenges.device_id uuid not null
+column mfa_challenges.device_enc_name bytea not null
+column mfa_challenges.device_platform smallint not null
+column mfa_challenges.device_x25519_pub bytea not null
+column mfa_challenges.device_ed25519_pub bytea not null
+column mfa_challenges.attempts smallint not null default 0
+column mfa_challenges.created_at timestamp with time zone not null
+column mfa_challenges.expires_at timestamp with time zone not null
+column mfa_challenges.used_at timestamp with time zone
 column mfa_totp.account_id uuid not null
 column mfa_totp.secret_enc bytea not null
 column mfa_totp.confirmed_at timestamp with time zone
@@ -199,6 +211,25 @@ constraint mfa_backup_codes.mfa_backup_codes_account_id_not_null NOT NULL accoun
 constraint mfa_backup_codes.mfa_backup_codes_code_hash_check CHECK (octet_length(code_hash) = 32)
 constraint mfa_backup_codes.mfa_backup_codes_code_hash_not_null NOT NULL code_hash
 constraint mfa_backup_codes.mfa_backup_codes_pkey PRIMARY KEY (account_id, code_hash)
+constraint mfa_challenges.mfa_challenges_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint mfa_challenges.mfa_challenges_account_id_not_null NOT NULL account_id
+constraint mfa_challenges.mfa_challenges_attempts_check CHECK (attempts >= 0)
+constraint mfa_challenges.mfa_challenges_attempts_not_null NOT NULL attempts
+constraint mfa_challenges.mfa_challenges_check CHECK (expires_at > created_at)
+constraint mfa_challenges.mfa_challenges_created_at_not_null NOT NULL created_at
+constraint mfa_challenges.mfa_challenges_device_ed25519_pub_check CHECK (octet_length(device_ed25519_pub) = 32)
+constraint mfa_challenges.mfa_challenges_device_ed25519_pub_not_null NOT NULL device_ed25519_pub
+constraint mfa_challenges.mfa_challenges_device_enc_name_check CHECK (octet_length(device_enc_name) >= 1 AND octet_length(device_enc_name) <= 512)
+constraint mfa_challenges.mfa_challenges_device_enc_name_not_null NOT NULL device_enc_name
+constraint mfa_challenges.mfa_challenges_device_id_not_null NOT NULL device_id
+constraint mfa_challenges.mfa_challenges_device_platform_check CHECK (device_platform >= 1 AND device_platform <= 4)
+constraint mfa_challenges.mfa_challenges_device_platform_not_null NOT NULL device_platform
+constraint mfa_challenges.mfa_challenges_device_x25519_pub_check CHECK (octet_length(device_x25519_pub) = 32)
+constraint mfa_challenges.mfa_challenges_device_x25519_pub_not_null NOT NULL device_x25519_pub
+constraint mfa_challenges.mfa_challenges_expires_at_not_null NOT NULL expires_at
+constraint mfa_challenges.mfa_challenges_pkey PRIMARY KEY (token_hash)
+constraint mfa_challenges.mfa_challenges_token_hash_check CHECK (octet_length(token_hash) = 32)
+constraint mfa_challenges.mfa_challenges_token_hash_not_null NOT NULL token_hash
 constraint mfa_totp.mfa_totp_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint mfa_totp.mfa_totp_account_id_not_null NOT NULL account_id
 constraint mfa_totp.mfa_totp_created_at_not_null NOT NULL created_at
@@ -246,6 +277,8 @@ index CREATE INDEX email_verifications_account_idx ON public.email_verifications
 index CREATE UNIQUE INDEX email_verifications_pkey ON public.email_verifications USING btree (token_hash)
 index CREATE UNIQUE INDEX identity_key_history_pkey ON public.identity_key_history USING btree (account_id, valid_from)
 index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING btree (account_id, code_hash)
+index CREATE INDEX mfa_challenges_account_idx ON public.mfa_challenges USING btree (account_id)
+index CREATE UNIQUE INDEX mfa_challenges_pkey ON public.mfa_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX mfa_totp_pkey ON public.mfa_totp USING btree (account_id)
 index CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (version)
 index CREATE UNIQUE INDEX server_secrets_pkey ON public.server_secrets USING btree (purpose)
