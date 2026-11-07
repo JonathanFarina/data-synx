@@ -15,6 +15,7 @@
     <ProjectReference Include="../../src/DataSynx.Storage.FileSystem/DataSynx.Storage.FileSystem.csproj" />
     <ProjectReference Include="../../src/DataSynx.Storage.Gcs/DataSynx.Storage.Gcs.csproj" />
     <ProjectReference Include="../../src/DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Secrets/DataSynx.Secrets.csproj" />
     <ProjectReference Include="../../src/DataSynx.Storage/DataSynx.Storage.csproj" />
     <ProjectReference Include="../../src/DataSynx.Sync/DataSynx.Sync.csproj" />
     <ProjectReference Include="../../src/DataSynx.Transfer/DataSynx.Transfer.csproj" />

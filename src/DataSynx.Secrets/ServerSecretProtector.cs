@@ -1,0 +1,191 @@
+using System.Buffers.Binary;
+using System.Text;
+using System.Text.RegularExpressions;
+using DataSynx.Core.Crypto;
+
+namespace DataSynx.Secrets;
+
+/// <summary>Well-known purposes for server secrets (each binds its ciphertext so rows can't be swapped).</summary>
+public static class SecretPurposes
+{
+    /// <summary>Credentials of a configured store, e.g. <c>store-credentials:aws-euw2-primary</c>.</summary>
+    public static string StoreCredentials(string storeId) => "store-credentials:" + storeId;
+
+    /// <summary>The server-side pepper for password-auth verifiers (F-3.2).</summary>
+    public const string AuthPepper = "auth-pepper";
+
+    /// <summary>A token-signing key, by key ID (F-3.3).</summary>
+    public static string TokenSigningKey(string keyId) => "token-signing-key:" + keyId;
+}
+
+/// <summary>
+/// Envelope encryption for server secrets (store credentials, auth pepper, token-signing keys):
+/// <list type="bullet">
+/// <item>each secret gets a fresh 256-bit data key and is sealed with AES-256-GCM, AAD bound to its purpose;</item>
+/// <item>the data key is wrapped by the <see cref="IServerKeyProvider"/>'s active master key, with the purpose as context;</item>
+/// <item>rotation re-wraps only the data key (<see cref="RewrapAsync"/>); the sealed payload is untouched.</item>
+/// </list>
+/// Envelope v1: <c>"DSXS" | 1 | providerLen u8 | provider | keyIdLen u8 | keyId | wrappedLen u16 | wrapped | nonce | ciphertext | tag</c>.
+/// </summary>
+public sealed partial class ServerSecretProtector(IServerKeyProvider provider)
+{
+    private const byte Version = 1;
+    private const int MaxSecretBytes = 64 * 1024;
+
+    private static ReadOnlySpan<byte> Magic => "DSXS"u8;
+
+    /// <summary>The provider in use.</summary>
+    public IServerKeyProvider Provider { get; } = provider ?? throw new ArgumentNullException(nameof(provider));
+
+    /// <summary>Encrypts <paramref name="plaintext"/> for <paramref name="purpose"/>.</summary>
+    public async ValueTask<byte[]> ProtectAsync(string purpose, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken = default)
+    {
+        ValidatePurpose(purpose);
+        if (plaintext.Length > MaxSecretBytes)
+        {
+            throw new ArgumentException("Server secrets are limited to 64 KiB.", nameof(plaintext));
+        }
+
+        using var dataKey = SecretBytes.Random(32);
+        var wrapped = await Provider.WrapAsync(dataKey, purpose, cancellationToken).ConfigureAwait(false);
+        var sealedPayload = new byte[plaintext.Length + Aes256Gcm.Overhead];
+        Aes256Gcm.Seal(dataKey, plaintext.Span, PayloadAad(purpose), sealedPayload);
+        return Encode(Provider.Name, wrapped, sealedPayload);
+    }
+
+    /// <summary>Encrypts a UTF-8 string secret.</summary>
+    public ValueTask<byte[]> ProtectAsync(string purpose, string plaintext, CancellationToken cancellationToken = default) =>
+        ProtectAsync(purpose, Encoding.UTF8.GetBytes(plaintext ?? throw new ArgumentNullException(nameof(plaintext))), cancellationToken);
+
+    /// <summary>Decrypts an envelope made for <paramref name="purpose"/>.</summary>
+    /// <exception cref="ServerSecretException">Wrong purpose or provider, unknown master key, tampered or malformed.</exception>
+    public async ValueTask<SecretBytes> UnprotectAsync(string purpose, ReadOnlyMemory<byte> envelope, CancellationToken cancellationToken = default)
+    {
+        ValidatePurpose(purpose);
+        var e = Decode(envelope);
+        if (e.Provider != Provider.Name)
+        {
+            throw new ServerSecretException($"Secret was protected by key provider '{e.Provider}', but '{Provider.Name}' is configured.");
+        }
+
+        using var dataKey = await Provider.UnwrapAsync(e.Wrapped, purpose, cancellationToken).ConfigureAwait(false);
+        if (!Aes256Gcm.TryOpenSecret(dataKey, envelope.Span[e.PayloadOffset..], PayloadAad(purpose), out var plaintext))
+        {
+            throw new ServerSecretException("Secret failed authentication (wrong purpose, or tampered).");
+        }
+
+        return plaintext;
+    }
+
+    /// <summary>Decrypts a UTF-8 string secret.</summary>
+    public async ValueTask<string> UnprotectStringAsync(string purpose, ReadOnlyMemory<byte> envelope, CancellationToken cancellationToken = default)
+    {
+        using var s = await UnprotectAsync(purpose, envelope, cancellationToken).ConfigureAwait(false);
+        return Encoding.UTF8.GetString(s.Span);
+    }
+
+    /// <summary>Whether the envelope already uses the provider's active master key (else it should be re-wrapped).</summary>
+    public bool IsCurrent(ReadOnlyMemory<byte> envelope)
+    {
+        var e = Decode(envelope);
+        return e.Provider == Provider.Name && e.Wrapped.KeyId == Provider.ActiveKeyId;
+    }
+
+    /// <summary>
+    /// Re-wraps the envelope's data key under the active master key (key rotation). The sealed payload is
+    /// copied unchanged; the secret is never decrypted.
+    /// </summary>
+    public async ValueTask<byte[]> RewrapAsync(string purpose, ReadOnlyMemory<byte> envelope, CancellationToken cancellationToken = default)
+    {
+        ValidatePurpose(purpose);
+        var e = Decode(envelope);
+        if (e.Provider != Provider.Name)
+        {
+            throw new ServerSecretException($"Secret was protected by key provider '{e.Provider}', but '{Provider.Name}' is configured.");
+        }
+
+        using var dataKey = await Provider.UnwrapAsync(e.Wrapped, purpose, cancellationToken).ConfigureAwait(false);
+        var rewrapped = await Provider.WrapAsync(dataKey, purpose, cancellationToken).ConfigureAwait(false);
+        return Encode(Provider.Name, rewrapped, envelope.Span[e.PayloadOffset..]);
+    }
+
+    /// <summary>The master key an envelope's data key is wrapped with (for rotation reports).</summary>
+    public static string KeyIdOf(ReadOnlyMemory<byte> envelope) => Decode(envelope).Wrapped.KeyId;
+
+    private static byte[] PayloadAad(string purpose) => [.. "dsx/server-secret/v1\0"u8, .. Encoding.UTF8.GetBytes(purpose)];
+
+    private static void ValidatePurpose(string purpose)
+    {
+        if (purpose is null || !PurposePattern().IsMatch(purpose))
+        {
+            throw new ArgumentException("Purpose must be 1–200 characters of a–z 0–9 and : . _ / -.", nameof(purpose));
+        }
+    }
+
+    private static byte[] Encode(string providerName, WrappedDataKey wrapped, ReadOnlySpan<byte> sealedPayload)
+    {
+        var p = Encoding.ASCII.GetBytes(providerName);
+        var k = Encoding.ASCII.GetBytes(wrapped.KeyId);
+        if (p.Length is 0 or > 255 || k.Length is 0 or > 255 || wrapped.Ciphertext.Length > ushort.MaxValue)
+        {
+            throw new InvalidOperationException("Provider name, key ID or wrapped key out of range.");
+        }
+
+        var output = new byte[4 + 1 + 1 + p.Length + 1 + k.Length + 2 + wrapped.Ciphertext.Length + sealedPayload.Length];
+        var span = output.AsSpan();
+        Magic.CopyTo(span);
+        span[4] = Version;
+        var at = 5;
+        span[at++] = (byte)p.Length;
+        p.CopyTo(span[at..]);
+        at += p.Length;
+        span[at++] = (byte)k.Length;
+        k.CopyTo(span[at..]);
+        at += k.Length;
+        BinaryPrimitives.WriteUInt16LittleEndian(span[at..], (ushort)wrapped.Ciphertext.Length);
+        at += 2;
+        wrapped.Ciphertext.CopyTo(span[at..]);
+        at += wrapped.Ciphertext.Length;
+        sealedPayload.CopyTo(span[at..]);
+        return output;
+    }
+
+    private static (string Provider, WrappedDataKey Wrapped, int PayloadOffset) Decode(ReadOnlyMemory<byte> envelope)
+    {
+        var s = envelope.Span;
+        try
+        {
+            if (!s[..4].SequenceEqual(Magic) || s[4] != Version)
+            {
+                throw new ServerSecretException("Not a v1 server secret.");
+            }
+
+            var at = 5;
+            var p = Encoding.ASCII.GetString(s.Slice(at + 1, s[at]));
+            at += 1 + s[at];
+            var k = Encoding.ASCII.GetString(s.Slice(at + 1, s[at]));
+            at += 1 + s[at];
+            var wl = BinaryPrimitives.ReadUInt16LittleEndian(s[at..]);
+            at += 2;
+            var wrapped = s.Slice(at, wl).ToArray();
+            at += wl;
+            if (s.Length - at < Aes256Gcm.Overhead || p.Length == 0 || k.Length == 0)
+            {
+                throw new ServerSecretException("Server secret is truncated.");
+            }
+
+            return (p, new WrappedDataKey(k, wrapped), at);
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            throw new ServerSecretException("Server secret is truncated.", e);
+        }
+        catch (IndexOutOfRangeException e)
+        {
+            throw new ServerSecretException("Server secret is truncated.", e);
+        }
+    }
+
+    [GeneratedRegex("^[a-z0-9:._/-]{1,200}$", RegexOptions.CultureInvariant)]
+    private static partial Regex PurposePattern();
+}

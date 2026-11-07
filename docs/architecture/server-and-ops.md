@@ -83,6 +83,12 @@ The control plane runs **anywhere containers and PostgreSQL run**: any public cl
 | Telemetry | OTLP | any OTLP backend |
 | Object storage | Configured by admins at runtime (S3 / S3-compatible, Azure Blob, GCS, file system) | — |
 
+- **Server secrets (F-2.6):** store credentials, the auth pepper and token-signing keys are envelope-encrypted by `DataSynx.Secrets.ServerSecretProtector`, a server-only project that clients can't reference (architecture tests).
+  - Each secret gets a fresh 256-bit data key and is sealed with AES-256-GCM, with AAD = purpose (e.g. `store-credentials:<storeId>`).
+  - The data key is wrapped by the `IServerKeyProvider` master key, with the purpose as context, so neither part can be moved to another row.
+  - Rotation re-wraps data keys only.
+  - The default provider is a local keyring (file, Kubernetes secret or environment); KMS adapters are F-2.10.
+  - Operations: [runbooks/server-master-keys.md](../runbooks/server-master-keys.md).
 - Dev: `make up` (docker compose) with Postgres, SeaweedFS (S3), Azurite, fake-gcs-server and Mailpit. One command brings up a working stack, and `make smoke` proves it.
 - Reference Terraform for one managed Kubernetes + Postgres per major cloud. These are examples, not requirements.
 - **Proof of portability (F-9.1):** the full E2E suite runs green on two different clouds and on an on-prem k3s install.

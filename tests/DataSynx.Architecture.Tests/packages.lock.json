@@ -824,6 +824,13 @@
       "datasynx.protocol": {
         "type": "Project"
       },
+      "datasynx.secrets": {
+        "type": "Project",
+        "dependencies": {
+          "DataSynx.Core": "[1.0.0, )",
+          "Microsoft.Extensions.Hosting": "[10.0.14, )"
+        }
+      },
       "datasynx.storage": {
         "type": "Project",
         "dependencies": {
