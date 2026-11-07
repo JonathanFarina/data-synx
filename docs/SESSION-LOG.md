@@ -243,3 +243,21 @@ Newest entry at the bottom. Template:
 **Note:** the agent proxy now refuses the GitHub Actions *variables* API. CI run monitoring is unaffected. I don't need settings access, so I asked nothing; Jon sets the A10–A12 variables himself.
 **Decisions:** none new.
 **Next:** F-2.7, the admin store registry, needs F-3.10 (admin API) first. So the next buildable items are Phase 3: **F-3.1** (Postgres schema, migrations and test harness), then F-3.2 onwards.
+
+## 2026-11-07 — Session 16 (F-3.1)
+**Done:**
+- **F-3.1 ✅** (669c42c; CI run 42364628738 green on all OSes; database tests on `postgres:18.6`).
+  - New server-only `DataSynx.Data` project.
+  - `MigrationRunner` (D-37): versioned SQL; advisory-locked; transactional; checksummed; gap-detecting; tolerates a newer database for rolling deploys; expand/contract lint.
+  - Migration 0001: account, auth, device, session, MFA and audit tables, with key lengths, KDF bounds and email normalisation enforced by the database.
+  - `PostgresTestDatabase` harness (fresh database per test, required in CI).
+  - Committed schema snapshot.
+  - Host refuses an old schema unless set to migrate.
+  - `make test-db` runs the database tests against the dev stack.
+- **Local PostgreSQL without Docker:** the `@embedded-postgres` npm binaries (18.4; the 18.6 build was under two weeks old), run as an unprivileged user from `/opt/dsx-pg`. The snapshot generated on 18.4 matched 18.6 in CI.
+- Mutation-checked: without the advisory lock, the 8-runner concurrency test fails 3/3.
+**Problems found:**
+- My first snapshot query concatenated text with Postgres's `"char"` type, which needs a cast.
+- A safety check blocked an `rm -rf` built from a shell variable. I used a fresh directory instead and deleted nothing.
+**Decisions:** D-37. Plain versioned SQL migrations and Npgsql, not EF Core.
+**Next:** F-3.2 registration and email verification (needs F-1.5 ✓ and F-3.1 ✓). This is the first consumer wiring `DataSynx.Data` and `DataSynx.Secrets` (auth pepper) into the API.

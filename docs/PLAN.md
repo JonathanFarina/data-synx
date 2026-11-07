@@ -14,7 +14,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 0 · Foundations | 6 | 6 |
 | 1 · Core formats & crypto | 10 | 10 |
 | 2 · Storage & multi-cloud | 10 | 3 |
-| 3 · Accounts, auth & admin | 10 | 0 |
+| 3 · Accounts, auth & admin | 10 | 1 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
 | 5 · Sync agent | 13 | 0 |
 | 6 · Sharing & public links | 8 | 0 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **96** (93 for v1.0) | **19** |
+| **Total** | **96** (93 for v1.0) | **20** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -113,7 +113,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 ## Phase 3 — Accounts, auth & admin (`DataSynx.Api`)
 
-- [ ] **F-3.1 Postgres schema, migrations & test harness** · deps: F-0.5
+- [x] **F-3.1 Postgres schema, migrations & test harness** · deps: F-0.5 · ✅ 2026-11-07 · 669c42c (CI run 42364628738 green on Linux, macOS, Windows; DB tests on postgres:18.6)
   - Versioned SQL migrations (D-37) with a runner that is advisory-locked (safe with many instances), transactional, checksummed (edits refused), gap-detecting and tolerant of a newer database for rolling deploys. Destructive changes must be explicit `dsx:contract` steps.
   - Initial schema for accounts, identity keys, devices, sessions, MFA and the audit log, with key/verifier lengths and KDF bounds enforced by the database. Schema-snapshot diff on every change.
   - Fresh-database-per-test harness on real Postgres, required in CI. The host refuses to start on an old schema unless set to migrate.
