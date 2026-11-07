@@ -101,6 +101,15 @@ public enum AuditEvent : short
 
     /// <summary>A wrong second-factor code was entered at sign-in.</summary>
     MfaFailed = 11,
+
+    /// <summary>The password was changed (other sessions were signed out).</summary>
+    PasswordChanged = 12,
+
+    /// <summary>The account was recovered with the recovery key (all sessions were signed out, the recovery key replaced).</summary>
+    AccountRecovered = 13,
+
+    /// <summary>A recovery attempt failed (wrong recovery key or code).</summary>
+    RecoveryFailed = 14,
 }
 
 /// <summary>
@@ -410,6 +419,29 @@ public static class EmailTemplates
         "Confirm your email for DataSynx",
         $"Welcome to DataSynx.\n\nConfirm your email address to start uploading:\n{link}\n\nThe link works for {(int)ttl.TotalHours} hours. If you didn't sign up, ignore this email.\n",
         $"<p>Welcome to DataSynx.</p><p><a href=\"{System.Net.WebUtility.HtmlEncode(link.AbsoluteUri)}\">Confirm your email address</a> to start uploading.</p><p>The link works for {(int)ttl.TotalHours} hours. If you didn't sign up, ignore this email.</p>");
+
+    /// <summary>The password was changed.</summary>
+    public static EmailMessage PasswordChanged(string to) => new(
+        to,
+        "Your DataSynx password was changed",
+        "The password for your DataSynx account was just changed, and your other devices were signed out.\n\nIf this was you, there's nothing to do. If it wasn't, recover your account now with your recovery key: that replaces the password and signs everyone else out.\n",
+        null);
+
+    /// <summary>A code to finish recovery when the second factor is lost.</summary>
+    public static EmailMessage RecoveryCode(string to, string code, TimeSpan ttl) => new(
+        to,
+        "Your DataSynx recovery code",
+        $"Someone (probably you) is recovering your DataSynx account with its recovery key and has lost their two-factor codes.\n\nYour code is: {code}\n\nIt works for {(int)ttl.TotalMinutes} minutes. Using it turns two-factor sign-in off; turn it back on afterwards. If this wasn't you, don't share this code, and keep your recovery key safe: someone may have it.\n",
+        null);
+
+    /// <summary>The account was recovered.</summary>
+    public static EmailMessage AccountRecovered(string to, bool mfaReset) => new(
+        to,
+        "Your DataSynx account was recovered",
+        "Your DataSynx account was just recovered with its recovery key. The password and recovery key were replaced and every device was signed out." +
+        (mfaReset ? " Two-factor sign-in was turned off; turn it back on in Settings." : string.Empty) +
+        "\n\nIf this wasn't you, someone has your recovery key. Contact support straight away.\n",
+        null);
 
     /// <summary>Someone tried to register with an address that already has an account.</summary>
     public static EmailMessage AlreadyRegistered(string to, string signInUrl) => new(

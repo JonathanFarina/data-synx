@@ -17,6 +17,9 @@ public static class SecretPurposes
     /// <summary>Keys the stable fake PreLogin salts for unknown addresses (F-3.3).</summary>
     public const string PreLoginSaltKey = "prelogin-salt-key";
 
+    /// <summary>Keys the decoy replies StartRecovery gives for unknown addresses (F-3.5).</summary>
+    public const string RecoveryDecoyKey = "recovery-decoy-key";
+
     /// <summary>Keys the hashes of MFA backup codes (F-3.4).</summary>
     public const string BackupCodeKey = "mfa-backup-code-key";
 

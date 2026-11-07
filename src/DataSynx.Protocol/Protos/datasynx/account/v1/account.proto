@@ -47,6 +47,18 @@ service AccountService {
   // Turning two-factor off and replacing backup codes need the password (auth_key) and a current code.
   rpc DisableMfa(DisableMfaRequest) returns (DisableMfaResponse);
   rpc RegenerateBackupCodes(RegenerateBackupCodesRequest) returns (RegenerateBackupCodesResponse);
+
+  // Changes the password (requires an access token and the current password). Only the AMK's password wrap changes,
+  // so all data and shares stay readable. Other sessions are signed out (F-3.5).
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
+
+  // Forgotten password, step 1: returns what the client needs to unlock with its recovery key, and a one-time challenge.
+  // Unknown addresses get a decoy of the same shape.
+  rpc StartRecovery(StartRecoveryRequest) returns (StartRecoveryResponse);
+
+  // Step 2: new password and a new recovery key, signed by the identity key the recovery key unlocked. Signs every
+  // session out; then log in normally.
+  rpc CompleteRecovery(CompleteRecoveryRequest) returns (CompleteRecoveryResponse);
 }
 
 message KdfParameters {
@@ -224,3 +236,44 @@ message RegenerateBackupCodesRequest {
 message RegenerateBackupCodesResponse {
   repeated string backup_codes = 1;
 }
+
+// A new password, as the client derived and wrapped it.
+message NewPassword {
+  KdfParameters kdf = 1;
+  bytes auth_key = 2;
+  bytes wrapped_amk_password = 3;
+}
+
+message ChangePasswordRequest {
+  bytes current_auth_key = 1;
+  NewPassword new_password = 2;
+  uint32 expected_key_material_version = 3;  // from GetAccount/Login; a mismatch means another device changed it first
+}
+
+message ChangePasswordResponse {
+  uint32 key_material_version = 1;
+}
+
+message StartRecoveryRequest {
+  string email = 1;
+  bool send_email_code = 2;   // two-factor lost too: email a code that can stand in for it (and turns two-factor off)
+}
+
+message StartRecoveryResponse {
+  string recovery_challenge = 1;
+  AccountKeyMaterial keys = 2;      // wrapped_amk_password is always empty here (it could be attacked offline)
+  bytes wrapped_amk_recovery = 3;
+  bool second_factor_required = 4;
+  int64 expires_unix_seconds = 5;
+}
+
+message CompleteRecoveryRequest {
+  string recovery_challenge = 1;
+  NewPassword new_password = 2;
+  bytes wrapped_amk_recovery = 3;   // a new recovery key: recovery always replaces it
+  bytes signature = 4;              // Ed25519 by the identity key over RecoveryProof.Message
+  SecondFactor factor = 5;          // when two-factor is on
+  string email_code = 6;            // instead of factor, if the user asked for an emailed code
+}
+
+message CompleteRecoveryResponse {}

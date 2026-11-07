@@ -48,6 +48,7 @@ builder.Services.AddSingleton<TokenSigningKeys>();
 builder.Services.AddSingleton<AccessTokens>();
 builder.Services.AddSingleton<Mfa>();
 builder.Services.AddSingleton<SignIn>();
+builder.Services.AddSingleton<AccountKeyChanges>();
 builder.Services.AddAuthentication(AccessTokenAuthenticationHandler.SchemeName)
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();

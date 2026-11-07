@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace DataSynx.Api.Accounts;
 
 /// <summary>gRPC <c>AccountService</c>: registration and email verification (F-3.2), sign-in and sessions (F-3.3).</summary>
-public sealed class AccountGrpcService(Registration registration, SignIn signIn, Mfa mfa) : AccountService.AccountServiceBase
+public sealed class AccountGrpcService(Registration registration, SignIn signIn, Mfa mfa, AccountKeyChanges keyChanges) : AccountService.AccountServiceBase
 {
     /// <inheritdoc />
     public override async Task<RegisterResponse> Register(RegisterRequest request, ServerCallContext context)
@@ -177,6 +177,72 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn,
         return new RegenerateBackupCodesResponse { BackupCodes = { codes } };
     }
 
+    /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<ChangePasswordResponse> ChangePassword(ChangePasswordRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        var version = await GuardKeys(() => keyChanges.ChangePasswordAsync(claims, request.CurrentAuthKey.ToByteArray(), Material(request.NewPassword), (int)request.ExpectedKeyMaterialVersion, context.CancellationToken)).ConfigureAwait(false);
+        return new ChangePasswordResponse { KeyMaterialVersion = (uint)version };
+    }
+
+    /// <inheritdoc />
+    public override async Task<StartRecoveryResponse> StartRecovery(StartRecoveryRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var r = await GuardKeys(() => keyChanges.StartRecoveryAsync(request.Email, request.SendEmailCode, context.CancellationToken)).ConfigureAwait(false);
+        return new StartRecoveryResponse
+        {
+            RecoveryChallenge = r.Challenge,
+            Keys = ToProto(r.Keys),
+            WrappedAmkRecovery = ByteString.CopyFrom(r.WrappedAmkRecovery),
+            SecondFactorRequired = r.SecondFactorRequired,
+            ExpiresUnixSeconds = r.ExpiresAt.ToUnixTimeSeconds(),
+        };
+    }
+
+    /// <inheritdoc />
+    public override async Task<CompleteRecoveryResponse> CompleteRecovery(CompleteRecoveryRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var (totp, backup) = Factor(request.Factor);
+        await GuardKeys(async () =>
+        {
+            await keyChanges.CompleteRecoveryAsync(request.RecoveryChallenge, Material(request.NewPassword), request.WrappedAmkRecovery.ToByteArray(), request.Signature.ToByteArray(),
+                totp, backup, request.EmailCode, context.CancellationToken).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        return new CompleteRecoveryResponse();
+    }
+
+    private static NewPasswordMaterial Material(NewPassword? p)
+    {
+        var kdf = p?.Kdf ?? throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid request: new_password.kdf is required."));
+        return new NewPasswordMaterial(kdf.Algorithm, kdf.MemoryKib, kdf.Iterations, kdf.Salt.ToByteArray(), p.AuthKey.ToByteArray(), p.WrappedAmkPassword.ToByteArray());
+    }
+
+    private static async Task<T> GuardKeys<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (KeyChangeRejectedException e)
+        {
+            throw new RpcException(new Status(
+                e.Reason switch
+                {
+                    KeyChangeRejection.Unauthenticated => StatusCode.PermissionDenied,
+                    KeyChangeRejection.Conflict => StatusCode.Aborted,
+                    _ => StatusCode.InvalidArgument,
+                },
+                e.Message));
+        }
+    }
+
     private static (string? Totp, string? Backup) Factor(SecondFactor? f) => f?.CodeCase switch
     {
         SecondFactor.CodeOneofCase.TotpCode => (f.TotpCode, null),
@@ -214,22 +280,24 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn,
             response.BackupCodesRemaining = (uint)remaining;
         }
 
-        response.Keys = new AccountKeyMaterial
-        {
-            AccountId = Id(k.AccountId),
-            Kdf = new KdfParameters { Algorithm = 1, MemoryKib = (uint)k.KdfMemoryKiB, Iterations = (uint)k.KdfIterations, Salt = ByteString.CopyFrom(k.KdfSalt) },
-            WrappedAmkPassword = ByteString.CopyFrom(k.WrappedAmkPassword),
-            IdentityX25519Public = ByteString.CopyFrom(k.IdentityX25519Public),
-            IdentityEd25519Public = ByteString.CopyFrom(k.IdentityEd25519Public),
-            WrappedIdentityX25519 = ByteString.CopyFrom(k.WrappedIdentityX25519),
-            WrappedIdentityEd25519 = ByteString.CopyFrom(k.WrappedIdentityEd25519),
-            RootFolderId = Id(k.RootFolderId),
-            RootFolderGeneration = (uint)k.RootFolderGeneration,
-            WrappedRootFolderKey = ByteString.CopyFrom(k.WrappedRootFolderKey),
-            KeyMaterialVersion = (uint)k.KeyMaterialVersion,
-        };
+        response.Keys = ToProto(k);
         return response;
     }
+
+    private static AccountKeyMaterial ToProto(AccountKeyMaterialRecord k) => new()
+    {
+        AccountId = Id(k.AccountId),
+        Kdf = new KdfParameters { Algorithm = 1, MemoryKib = (uint)k.KdfMemoryKiB, Iterations = (uint)k.KdfIterations, Salt = ByteString.CopyFrom(k.KdfSalt) },
+        WrappedAmkPassword = ByteString.CopyFrom(k.WrappedAmkPassword),
+        IdentityX25519Public = ByteString.CopyFrom(k.IdentityX25519Public),
+        IdentityEd25519Public = ByteString.CopyFrom(k.IdentityEd25519Public),
+        WrappedIdentityX25519 = ByteString.CopyFrom(k.WrappedIdentityX25519),
+        WrappedIdentityEd25519 = ByteString.CopyFrom(k.WrappedIdentityEd25519),
+        RootFolderId = Id(k.RootFolderId),
+        RootFolderGeneration = (uint)k.RootFolderGeneration,
+        WrappedRootFolderKey = ByteString.CopyFrom(k.WrappedRootFolderKey),
+        KeyMaterialVersion = (uint)k.KeyMaterialVersion,
+    };
 
     private static async Task<T> Guard<T>(Func<Task<T>> call)
     {

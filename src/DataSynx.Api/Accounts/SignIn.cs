@@ -42,6 +42,12 @@ public enum SessionRevokeReason : short
 
     /// <summary>Replaced by a retry within the grace window.</summary>
     Superseded = 3,
+
+    /// <summary>Signed out because the password was changed on another session.</summary>
+    PasswordChanged = 4,
+
+    /// <summary>Signed out because the account was recovered.</summary>
+    AccountRecovered = 5,
 }
 
 /// <summary>A device as presented at login (raw bytes as received).</summary>

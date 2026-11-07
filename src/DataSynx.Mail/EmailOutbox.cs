@@ -12,6 +12,15 @@ public enum EmailKind : short
 
     /// <summary>Someone tried to register with an address that already has an account.</summary>
     AlreadyRegistered = 2,
+
+    /// <summary>The password was changed.</summary>
+    PasswordChanged = 3,
+
+    /// <summary>A one-time code to finish recovery without the second factor.</summary>
+    RecoveryCode = 4,
+
+    /// <summary>The account was recovered with the recovery key.</summary>
+    AccountRecovered = 5,
 }
 
 /// <summary>Queues email in the caller's transaction, so it is sent if and only if the change that caused it commits.</summary>

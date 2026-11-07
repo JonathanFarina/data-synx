@@ -128,6 +128,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-3.5 Change password & recovery-key reset** · deps: F-3.3
   - All earlier data and received shares stay decryptable afterwards (tested).
   - Decide and test what happens to two-factor on a recovery-key reset when the phone and backup codes are lost (D-40).
+  - *Status (Session 20):* built and tested end to end, including data and a received share opened from a fresh install after each change. D-41: recovery is signed by the identity key and always replaces the recovery key; with two-factor on it needs a code, or an emailed code that also turns two-factor off.
 - [ ] **F-3.6 Device management & approval** · deps: F-3.3
 - [ ] **F-3.7 Abuse controls & audit log** · deps: F-3.3
 - [ ] **F-3.8 Tiers, quotas & usage metering** · deps: F-3.1

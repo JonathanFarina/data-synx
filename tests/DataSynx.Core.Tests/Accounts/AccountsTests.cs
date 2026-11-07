@@ -118,3 +118,46 @@ public sealed class DeviceProofTests
         Assert.Equal(13 + 7 + 1 + 16 + 32 + 32 + 8, login.Length);
     }
 }
+
+public sealed class RecoveryProofTests
+{
+    private static readonly Guid Account = Guid.Parse("0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e");
+
+    [Fact]
+    public void A_recovery_proof_binds_the_challenge_and_every_new_value()
+    {
+        using var identity = Ed25519KeyPair.Generate();
+        byte[] salt = [.. Enumerable.Repeat((byte)1, 16)], auth = [.. Enumerable.Repeat((byte)2, 32)], pw = [.. Enumerable.Repeat((byte)3, 61)], rec = [.. Enumerable.Repeat((byte)4, 61)];
+        var sig = RecoveryProof.Sign(identity, Account, "dsx_rec_x", 65536, 2, salt, auth, pw, rec);
+        bool V(Guid a, string c, int m, int i, byte[] s, byte[] k, byte[] p, byte[] r) => RecoveryProof.Verify(sig, identity.PublicKey, a, c, m, i, s, k, p, r);
+
+        Assert.True(V(Account, "dsx_rec_x", 65536, 2, salt, auth, pw, rec));
+        byte[] Flip(byte[] b)
+        {
+            var c = (byte[])b.Clone();
+            c[^1] ^= 1;
+            return c;
+        }
+
+        Assert.False(V(Guid.NewGuid(), "dsx_rec_x", 65536, 2, salt, auth, pw, rec));
+        Assert.False(V(Account, "dsx_rec_y", 65536, 2, salt, auth, pw, rec));
+        Assert.False(V(Account, "dsx_rec_x", 65537, 2, salt, auth, pw, rec));
+        Assert.False(V(Account, "dsx_rec_x", 65536, 3, salt, auth, pw, rec));
+        Assert.False(V(Account, "dsx_rec_x", 65536, 2, Flip(salt), auth, pw, rec));
+        Assert.False(V(Account, "dsx_rec_x", 65536, 2, salt, Flip(auth), pw, rec));
+        Assert.False(V(Account, "dsx_rec_x", 65536, 2, salt, auth, Flip(pw), rec));
+        Assert.False(V(Account, "dsx_rec_x", 65536, 2, salt, auth, pw, Flip(rec)));
+        using var other = Ed25519KeyPair.Generate();
+        Assert.False(RecoveryProof.Verify(sig, other.PublicKey, Account, "dsx_rec_x", 65536, 2, salt, auth, pw, rec));
+    }
+
+    [Fact]
+    public void The_message_never_contains_the_new_auth_key()
+    {
+        byte[] auth = [.. Enumerable.Repeat((byte)0xAB, 32)];
+        var m = RecoveryProof.Message(Account, "c", 65536, 2, new byte[16], auth, new byte[61], new byte[61]);
+        Assert.StartsWith("dsx/recover/v1\0", System.Text.Encoding.ASCII.GetString(m, 0, 15), StringComparison.Ordinal);
+        Assert.Equal(-1, m.AsSpan().IndexOf(auth));
+        Assert.Equal(15 + 16 + 32 + 8 + 16 + (32 * 3), m.Length);
+    }
+}

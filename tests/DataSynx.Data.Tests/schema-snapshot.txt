@@ -7,6 +7,7 @@ table identity_key_history
 table mfa_backup_codes
 table mfa_challenges
 table mfa_totp
+table recovery_challenges
 table schema_migrations
 table server_secrets
 table sessions
@@ -94,6 +95,13 @@ column mfa_totp.secret_enc bytea not null
 column mfa_totp.confirmed_at timestamp with time zone
 column mfa_totp.last_used_step bigint
 column mfa_totp.created_at timestamp with time zone not null default now()
+column recovery_challenges.token_hash bytea not null
+column recovery_challenges.account_id uuid not null
+column recovery_challenges.email_code_hash bytea
+column recovery_challenges.attempts smallint not null default 0
+column recovery_challenges.created_at timestamp with time zone not null
+column recovery_challenges.expires_at timestamp with time zone not null
+column recovery_challenges.used_at timestamp with time zone
 column schema_migrations.version integer not null
 column schema_migrations.name text not null
 column schema_migrations.checksum text not null
@@ -236,6 +244,17 @@ constraint mfa_totp.mfa_totp_created_at_not_null NOT NULL created_at
 constraint mfa_totp.mfa_totp_pkey PRIMARY KEY (account_id)
 constraint mfa_totp.mfa_totp_secret_enc_check CHECK (octet_length(secret_enc) >= 32 AND octet_length(secret_enc) <= 1024)
 constraint mfa_totp.mfa_totp_secret_enc_not_null NOT NULL secret_enc
+constraint recovery_challenges.recovery_challenges_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint recovery_challenges.recovery_challenges_account_id_not_null NOT NULL account_id
+constraint recovery_challenges.recovery_challenges_attempts_check CHECK (attempts >= 0)
+constraint recovery_challenges.recovery_challenges_attempts_not_null NOT NULL attempts
+constraint recovery_challenges.recovery_challenges_check CHECK (expires_at > created_at)
+constraint recovery_challenges.recovery_challenges_created_at_not_null NOT NULL created_at
+constraint recovery_challenges.recovery_challenges_email_code_hash_check CHECK (email_code_hash IS NULL OR octet_length(email_code_hash) = 32)
+constraint recovery_challenges.recovery_challenges_expires_at_not_null NOT NULL expires_at
+constraint recovery_challenges.recovery_challenges_pkey PRIMARY KEY (token_hash)
+constraint recovery_challenges.recovery_challenges_token_hash_check CHECK (octet_length(token_hash) = 32)
+constraint recovery_challenges.recovery_challenges_token_hash_not_null NOT NULL token_hash
 constraint schema_migrations.schema_migrations_applied_at_not_null NOT NULL applied_at
 constraint schema_migrations.schema_migrations_checksum_not_null NOT NULL checksum
 constraint schema_migrations.schema_migrations_duration_ms_not_null NOT NULL duration_ms
@@ -280,6 +299,8 @@ index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING
 index CREATE INDEX mfa_challenges_account_idx ON public.mfa_challenges USING btree (account_id)
 index CREATE UNIQUE INDEX mfa_challenges_pkey ON public.mfa_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX mfa_totp_pkey ON public.mfa_totp USING btree (account_id)
+index CREATE INDEX recovery_challenges_account_idx ON public.recovery_challenges USING btree (account_id)
+index CREATE UNIQUE INDEX recovery_challenges_pkey ON public.recovery_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (version)
 index CREATE UNIQUE INDEX server_secrets_pkey ON public.server_secrets USING btree (purpose)
 index CREATE INDEX sessions_account_idx ON public.sessions USING btree (account_id)
