@@ -316,3 +316,20 @@ Newest entry at the bottom. Template:
 **Problems found:** none in the product this time. The analyzer flagged HMAC-SHA1 (CA5350); RFC 6238 requires it, so the warning is suppressed at that one line with the reason (D-40).
 **Decisions:** D-40 (two-factor is a server-side authentication factor; WebAuthn/passkeys deferred as a follow-up). Added a criterion to F-3.5: decide and test what a recovery-key reset does to two-factor when the phone and backup codes are lost.
 **Next:** F-3.5 change password and recovery-key reset (deps F-3.3 ✓). It has the most crypto-sensitive acceptance criterion in Phase 3: all earlier data and received shares stay decryptable.
+
+## 2026-11-07 — Session 20 (F-3.5)
+**Done:**
+- **F-3.5 ✅** (1ad8a8e; CI run 42377644270 green on all OSes).
+  - `ChangePassword`: needs the current password and the latest key version, and signs out other sessions.
+  - `StartRecovery` / `CompleteRecovery`: the client opens the AMK with its recovery key, sets a new password and a **new recovery key**, and signs the request with the identity key (proof it opened the AMK).
+  - Unknown addresses get same-shaped decoys that fail exactly like a wrong key.
+  - With two-factor on, recovery needs a code. If the phone and backup codes are lost, an emailed code completes recovery and turns two-factor off (D-41).
+  - The acceptance criterion is proven end to end. After a password change and after a recovery, a fresh install signs in and opens a subfolder, a file inside it and a share received earlier, all by AEAD unwrap.
+  - Migration 0005; audit events 12–14; notification emails.
+- Mutation-checked: 11 of 11 caught. A first attempt at the "same failure message" mutation was invalid (it changed both messages the same way); redone properly, it's caught.
+**Problems found and fixed:**
+- **Recovery design gap:** returning only the two wrapped keys I first planned wasn't enough for the client to unlock. It now returns the full wrapped material, except the password wrap, which stays withheld because it could be attacked offline. The decoy now fakes the full material too.
+- **Enumeration leak:** an unknown recovery challenge (every decoy) and a wrong key gave different messages. They're unified, and a test locks it in.
+- Test-data slip: files can't wrap child keys (only folders do), so the test now uses a subfolder.
+**Decisions:** D-41 (recovery by identity-key signature, recovery key replaced on use, emailed code as the lost-two-factor fallback; a waiting period noted as a possible F-3.7 addition).
+**Next:** F-3.6 device management and approval (deps F-3.3 ✓): list, rename and revoke devices, and approve a new device from an existing one without a password (`ApproveDevice` already exists client-side).

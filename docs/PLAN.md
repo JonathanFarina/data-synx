@@ -125,7 +125,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Status (Session 18):* built and tested end to end (gRPC, PostgreSQL). Decision D-39 (Ed25519 JWTs, device-signed refresh). Login rate limits and lockout stay with F-3.7.
 - [x] **F-3.4 MFA (TOTP + backup codes)** · deps: F-3.3
   - *Status (Session 19):* built and tested end to end. Decision D-40. Login returns a challenge when MFA is on; keys and devices only after the second factor; replay-protected codes; keyed-hash backup codes; disable/regenerate need password + code. WebAuthn noted as a follow-up.
-- [ ] **F-3.5 Change password & recovery-key reset** · deps: F-3.3
+- [x] **F-3.5 Change password & recovery-key reset** · deps: F-3.3
   - All earlier data and received shares stay decryptable afterwards (tested).
   - Decide and test what happens to two-factor on a recovery-key reset when the phone and backup codes are lost (D-40).
   - *Status (Session 20):* built and tested end to end, including data and a received share opened from a fresh install after each change. D-41: recovery is signed by the identity key and always replaces the recovery key; with two-factor on it needs a code, or an emailed code that also turns two-factor off.
