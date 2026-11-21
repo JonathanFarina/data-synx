@@ -158,7 +158,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-4.2 Namespace model & change feed** · deps: F-3.1, F-4.1
   - Nodes with wrapped node keys, versions, journal. Paged `GetSnapshot`/`ListChanges`. Per-account sequence gap-free under concurrency.
   - *Status (Session 28):* built and tested: migration 0011 (journal heads, nodes, versions, journal; a root and head for every account, new and existing), gap-free in-order positions (`NamespaceJournal`), state-based change feed and paged snapshots (`NamespaceReader`), and `NamespaceService.GetSnapshot` / `ListChanges` with opaque cursors and `reset_required`. Inline small-file tickets in `ListChanges` come with F-4.4, and calls through a share with F-6.3.
-- [ ] **F-4.3 Commit protocol** · deps: F-4.2, F-1.9
+- [x] **F-4.3 Commit protocol** · deps: F-4.2, F-1.9
   - Atomic multi-op, base-version conflicts, name uniqueness, idempotency keys, moves with key re-wrap. 50-way concurrency test.
   - *Status (Session 29):* built and tested: `NamespaceCommitter` and `NamespaceService.Commit` with every operation except mounts (F-6.3), conflicts in the reply, per-account serialisation, version signature and manifest-hash checks, restores and copies via existing chunk sets (`version_chunks`), idempotency keys, and 50-way races (same name, same base, same retry). New content through upload sessions is wired in by F-4.4; quotas at commit by F-4.8.
 - [ ] **F-4.4 Upload/download coordination** · deps: F-4.2, F-2.7

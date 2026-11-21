@@ -454,3 +454,18 @@ Newest entry at the bottom. Template:
 - CA1716 forbids a C# namespace called `Namespace`, so the code lives in `DataSynx.Data.Nodes` and `DataSynx.Api.Nodes` (the wire package stays `datasynx.namespace.v1`).
 - The emulators and Postgres in this environment are stopped between turns; each check now starts them in the same job (environment only, not code).
 **Next:** F-4.3 commit protocol (deps F-4.2 ✓, F-1.9 ✓).
+
+## 2026-11-21 — Session 29 (F-4.3)
+**Done:**
+- **F-4.3 ✅** (170bd69; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - `NamespaceCommitter` and `NamespaceService.Commit`: create folder and file, new version, move/rename (key re-wrapped), delete (with subtree), undelete (in place or somewhere new), re-key (generation + 1, every live child re-wrapped at its own position). Applied atomically; the first conflict stops the commit, and the reply carries the reason and the node's current state.
+  - Commits to one account are serialised on its journal head, so every check is race-free. 50-way tests: the same name gives 1 success and 49 `NAME_TAKEN`; the same base gives 1 success and 49 `CHANGED`; 50 retries of one request apply it once; 50 unrelated commits leave the journal gap-free.
+  - Versions: the manifest hash must be the root's BLAKE3, and the author signature must verify with the caller's identity key. Restores and copies reuse an existing chunk set, which must match the declared count and digest (`version_chunks`, migration 0012). Superseded versions expire after the tier's retention.
+  - Idempotency keys (`commit_requests`): a retry gets the original reply; the same key with a different request is refused; conflicts aren't kept.
+  - Request shapes (EncryptedName v1, key-wrap v1, IDs, lengths, 1–1000 operations) are checked before anything else.
+- Hand-offs written into the plan: upload-session versions → F-4.4, quotas and the file-size limit at commit → F-4.8, idempotency-key cleanup → F-4.7, mounts and shared scopes → F-6.3.
+- Mutation-checked: 22 of 22 caught. One survived at first: the manifest-hash check was masked, because the only test that changed the hash also broke the signature. A test now has a client consistently sign a hash that isn't the root's.
+**Problems found and fixed:**
+- Restoring a folder in place when its name had been taken crashed with a unique-index error instead of reporting `NAME_TAKEN`, because the subtree was restored before the checks ran. It now checks first, places the node while it's still in trash, then restores.
+- The first full check failed with "too many clients": the whole suite (every project in parallel, a database and pool per test class) plus the 50-way races went past PostgreSQL's default 100 connections. The dev stack (`compose.yaml`) and CI now start PostgreSQL with `max_connections=300`.
+**Next:** F-4.4 upload/download coordination (deps F-4.2 ✓, F-2.7 ✓).
