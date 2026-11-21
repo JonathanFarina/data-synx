@@ -21,8 +21,15 @@ internal sealed class FileSystemStoreStartup(FileSystemStoreCatalog catalog) : I
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
-/// <summary>The file-system stores this process serves, by ID.</summary>
-public sealed class FileSystemStoreCatalog(IEnumerable<FileSystemBlobStore> stores)
+/// <summary>Somewhere the ticket endpoint can find file-system stores: configuration, or the admin store registry (F-2.7).</summary>
+public interface IFileSystemStoreSource
+{
+    /// <summary>The store with this ID, or null.</summary>
+    FileSystemBlobStore? Find(string id);
+}
+
+/// <summary>The file-system stores this process serves from configuration, by ID.</summary>
+public sealed class FileSystemStoreCatalog(IEnumerable<FileSystemBlobStore> stores) : IFileSystemStoreSource
 {
     private readonly Dictionary<StoreId, FileSystemBlobStore> _stores = stores.ToDictionary(s => s.Id);
 
@@ -62,6 +69,7 @@ public static class FileSystemBlobEndpoints
             new FileSystemBlobStore(
                 child.Get<FileSystemStoreOptions>() ?? throw new InvalidOperationException($"Invalid file-system store settings at '{child.Path}'."),
                 sp.GetService<TimeProvider>())).ToList()));
+        services.AddSingleton<IFileSystemStoreSource>(sp => sp.GetRequiredService<FileSystemStoreCatalog>());
         services.AddHostedService<FileSystemStoreStartup>();
         return services;
     }
@@ -78,11 +86,11 @@ public static class FileSystemBlobEndpoints
         return endpoints.MapMethods("/blob/fs/{storeId}", ["PUT", "GET"], HandleAsync);
     }
 
-    private static async Task HandleAsync(HttpContext c, string storeId, FileSystemStoreCatalog catalog)
+    private static async Task HandleAsync(HttpContext c, string storeId, IEnumerable<IFileSystemStoreSource> sources)
     {
         // Ticket responses must never be cached by proxies or browsers.
         c.Response.Headers.CacheControl = "no-store";
-        var store = catalog.Find(storeId);
+        var store = sources.Select(s => s.Find(storeId)).FirstOrDefault(s => s is not null);
         var authorization = c.Request.Headers.Authorization.ToString();
         var token = authorization.StartsWith(AuthorizationScheme + " ", StringComparison.Ordinal) ? authorization[(AuthorizationScheme.Length + 1)..] : null;
         var grant = store?.VerifyTicket(token);

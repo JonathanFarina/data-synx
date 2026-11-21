@@ -45,8 +45,9 @@ chunks(account_id, chunk_id, pack_id, offset, length, refcount, pinned_until,
        PRIMARY KEY(account_id, chunk_id))
 packs(pack_id, account_id, size_bytes, live_bytes, state, created_at)
 pack_locations(pack_id, store_id, object_key, state, verified_at)
-stores(id, provider, display_name, config jsonb, enc_credentials, state, probed_at)   -- admin-managed
-storage_profiles(id, name, write_store_id, is_default)
+stores(id, provider, display_name, settings jsonb, credentials_enc, version, disabled_at,
+       last_probe_at, last_probe_ok, updated_by)          -- admin-managed (F-2.7, D-46)
+storage_profiles(id, display_name, write_store_id, is_default)  -- also tiers/accounts.storage_profile_id
 shares(id, owner_account_id, node_id, recipient_account_id NULL, recipient_email_ci,
        permission, can_reshare, sealed_grant, grant_sig, status, expires_at, created_at, revoked_at)
 mounts(account_id, mount_node_id, share_id)              -- where a received share appears
@@ -134,11 +135,12 @@ Rate limits per IP and per account (login, PreLogin, register). Exponential lock
 - **Network restriction:** `Admin:AllowedNetworks` (CIDR list, e.g. a VPN) limits sign-in, setup and every admin call.
 - **Roles:**
   - **support** finds users and reads account details and usage;
-  - **operator** also suspends and unsuspends (ending the user's sessions at once and showing in their security log), sets quota overrides and tiers, manages tiers, flips feature flags and exports usage (streamed CSV or JSON);
+  - **operator** also suspends and unsuspends (ending the user's sessions at once and showing in their security log), sets quota overrides and tiers, manages tiers, flips feature flags, exports usage (streamed CSV or JSON), and manages stores and storage profiles (F-2.7, [runbook](../runbooks/stores-and-profiles.md));
   - **owner** also creates, re-roles, disables and resets admins. No change may leave zero active owners.
 - **Feature flags** (`feature_flags`): a stored value overrides the configured default. `registration.open` (open sign-up, D-19) is the first.
-- **Admin audit trail** (`admin_audit`): every admin call, with target (`account:…`, `tier:…`, `admin:…`, `flag:…`), outcome (ok, denied, failed), details (e.g. a suspension reason or a search query) and network prefix. Calls refused for lack of role are recorded as `denied.<method>`. Owners page through it with `ListAdminAudit`.
-- **Moved:** store and profile management to F-2.7, link takedown to F-6.7. The admin console UI is F-7.3.
+- **Admin audit trail** (`admin_audit`): every admin call, with target (`account:…`, `tier:…`, `admin:…`, `flag:…`, `store:…`, `profile:…`), outcome (ok, denied, failed), details (e.g. a suspension reason or a search query) and network prefix. Calls refused for lack of role are recorded as `denied.<method>`. Owners page through it with `ListAdminAudit`.
+- **Stores and profiles (F-2.7, D-46):** `ListStores`, `AddStore`, `UpdateStore`, `ProbeStore`, `SetStoreDisabled`, `ListStorageProfiles`, `UpsertStorageProfile`, `DeleteStorageProfile`, `SetTierStorageProfile`, `SetUserStorageProfile`. Credentials go in, never come out (only their key names are listed). Targets are `store:…` and `profile:…`; an add or update records the provider, the plain settings, which credential keys were set, and the probe's first error.
+- **Moved:** link takedown to F-6.7. The admin console UI is F-7.3.
 
 ## 4. Deployment (cloud-agnostic, D-29)
 

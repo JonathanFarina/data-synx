@@ -4,6 +4,7 @@ using DataSynx.Data;
 using DataSynx.Data.Usage;
 using DataSynx.Hosting;
 using DataSynx.Mail;
+using DataSynx.Storage.Registry;
 using DataSynx.Secrets;
 using DataSynx.Storage.FileSystem;
 using Microsoft.Extensions.Options;
@@ -21,6 +22,7 @@ builder.Services.AddDataSynxMail(builder.Configuration.GetSection("Email"), runD
 // File-system stores (development and self-hosting) from configuration. The admin-managed store
 // registry (F-2.7) replaces this for production stores.
 builder.Services.AddFileSystemBlobStores(builder.Configuration.GetSection("Storage:FileSystem"));
+builder.Services.AddStoreRegistry(); // admin-managed stores and profiles (F-2.7), hot-reloaded on every instance
 
 // Accounts.
 builder.Services.AddOptions<RegistrationOptions>().Bind(builder.Configuration.GetSection("Registration"));

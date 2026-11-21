@@ -160,6 +160,23 @@ In CI the suite runs against real emulators: **SeaweedFS** (S3, D-33), **Azurite
 - **Migration** between stores (e.g. moving an account from Azure to an on-prem S3-compatible store) is an admin-triggered background copy of ciphertext, followed by a location switch. No decryption, no client involvement.
 - *Backlog:* keeping a live replica in a second store with automatic read failover. The `pack_locations` model already allows several locations per pack.
 
+**As built (F-2.7, D-46).**
+- **Definitions.** A store is a provider (`s3`, `azure_blob`, `gcs`, `file_system`), plain settings and secret credentials, both JSON objects with fixed snake_case keys:
+
+  | Provider | Settings (* required) | Credentials |
+  |---|---|---|
+  | S3 / S3-compatible | `bucket`*, `region`, `service_url`, `force_path_style`, `key_prefix`, `use_sha256_checksum`, `max_ticket_ttl_seconds`, `list_page_size` | `access_key_id` + `secret_access_key`, or none (the host's credential chain) |
+  | Azure Blob | `service_url`*, `account_name`*, `container`*, `key_prefix`, `max_ticket_ttl_seconds`, `list_page_size`, `block_bytes` | `account_key`* |
+  | GCS | `bucket`*, `endpoint`, `unauthenticated_server_access` (emulators only), `key_prefix`, `max_ticket_ttl_seconds`, `list_page_size` | `service_account_json`* |
+  | File system | `root`*, `public_base_url`*, `max_ticket_ttl_seconds`, `max_object_bytes` | `signing_key`* (base64, ≥ 32 bytes) |
+
+  Unknown keys, secrets in the settings and wrong types are refused, with errors that name the field and never echo a value.
+- **Probe.** Before anything is saved: write, head, read, list, tickets, delete, under `datasynx-probe/`, 20 s per step; the object is always cleaned up. A failed probe saves nothing and returns each step's result.
+- **Hot reload.** A trigger on `stores` and `storage_profiles` sends `NOTIFY dsx_storage_changed`; every instance's listener reloads on it and at least every 60 s. Only changed versions are rebuilt; replaced instances are disposed after 3 minutes.
+- **Resolution.** New data for an account goes to its profile's store: the account's own profile, else its tier's, else the default. A disabled store is never chosen for writes but keeps serving reads.
+- **Proof.** The full conformance suite runs against stores created this way (admin call → probe → encrypted row → default profile → a real account's resolved write store) on SeaweedFS, Azurite, fake-gcs-server and the local file system. The end-to-end client suite against each provider follows with F-4.4 and Phase 5, which build the upload path it needs.
+- **Operations:** see `docs/runbooks/stores-and-profiles.md`.
+
 ### 2.5 Credentials
 Provider credentials come only from the admin-managed store registry (encrypted at rest), or from the host's workload identity (AWS IAM role, Azure Managed Identity, GCP Workload Identity) where available. In development they come from `dotnet user-secrets` or a git-ignored `.env`. **Never** from source code. CI runs secret scanning (gitleaks), and a committed credential fails the build. (The legacy repo contains hard-coded AWS, GCP and SSH credentials. See the assessment.)
 

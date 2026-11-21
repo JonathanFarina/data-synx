@@ -858,6 +858,7 @@
           "DataSynx.Storage.Azure": "[1.0.0, )",
           "DataSynx.Storage.FileSystem": "[1.0.0, )",
           "DataSynx.Storage.Gcs": "[1.0.0, )",
+          "DataSynx.Storage.Registry": "[1.0.0, )",
           "DataSynx.Storage.S3": "[1.0.0, )",
           "Grpc.AspNetCore": "[2.84.0, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )"
@@ -954,6 +955,19 @@
           "DataSynx.Core": "[1.0.0, )",
           "DataSynx.Storage": "[1.0.0, )",
           "Google.Cloud.Storage.V1": "[5.0.0, )"
+        }
+      },
+      "datasynx.storage.registry": {
+        "type": "Project",
+        "dependencies": {
+          "DataSynx.Core": "[1.0.0, )",
+          "DataSynx.Data": "[1.0.0, )",
+          "DataSynx.Secrets": "[1.0.0, )",
+          "DataSynx.Storage": "[1.0.0, )",
+          "DataSynx.Storage.Azure": "[1.0.0, )",
+          "DataSynx.Storage.FileSystem": "[1.0.0, )",
+          "DataSynx.Storage.Gcs": "[1.0.0, )",
+          "DataSynx.Storage.S3": "[1.0.0, )"
         }
       },
       "datasynx.storage.s3": {

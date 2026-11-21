@@ -18,6 +18,8 @@ table recovery_challenges
 table schema_migrations
 table server_secrets
 table sessions
+table storage_profiles
+table stores
 table tiers
 table usage_current
 table usage_daily
@@ -47,6 +49,7 @@ column accounts.deletion_requested_at timestamp with time zone
 column accounts.created_at timestamp with time zone not null default now()
 column accounts.updated_at timestamp with time zone not null default now()
 column accounts.tier_id text not null default 'default'::text
+column accounts.storage_profile_id text
 column admin_audit.id bigint not null identity a
 column admin_audit.admin_id uuid
 column admin_audit.action text not null
@@ -190,6 +193,24 @@ column sessions.replaced_at timestamp with time zone
 column sessions.revoked_at timestamp with time zone
 column sessions.revoke_reason smallint
 column sessions.replaced_by uuid
+column storage_profiles.id text not null
+column storage_profiles.display_name text not null
+column storage_profiles.write_store_id text not null
+column storage_profiles.is_default boolean not null default false
+column storage_profiles.created_at timestamp with time zone not null default now()
+column storage_profiles.updated_at timestamp with time zone not null default now()
+column stores.id text not null
+column stores.provider smallint not null
+column stores.display_name text not null
+column stores.settings jsonb not null
+column stores.credentials_enc bytea
+column stores.version integer not null default 1
+column stores.disabled_at timestamp with time zone
+column stores.last_probe_at timestamp with time zone
+column stores.last_probe_ok boolean
+column stores.created_at timestamp with time zone not null default now()
+column stores.updated_at timestamp with time zone not null default now()
+column stores.updated_by uuid
 column tiers.id text not null
 column tiers.display_name text not null
 column tiers.quota_bytes bigint
@@ -198,6 +219,7 @@ column tiers.max_file_bytes bigint
 column tiers.version_retention_days integer not null default 30
 column tiers.created_at timestamp with time zone not null default now()
 column tiers.updated_at timestamp with time zone not null default now()
+column tiers.storage_profile_id text
 column usage_current.account_id uuid not null
 column usage_current.logical_bytes bigint not null default 0
 column usage_current.physical_bytes bigint not null default 0
@@ -243,6 +265,7 @@ constraint accounts.accounts_root_folder_generation_check CHECK (root_folder_gen
 constraint accounts.accounts_root_folder_generation_not_null NOT NULL root_folder_generation
 constraint accounts.accounts_root_folder_id_key UNIQUE (root_folder_id)
 constraint accounts.accounts_root_folder_id_not_null NOT NULL root_folder_id
+constraint accounts.accounts_storage_profile_id_fkey FOREIGN KEY (storage_profile_id) REFERENCES storage_profiles(id)
 constraint accounts.accounts_tier_id_fkey FOREIGN KEY (tier_id) REFERENCES tiers(id) ON UPDATE CASCADE
 constraint accounts.accounts_tier_id_not_null NOT NULL tier_id
 constraint accounts.accounts_updated_at_not_null NOT NULL updated_at
@@ -453,6 +476,31 @@ constraint sessions.sessions_refresh_hash_not_null NOT NULL refresh_hash
 constraint sessions.sessions_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES sessions(id) ON DELETE SET NULL
 constraint sessions.sessions_replaced_consistent CHECK ((replaced_at IS NULL) = (replaced_by IS NULL))
 constraint sessions.sessions_revoke_reason_check CHECK (revoke_reason >= 1 AND revoke_reason <= 10)
+constraint storage_profiles.storage_profiles_created_at_not_null NOT NULL created_at
+constraint storage_profiles.storage_profiles_display_name_check CHECK (char_length(display_name) >= 1 AND char_length(display_name) <= 100)
+constraint storage_profiles.storage_profiles_display_name_not_null NOT NULL display_name
+constraint storage_profiles.storage_profiles_id_check CHECK (id ~ '^[a-z][a-z0-9-]{0,62}$'::text)
+constraint storage_profiles.storage_profiles_id_not_null NOT NULL id
+constraint storage_profiles.storage_profiles_is_default_not_null NOT NULL is_default
+constraint storage_profiles.storage_profiles_pkey PRIMARY KEY (id)
+constraint storage_profiles.storage_profiles_updated_at_not_null NOT NULL updated_at
+constraint storage_profiles.storage_profiles_write_store_id_fkey FOREIGN KEY (write_store_id) REFERENCES stores(id)
+constraint storage_profiles.storage_profiles_write_store_id_not_null NOT NULL write_store_id
+constraint stores.stores_created_at_not_null NOT NULL created_at
+constraint stores.stores_credentials_enc_check CHECK (credentials_enc IS NULL OR octet_length(credentials_enc) >= 32 AND octet_length(credentials_enc) <= 70000)
+constraint stores.stores_display_name_check CHECK (char_length(display_name) >= 1 AND char_length(display_name) <= 100)
+constraint stores.stores_display_name_not_null NOT NULL display_name
+constraint stores.stores_id_check CHECK (id ~ '^[a-z][a-z0-9-]{0,62}$'::text)
+constraint stores.stores_id_not_null NOT NULL id
+constraint stores.stores_pkey PRIMARY KEY (id)
+constraint stores.stores_provider_check CHECK (provider >= 1 AND provider <= 4)
+constraint stores.stores_provider_not_null NOT NULL provider
+constraint stores.stores_settings_check CHECK (jsonb_typeof(settings) = 'object'::text)
+constraint stores.stores_settings_not_null NOT NULL settings
+constraint stores.stores_updated_at_not_null NOT NULL updated_at
+constraint stores.stores_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES admins(id) ON DELETE SET NULL
+constraint stores.stores_version_check CHECK (version >= 1)
+constraint stores.stores_version_not_null NOT NULL version
 constraint tiers.tiers_created_at_not_null NOT NULL created_at
 constraint tiers.tiers_display_name_check CHECK (char_length(display_name) >= 1 AND char_length(display_name) <= 100)
 constraint tiers.tiers_display_name_not_null NOT NULL display_name
@@ -463,6 +511,7 @@ constraint tiers.tiers_pkey PRIMARY KEY (id)
 constraint tiers.tiers_quota_basis_check CHECK (quota_basis = ANY (ARRAY[1, 2]))
 constraint tiers.tiers_quota_basis_not_null NOT NULL quota_basis
 constraint tiers.tiers_quota_bytes_check CHECK (quota_bytes IS NULL OR quota_bytes >= 0)
+constraint tiers.tiers_storage_profile_id_fkey FOREIGN KEY (storage_profile_id) REFERENCES storage_profiles(id)
 constraint tiers.tiers_updated_at_not_null NOT NULL updated_at
 constraint tiers.tiers_version_retention_days_check CHECK (version_retention_days >= 1 AND version_retention_days <= 3650)
 constraint tiers.tiers_version_retention_days_not_null NOT NULL version_retention_days
@@ -529,6 +578,9 @@ index CREATE INDEX sessions_account_idx ON public.sessions USING btree (account_
 index CREATE INDEX sessions_family_idx ON public.sessions USING btree (family_id)
 index CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
 index CREATE UNIQUE INDEX sessions_refresh_hash_key ON public.sessions USING btree (refresh_hash)
+index CREATE UNIQUE INDEX storage_profiles_pkey ON public.storage_profiles USING btree (id)
+index CREATE UNIQUE INDEX storage_profiles_single_default ON public.storage_profiles USING btree (is_default) WHERE is_default
+index CREATE UNIQUE INDEX stores_pkey ON public.stores USING btree (id)
 index CREATE UNIQUE INDEX tiers_pkey ON public.tiers USING btree (id)
 index CREATE UNIQUE INDEX usage_current_pkey ON public.usage_current USING btree (account_id)
 index CREATE INDEX usage_daily_day_idx ON public.usage_daily USING btree (day)

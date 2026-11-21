@@ -7,7 +7,7 @@ Admins run the service: finding and suspending users, quotas and tiers, feature 
 | Role | Can |
 |------|-----|
 | **support** | Search users; read account details (email, tier, quota, usage, devices, two-factor on/off) and daily usage. |
-| **operator** | Everything support can, plus suspend or unsuspend users, set quota overrides and tiers, manage tiers, flip feature flags, export usage. |
+| **operator** | Everything support can, plus suspend or unsuspend users, set quota overrides and tiers, manage tiers, flip feature flags, export usage, and manage stores and storage profiles ([runbook](stores-and-profiles.md)). |
 | **owner** | Everything, plus create, re-role, disable and reset admins, and read the admin audit trail. There is always at least one active owner. |
 
 ## Create the first owner

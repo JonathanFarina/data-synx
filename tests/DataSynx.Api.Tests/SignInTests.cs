@@ -27,6 +27,7 @@ public sealed partial class SignInTests : IAsyncLifetime
     private readonly SmtpSink _smtp = new();
     private readonly ManualTime _time = new();
     private readonly List<IDisposable> _disposables = [];
+    private readonly List<string> _cleanupDirectories = [];
     private readonly string _keyring = DataSynx.Secrets.LocalKeyringProvider.NewKeyringJson("test");
     private PostgresTestDatabase _db = null!;
     private WebApplicationFactory<Program> _factory = null!;
@@ -54,6 +55,10 @@ public sealed partial class SignInTests : IAsyncLifetime
         await _factory.DisposeAsync();
         await _db.DisposeAsync();
         await _smtp.DisposeAsync();
+        foreach (var dir in _cleanupDirectories.Where(Directory.Exists))
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     private static GrpcChannel Channel(WebApplicationFactory<Program> f) =>

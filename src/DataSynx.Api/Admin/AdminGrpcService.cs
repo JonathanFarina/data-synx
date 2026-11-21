@@ -3,6 +3,7 @@ using DataSynx.Api.Accounts;
 using DataSynx.Data.Admin;
 using DataSynx.Data.Usage;
 using DataSynx.Protocol.Admin.V1;
+using DataSynx.Storage.Registry;
 using Google.Protobuf;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
@@ -16,7 +17,7 @@ namespace DataSynx.Api.Admin;
 /// of user data included; calls refused for lack of role are recorded by <see cref="AdminDenialAuditor"/>.
 /// Admins see account metadata and byte counts only: never content, names or keys.
 /// </summary>
-public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminAudit audit, AdminOptions options, FeatureFlags flags, UsageMeter meter, AuditLog userAudit, TimeProvider time) : AdminService.AdminServiceBase
+public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminAudit audit, AdminOptions options, FeatureFlags flags, UsageMeter meter, AuditLog userAudit, StoreAdministration stores, TimeProvider time) : AdminService.AdminServiceBase
 {
     private static readonly Empty Done = new();
 
@@ -162,6 +163,12 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
             details.QuotaBytes = (ulong)q;
         }
 
+        await r.DisposeAsync().ConfigureAwait(false);
+        if (await StoreRegistry.ResolveProfileAsync(db, accountId, context.CancellationToken).ConfigureAwait(false) is { } profile)
+        {
+            (details.StorageProfileId, details.WriteStoreId, details.StorageProfileSource) = profile;
+        }
+
         await Audit(context, "users.get", Target("account", accountId)).ConfigureAwait(false);
         return details;
     }
@@ -292,7 +299,7 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
     public override async Task<ListTiersResponse> ListTiers(Empty request, ServerCallContext context)
     {
         await using var cmd = db.CreateCommand("""
-            SELECT t.id, t.display_name, t.quota_bytes, t.quota_basis, t.max_file_bytes, t.version_retention_days, (SELECT count(*) FROM accounts a WHERE a.tier_id = t.id)
+            SELECT t.id, t.display_name, t.quota_bytes, t.quota_basis, t.max_file_bytes, t.version_retention_days, (SELECT count(*) FROM accounts a WHERE a.tier_id = t.id), coalesce(t.storage_profile_id, '')
             FROM tiers t ORDER BY t.id
             """);
         var response = new ListTiersResponse();
@@ -300,7 +307,7 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
         {
             while (await r.ReadAsync(context.CancellationToken).ConfigureAwait(false))
             {
-                var t = new Tier { Id = r.GetString(0), DisplayName = r.GetString(1), QuotaBasis = (uint)r.GetInt16(3), VersionRetentionDays = (uint)r.GetInt32(5), Accounts = (ulong)r.GetInt64(6) };
+                var t = new Tier { Id = r.GetString(0), DisplayName = r.GetString(1), QuotaBasis = (uint)r.GetInt16(3), VersionRetentionDays = (uint)r.GetInt32(5), Accounts = (ulong)r.GetInt64(6), StorageProfileId = r.GetString(7) };
                 if (!r.IsDBNull(2))
                 {
                     t.QuotaBytes = (ulong)r.GetInt64(2);
@@ -412,6 +419,201 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
         }
 
         await Audit(context, "usage.export", account is { } a ? Target("account", a) : null, details: new { from = request.From, to = request.To, format = format.ToString().ToLowerInvariant() }).ConfigureAwait(false);
+    }
+
+    // ---- Stores and storage profiles (operator+) ----
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<ListStoresResponse> ListStores(Empty request, ServerCallContext context)
+    {
+        var response = new ListStoresResponse();
+        foreach (var st in await stores.ListAsync(context.CancellationToken).ConfigureAwait(false))
+        {
+            var p = new Store { Id = st.Id, Provider = (Protocol.Admin.V1.StoreProvider)(short)st.Provider, DisplayName = st.DisplayName, SettingsJson = st.Settings.ToJsonString(), Version = (uint)st.Version, Disabled = st.Disabled, LastProbeUnixSeconds = st.LastProbeAt?.ToUnixTimeSeconds() ?? 0, LoadError = st.LoadError ?? string.Empty };
+            p.CredentialKeys.AddRange(st.CredentialKeys);
+            if (st.LastProbeOk is { } ok)
+            {
+                p.LastProbeOk = ok;
+            }
+
+            response.Stores.Add(p);
+        }
+
+        await Audit(context, "stores.list", null).ConfigureAwait(false);
+        return response;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<StoreChangeResponse> AddStore(AddStoreRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var target = "store:" + request.Id;
+        var spec = new StoreSpec(request.Id, (Storage.Registry.StoreProvider)(short)request.Provider, JsonObjectOf(request.SettingsJson, "settings_json") ?? [], JsonObjectOf(request.CredentialsJson, "credentials_json"));
+        var (probe, saved) = await StoreCall(context, "stores.add", target, () => stores.AddAsync(spec, request.DisplayName, AdminAuthenticationHandler.Principal(context).AdminId, context.CancellationToken)).ConfigureAwait(false);
+        await Audit(context, "stores.add", target, saved ? AdminAudit.Outcome.Ok : AdminAudit.Outcome.Failed,
+            new { provider = request.Provider.ToString(), settings = spec.Settings.ToJsonString(), credential_keys = spec.Credentials?.Select(k => k.Key).ToArray(), probe = probe.FirstError }).ConfigureAwait(false);
+        return new StoreChangeResponse { Saved = saved, Probe = ToProto(probe) };
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<StoreChangeResponse> UpdateStore(UpdateStoreRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var target = "store:" + request.Id;
+        var settings = request.HasSettingsJson ? JsonObjectOf(request.SettingsJson, "settings_json") ?? [] : null;
+        var credentials = request.HasCredentialsJson ? JsonObjectOf(request.CredentialsJson, "credentials_json") ?? [] : null;
+        var (probe, saved) = await StoreCall(context, "stores.update", target, () => stores.UpdateAsync(request.Id, request.HasDisplayName ? request.DisplayName : null, settings, credentials, AdminAuthenticationHandler.Principal(context).AdminId, context.CancellationToken)).ConfigureAwait(false);
+        await Audit(context, "stores.update", target, saved ? AdminAudit.Outcome.Ok : AdminAudit.Outcome.Failed,
+            new { settings = settings?.ToJsonString(), credentials_replaced = credentials is not null, probe = probe?.FirstError }).ConfigureAwait(false);
+        var response = new StoreChangeResponse { Saved = saved };
+        if (probe is not null)
+        {
+            response.Probe = ToProto(probe);
+        }
+
+        return response;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<ProbeResponse> ProbeStore(StoreRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var probe = await StoreCall(context, "stores.probe", "store:" + request.Id, () => stores.ProbeAsync(request.Id, context.CancellationToken)).ConfigureAwait(false);
+        await Audit(context, "stores.probe", "store:" + request.Id, details: new { ok = probe.Ok, probe = probe.FirstError }).ConfigureAwait(false);
+        return ToProto(probe);
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<Empty> SetStoreDisabled(SetStoreDisabledRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var action = request.Disabled ? "stores.disable" : "stores.enable";
+        await StoreCall(context, action, "store:" + request.Id, async () =>
+        {
+            await stores.SetDisabledAsync(request.Id, request.Disabled, AdminAuthenticationHandler.Principal(context).AdminId, context.CancellationToken).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        await Audit(context, action, "store:" + request.Id).ConfigureAwait(false);
+        return Done;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<ListStorageProfilesResponse> ListStorageProfiles(Empty request, ServerCallContext context)
+    {
+        var response = new ListStorageProfilesResponse();
+        response.Profiles.AddRange((await stores.ListProfilesAsync(context.CancellationToken).ConfigureAwait(false))
+            .Select(p => new StorageProfile { Id = p.Id, DisplayName = p.DisplayName, WriteStoreId = p.WriteStoreId, IsDefault = p.IsDefault, Tiers = (ulong)p.Tiers, Accounts = (ulong)p.Accounts }));
+        await Audit(context, "profiles.list", null).ConfigureAwait(false);
+        return response;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<Empty> UpsertStorageProfile(StorageProfile request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var target = "profile:" + request.Id;
+        await StoreCall(context, "profiles.upsert", target, async () =>
+        {
+            await stores.UpsertProfileAsync(request.Id, request.DisplayName, request.WriteStoreId, request.IsDefault, context.CancellationToken).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        await Audit(context, "profiles.upsert", target, details: new { write_store = request.WriteStoreId, is_default = request.IsDefault }).ConfigureAwait(false);
+        return Done;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<Empty> DeleteStorageProfile(StorageProfileRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await StoreCall(context, "profiles.delete", "profile:" + request.Id, async () =>
+        {
+            await stores.DeleteProfileAsync(request.Id, context.CancellationToken).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        await Audit(context, "profiles.delete", "profile:" + request.Id).ConfigureAwait(false);
+        return Done;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<Empty> SetTierStorageProfile(SetTierStorageProfileRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var profile = request.ProfileId.Length == 0 ? null : request.ProfileId;
+        await StoreCall(context, "tiers.set_profile", "tier:" + request.TierId, async () =>
+        {
+            await stores.SetTierProfileAsync(request.TierId, profile, context.CancellationToken).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        await Audit(context, "tiers.set_profile", "tier:" + request.TierId, details: new { profile }).ConfigureAwait(false);
+        return Done;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<Empty> SetUserStorageProfile(SetUserStorageProfileRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var accountId = await AccountAsync(context, "users.set_profile", request.AccountId).ConfigureAwait(false);
+        var profile = request.ProfileId.Length == 0 ? null : request.ProfileId;
+        await StoreCall(context, "users.set_profile", Target("account", accountId), async () =>
+        {
+            await stores.SetAccountProfileAsync(accountId, profile, context.CancellationToken).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        await Audit(context, "users.set_profile", Target("account", accountId), details: new { profile }).ConfigureAwait(false);
+        return Done;
+    }
+
+    private static ProbeResponse ToProto(ProbeResult probe)
+    {
+        var p = new ProbeResponse { Ok = probe.Ok };
+        p.Steps.AddRange(probe.Steps.Select(s => new Protocol.Admin.V1.ProbeStep { Name = s.Name, Ok = s.Ok, Milliseconds = (ulong)s.Milliseconds, Error = s.Error ?? string.Empty }));
+        return p;
+    }
+
+    private static System.Text.Json.Nodes.JsonObject? JsonObjectOf(string json, string field)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw Invalid(field + " must be a JSON object.");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw Invalid(field + " isn't valid JSON."); // the parser's message could quote the (secret) input, so it isn't passed on
+        }
+    }
+
+    /// <summary>Runs a registry call, turning refusals into gRPC errors and recording failures.</summary>
+    private async Task<T> StoreCall<T>(ServerCallContext context, string action, string target, Func<Task<T>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (StoreConfigurationException e)
+        {
+            await Audit(context, action, target, AdminAudit.Outcome.Failed, new { error = e.Message }).ConfigureAwait(false);
+            throw Invalid(e.Message);
+        }
+        catch (StoreAdminException e)
+        {
+            await Audit(context, action, target, AdminAudit.Outcome.Failed, new { error = e.Message }).ConfigureAwait(false);
+            throw new RpcException(new Status(e.Reason == StoreAdminRefusal.NotFound ? StatusCode.NotFound : StatusCode.FailedPrecondition, e.Message));
+        }
     }
 
     // ---- Admins (owner) ----

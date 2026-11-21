@@ -104,6 +104,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Profiles map stores to tiers or accounts, with a default profile.
   - The admin API calls for stores and profiles (`AdminService`, operator+, audited like every admin call) arrive here, moved from F-3.10 because the registry doesn't exist before this item.
   - Switching an account's profile to another provider changes **no** client or API code (proven by running the E2E suite against each provider).
+  - *Status (Session 26):* built and tested: stores in the database with strict per-provider settings and envelope-encrypted credentials; a probe (write, head, read, list, tickets, delete) before every save, with S3 checksum discovery; hot reload in every instance via `NOTIFY` plus a 60 s fallback, rebuilding only changed stores; disable (never delete); storage profiles with account → tier → default resolution; the ten admin calls, audited (D-46, runbook `stores-and-profiles.md`). The provider-independence criterion is proven one layer down: the full conformance suite runs against stores created through the admin path and resolved for a real account by profile, on SeaweedFS, Azurite, fake-gcs-server and the file system, through the same `IBlobStore` the API uses. The client E2E run against each provider moves to **F-4.4** and Phase 5, which build the upload path it needs.
 - [ ] **F-2.8 Store provisioning guides & reference modules** · deps: F-2.3, F-2.4, F-2.5
   - Documented least-privilege set-up for S3, Azure, GCS and self-hosted S3-compatible stores (SeaweedFS reference; private, SSE, abort-incomplete-multipart lifecycle, access logging), plus optional Terraform modules.
 - [ ] **F-2.9 Workload-identity auth for stores** · deps: F-2.3, F-2.4, F-2.5
@@ -159,11 +160,13 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Atomic multi-op, base-version conflicts, name uniqueness, idempotency keys, moves with key re-wrap. 50-way concurrency test.
 - [ ] **F-4.4 Upload/download coordination** · deps: F-4.2, F-2.7
   - `PrepareUpload` (missing chunks + tickets in one call), `ConfirmPack`, `GetDownloadTickets`, chunk pins, transactional refcounts. `PrepareUpload` refuses accounts whose email isn't verified (`Registration.MayUploadAsync`, F-3.2), proven by a test.
+  - From F-2.7: tickets come from the account's write store (`StoreRegistry.ResolveWriteStoreAsync`), each pack records its store in `pack_locations`, and reads use the recorded store. The upload/download path is proven against each provider (SeaweedFS, Azurite, fake-gcs-server, file system) by switching the account's profile, with no code change.
 - [ ] **F-4.5 Change notifications** · deps: F-4.2
   - `WatchChanges` stream. Fan-out across ≥ 2 API instances via Postgres LISTEN/NOTIFY. p95 < 500 ms.
 - [ ] **F-4.6 Version history, trash & restore** · deps: F-4.3
   - 30-day default retention, configurable per tier.
 - [ ] **F-4.7 GC, compaction & upload janitor** · deps: F-4.4
+  - Workers use the store registry (F-2.7) and listen for its changes like the API.
   - Randomised GC-vs-upload race test: no live chunk is ever lost.
 - [ ] **F-4.8 Quota accounting** · deps: F-4.3, F-3.8
 - [ ] **F-4.9 Scrub worker** · deps: F-4.4

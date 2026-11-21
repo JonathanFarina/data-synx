@@ -10,6 +10,7 @@
     <Project Path="src/DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />
     <Project Path="src/DataSynx.Storage.FileSystem/DataSynx.Storage.FileSystem.csproj" />
     <Project Path="src/DataSynx.Storage.Gcs/DataSynx.Storage.Gcs.csproj" />
+    <Project Path="src/DataSynx.Storage.Registry/DataSynx.Storage.Registry.csproj" />
     <Project Path="src/DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />
     <Project Path="src/DataSynx.Data/DataSynx.Data.csproj" />
     <Project Path="src/DataSynx.Mail/DataSynx.Mail.csproj" />
@@ -34,6 +35,7 @@
     <Project Path="tests/DataSynx.Secrets.Tests/DataSynx.Secrets.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Tests/DataSynx.Storage.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.FileSystem.Tests/DataSynx.Storage.FileSystem.Tests.csproj" />
+    <Project Path="tests/DataSynx.Storage.Registry.Tests/DataSynx.Storage.Registry.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.S3.Tests/DataSynx.Storage.S3.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Azure.Tests/DataSynx.Storage.Azure.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Gcs.Tests/DataSynx.Storage.Gcs.Tests.csproj" />

@@ -31,6 +31,19 @@ service AdminService {
   rpc SetFeatureFlag(SetFeatureFlagRequest) returns (Empty);
   rpc ExportUsage(ExportUsageRequest) returns (stream ExportChunk);      // CSV or JSON, streamed
 
+  // Stores and storage profiles (F-2.7). New and changed stores are probed before they're saved; credentials are
+  // encrypted at rest and never returned. Changes reach every server instance within seconds, without a restart.
+  rpc ListStores(Empty) returns (ListStoresResponse);
+  rpc AddStore(AddStoreRequest) returns (StoreChangeResponse);
+  rpc UpdateStore(UpdateStoreRequest) returns (StoreChangeResponse);
+  rpc ProbeStore(StoreRequest) returns (ProbeResponse);
+  rpc SetStoreDisabled(SetStoreDisabledRequest) returns (Empty);           // disabled: no new writes; data stays readable
+  rpc ListStorageProfiles(Empty) returns (ListStorageProfilesResponse);
+  rpc UpsertStorageProfile(StorageProfile) returns (Empty);
+  rpc DeleteStorageProfile(StorageProfileRequest) returns (Empty);
+  rpc SetTierStorageProfile(SetTierStorageProfileRequest) returns (Empty);
+  rpc SetUserStorageProfile(SetUserStorageProfileRequest) returns (Empty);
+
   // --- Owner ---
   rpc CreateAdmin(CreateAdminRequest) returns (SetupTokenResponse);
   rpc ListAdmins(Empty) returns (ListAdminsResponse);
@@ -122,6 +135,9 @@ message UserDetails {
   bool mfa_enabled = 8;
   int64 suspended_unix_seconds = 9;    // 0 if not suspended
   int64 last_seen_unix_seconds = 10;   // latest device activity; 0 if never
+  string storage_profile_id = 11;      // the profile in force; empty if none applies
+  string storage_profile_source = 12;  // "account", "tier" or "default"
+  string write_store_id = 13;          // where new data goes
 }
 
 message UserUsageRequest {
@@ -166,6 +182,7 @@ message Tier {
   optional uint64 max_file_bytes = 5;
   uint32 version_retention_days = 6;   // 1–3650
   uint64 accounts = 7;                 // read-only: accounts on this tier
+  string storage_profile_id = 8;       // read-only here; set with SetTierStorageProfile
 }
 
 message ListTiersResponse {
@@ -247,3 +264,97 @@ message ListAdminAuditResponse {
   repeated AdminAuditEntry entries = 1;
   string next_page_token = 2;
 }
+
+enum StoreProvider {
+  STORE_PROVIDER_UNSPECIFIED = 0;
+  STORE_PROVIDER_S3 = 1;           // AWS S3 or S3-compatible (SeaweedFS, Ceph RGW, MinIO…)
+  STORE_PROVIDER_AZURE_BLOB = 2;
+  STORE_PROVIDER_GCS = 3;
+  STORE_PROVIDER_FILE_SYSTEM = 4;  // development and self-hosting
+}
+
+message Store {
+  string id = 1;
+  StoreProvider provider = 2;
+  string display_name = 3;
+  string settings_json = 4;               // non-secret settings
+  repeated string credential_keys = 5;    // which credentials are set (never their values)
+  uint32 version = 6;
+  bool disabled = 7;
+  int64 last_probe_unix_seconds = 8;      // 0 if never
+  optional bool last_probe_ok = 9;
+  string load_error = 10;                 // why the definition can't be read (e.g. credentials no longer decrypt); repair with UpdateStore
+}
+
+message ListStoresResponse {
+  repeated Store stores = 1;
+}
+
+message AddStoreRequest {
+  string id = 1;
+  StoreProvider provider = 2;
+  string display_name = 3;
+  string settings_json = 4;      // see the store-registry docs for each provider's keys
+  string credentials_json = 5;   // secret; empty for none (S3 with the host's workload identity)
+}
+
+message UpdateStoreRequest {
+  string id = 1;
+  optional string display_name = 2;
+  optional string settings_json = 3;      // replaces all settings
+  optional string credentials_json = 4;   // replaces all credentials; unset keeps the current ones
+}
+
+message ProbeStep {
+  string name = 1;
+  bool ok = 2;
+  uint64 milliseconds = 3;
+  string error = 4;
+}
+
+message ProbeResponse {
+  bool ok = 1;
+  repeated ProbeStep steps = 2;
+}
+
+message StoreChangeResponse {
+  bool saved = 1;           // false: the probe failed and nothing was changed
+  ProbeResponse probe = 2;  // unset if nothing needed probing (a rename)
+}
+
+message StoreRequest {
+  string id = 1;
+}
+
+message SetStoreDisabledRequest {
+  string id = 1;
+  bool disabled = 2;
+}
+
+message StorageProfile {
+  string id = 1;
+  string display_name = 2;
+  string write_store_id = 3;
+  bool is_default = 4;
+  uint64 tiers = 5;      // read-only
+  uint64 accounts = 6;   // read-only
+}
+
+message ListStorageProfilesResponse {
+  repeated StorageProfile profiles = 1;
+}
+
+message StorageProfileRequest {
+  string id = 1;
+}
+
+message SetTierStorageProfileRequest {
+  string tier_id = 1;
+  string profile_id = 2;   // empty: clear (the default profile applies)
+}
+
+message SetUserStorageProfileRequest {
+  bytes account_id = 1;
+  string profile_id = 2;   // empty: clear (the tier's or the default profile applies)
+}
+

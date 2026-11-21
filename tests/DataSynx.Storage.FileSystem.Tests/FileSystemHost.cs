@@ -75,6 +75,7 @@ internal sealed class FileSystemHost : IStoreUnderTest
         builder.Services.AddSingleton(sp => new FileSystemBlobStore(Options("fs-a", Path.Combine(root, "a"), baseUrl.Value!), time));
         builder.Services.AddSingleton(sp => new FileSystemBlobStore(Options("fs-b", Path.Combine(root, "b"), baseUrl.Value!), time));
         builder.Services.AddSingleton<FileSystemStoreCatalog>();
+        builder.Services.AddSingleton<IFileSystemStoreSource>(sp => sp.GetRequiredService<FileSystemStoreCatalog>());
         var app = builder.Build();
         app.MapFileSystemBlobEndpoints();
 
