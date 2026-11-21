@@ -29,6 +29,9 @@ public static class SecretPurposes
     /// <summary>An account's TOTP secret (F-3.4); stored in <c>mfa_totp</c>, enveloped with this purpose.</summary>
     public static string TotpSecret(Guid accountId) => "mfa-totp:" + accountId.ToString("D");
 
+    /// <summary>An admin's TOTP secret (F-3.10).</summary>
+    public static string AdminTotpSecret(Guid adminId) => "admin-totp:" + adminId.ToString("D");
+
     /// <summary>Prefix of every token-signing key's purpose.</summary>
     public const string TokenSigningKeyPrefix = "token-signing-key:";
 

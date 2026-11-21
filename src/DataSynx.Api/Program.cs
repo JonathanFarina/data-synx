@@ -1,4 +1,5 @@
 using DataSynx.Api.Accounts;
+using DataSynx.Api.Admin;
 using DataSynx.Data;
 using DataSynx.Data.Usage;
 using DataSynx.Hosting;
@@ -56,10 +57,12 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
         o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network.Contains('/', StringComparison.Ordinal) ? network : network + (network.Contains(':', StringComparison.Ordinal) ? "/128" : "/32")));
     }
 });
+builder.Services.AddSingleton(sp => new FeatureFlags(sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), sp.GetRequiredService<IOptions<RegistrationOptions>>().Value));
 builder.Services.AddSingleton(sp => new Registration(
     sp.GetRequiredService<Npgsql.NpgsqlDataSource>(),
     sp.GetRequiredService<AuthPepper>(),
     sp.GetRequiredService<AuditLog>(),
+    sp.GetRequiredService<FeatureFlags>(),
     sp.GetRequiredService<IOptions<RegistrationOptions>>().Value,
     sp.GetRequiredService<IOptions<AppOptions>>().Value,
     sp.GetRequiredService<TimeProvider>()));
@@ -80,9 +83,22 @@ builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<AccountKeyChanges>();
 builder.Services.AddSingleton<DeviceManagement>();
 builder.Services.AddDataSynxUsageMetering(builder.Configuration.GetSection("Usage"), runSnapshots: false);
+
+// Admins (F-3.10): separate principals, sessions, roles and audit trail.
+builder.Services.AddOptions<AdminOptions>().Bind(builder.Configuration.GetSection("Admin"))
+    .Validate(o => o.SessionIdleTimeout > TimeSpan.Zero && o.SessionMaxLifetime >= o.SessionIdleTimeout, "Admin session timeouts are inconsistent.")
+    .Validate(o => o.AllowedNetworks.All(n => System.Net.IPNetwork.TryParse(n, out _)), "Admin:AllowedNetworks must be CIDR ranges.")
+    .Validate(o => o.PasswordKdfMemoryKiB >= 64 * 1024 && o.PasswordKdfIterations >= 2, "Admin password KDF settings are below the floor.")
+    .ValidateOnStart();
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AdminOptions>>().Value);
+builder.Services.AddSingleton<AdminAudit>();
+builder.Services.AddSingleton<AdminAuth>();
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, AdminDenialAuditor>();
+
 builder.Services.AddAuthentication(AccessTokenAuthenticationHandler.SchemeName)
-    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null)
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AdminAuthenticationHandler>(AdminAuthenticationHandler.SchemeName, null);
+builder.Services.AddAuthorization(AdminPolicies.Add);
 builder.Services.AddGrpc(o => o.Interceptors.Add<AbuseInterceptor>());
 
 var app = builder.Build();
@@ -98,6 +114,7 @@ app.MapVerifyEmailEndpoints();
 app.MapGrpcService<AccountGrpcService>();
 app.MapGrpcService<DeviceGrpcService>();
 app.MapGrpcService<QuotaGrpcService>();
+app.MapGrpcService<AdminGrpcService>();
 
 await app.RunAsync().ConfigureAwait(false);
 

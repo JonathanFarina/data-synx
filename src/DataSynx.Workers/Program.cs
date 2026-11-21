@@ -14,6 +14,14 @@ if (args.Length > 0 && args[0] == "export-usage")
     return await UsageExportCommand.RunAsync(args[1..]).ConfigureAwait(false);
 }
 
+// `DataSynx.Workers create-admin --email <address> --name "<display name>" [--role owner|operator|support]` creates an
+// admin and prints a one-time setup token (24 h). This is how the first owner is created; later admins can be created
+// by an owner through the admin API.
+if (args.Length > 0 && args[0] == "create-admin")
+{
+    return await CreateAdminCommand.RunAsync(args[1..]).ConfigureAwait(false);
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.AddDataSynxDefaults("datasynx-workers");
 
@@ -67,3 +75,56 @@ internal static class UsageExportCommand
         return 0;
     }
 }
+
+/// <summary>The <c>create-admin</c> command.</summary>
+internal static class CreateAdminCommand
+{
+    public static async Task<int> RunAsync(string[] args)
+    {
+        string? Opt(string name)
+        {
+            var i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+
+        var role = (Opt("--role") ?? "owner") switch
+        {
+            "owner" => DataSynx.Data.Admin.AdminRole.Owner,
+            "operator" => DataSynx.Data.Admin.AdminRole.Operator,
+            "support" => DataSynx.Data.Admin.AdminRole.Support,
+            _ => (DataSynx.Data.Admin.AdminRole?)null,
+        };
+        if (Opt("--email") is not { } email || Opt("--name") is not { } name || role is null)
+        {
+            await Console.Error.WriteLineAsync("Usage: create-admin --email <address> --name \"<display name>\" [--role owner|operator|support]").ConfigureAwait(false);
+            return 2;
+        }
+
+        var builder = Host.CreateApplicationBuilder([]);
+        builder.Services.AddDataSynxDatabase(builder.Configuration.GetSection("Database"));
+        using var host = builder.Build();
+        var db = host.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
+        try
+        {
+            var created = await DataSynx.Data.Admin.AdminProvisioning.CreateAsync(db, email, name, role.Value, null, TimeProvider.System, CancellationToken.None).ConfigureAwait(false);
+            await using (var audit = db.CreateCommand("INSERT INTO admin_audit (admin_id, action, target, outcome, details) VALUES (NULL, 'admins.create', @t, 1, @d::jsonb)"))
+            {
+                audit.Parameters.AddWithValue("t", "admin:" + created.AdminId.ToString("D"));
+                audit.Parameters.AddWithValue("d", "{\"via\":\"create-admin command\",\"role\":\"" + role.Value.ToString().ToLowerInvariant() + "\"}");
+                await audit.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            // The token goes to stdout only (never to logs): pass it to the new admin through a trusted channel.
+            Console.WriteLine($"Admin {created.AdminId} created ({role.Value.ToString().ToLowerInvariant()}).");
+            Console.WriteLine($"Setup token (valid until {created.ExpiresAt:u}, shown once):");
+            Console.WriteLine(created.Token);
+            return 0;
+        }
+        catch (DataSynx.Data.Admin.AdminProvisioningException e)
+        {
+            await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
+            return 1;
+        }
+    }
+}
+

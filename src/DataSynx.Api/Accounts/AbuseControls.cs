@@ -118,6 +118,8 @@ public sealed class RateLimiter(NpgsqlDataSource db, ServerSecretStore secrets, 
         ["approval-request.ip"] = (10, TimeSpan.FromHours(1)),
         ["approval-request.email"] = (10, TimeSpan.FromHours(1)),
         ["approval-poll.ip"] = (240, TimeSpan.FromMinutes(1)),
+        ["admin-login.ip"] = (10, TimeSpan.FromMinutes(1)),
+        ["admin-setup.ip"] = (10, TimeSpan.FromHours(1)),
     };
 
     /// <summary>Counts a hit; throws <see cref="RateLimitedException"/> if the scope's limit for this key is exceeded.</summary>

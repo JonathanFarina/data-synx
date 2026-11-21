@@ -76,6 +76,12 @@ public sealed class AbuseInterceptor(RateLimiter limits) : Interceptor
             case GetDeviceApprovalRequest:
                 await limits.HitAsync("approval-poll.ip", ip, ct).ConfigureAwait(false);
                 break;
+            case Protocol.Admin.V1.LoginRequest:
+                await limits.HitAsync("admin-login.ip", ip, ct).ConfigureAwait(false); // per address: the lockout
+                break;
+            case Protocol.Admin.V1.SetupRequest or Protocol.Admin.V1.ConfirmSetupRequest:
+                await limits.HitAsync("admin-setup.ip", ip, ct).ConfigureAwait(false);
+                break;
         }
     }
 }

@@ -51,6 +51,9 @@ public enum SessionRevokeReason : short
 
     /// <summary>Signed out because the device was revoked.</summary>
     DeviceRevoked = 6,
+
+    /// <summary>Signed out because an administrator suspended the account.</summary>
+    AccountSuspended = 7,
 }
 
 /// <summary>A device as presented at login (raw bytes as received).</summary>

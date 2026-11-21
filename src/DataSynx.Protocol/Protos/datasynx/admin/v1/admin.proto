@@ -1,0 +1,249 @@
+// DataSynx admin API, v1 (F-3.10). Admins are separate from end users: they never see content or keys (D-20), and
+// every call is recorded in the admin audit trail. Sign-in: password + TOTP; then "authorization: Bearer <session>".
+syntax = "proto3";
+
+package datasynx.admin.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Admin.V1";
+
+service AdminService {
+  // --- Sign-in (no session needed) ---
+  rpc Setup(SetupRequest) returns (SetupResponse);                       // with a setup token: choose a password, get the TOTP secret
+  rpc ConfirmSetup(ConfirmSetupRequest) returns (SessionResponse);       // confirm TOTP; signs in
+  rpc Login(LoginRequest) returns (SessionResponse);                     // password + TOTP
+
+  // --- Any admin ---
+  rpc Logout(Empty) returns (Empty);
+  rpc WhoAmI(Empty) returns (AdminInfo);
+  rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse);     // support+
+  rpc GetUser(UserRequest) returns (UserDetails);                        // support+
+  rpc GetUserUsage(UserUsageRequest) returns (UserUsageResponse);        // support+
+
+  // --- Operator+ ---
+  rpc SuspendUser(SuspendUserRequest) returns (Empty);                   // ends the user's sessions at once
+  rpc UnsuspendUser(UserRequest) returns (Empty);
+  rpc SetQuotaOverride(SetQuotaOverrideRequest) returns (Empty);
+  rpc SetUserTier(SetUserTierRequest) returns (Empty);
+  rpc ListTiers(Empty) returns (ListTiersResponse);
+  rpc UpsertTier(Tier) returns (Empty);
+  rpc DeleteTier(DeleteTierRequest) returns (Empty);                     // only if no account uses it, and never "default"
+  rpc ListFeatureFlags(Empty) returns (ListFeatureFlagsResponse);
+  rpc SetFeatureFlag(SetFeatureFlagRequest) returns (Empty);
+  rpc ExportUsage(ExportUsageRequest) returns (stream ExportChunk);      // CSV or JSON, streamed
+
+  // --- Owner ---
+  rpc CreateAdmin(CreateAdminRequest) returns (SetupTokenResponse);
+  rpc ListAdmins(Empty) returns (ListAdminsResponse);
+  rpc SetAdminRole(SetAdminRoleRequest) returns (Empty);
+  rpc DisableAdmin(AdminRequest) returns (Empty);
+  rpc ResetAdmin(AdminRequest) returns (SetupTokenResponse);             // forgotten password or lost phone: new setup token
+  rpc ListAdminAudit(ListAdminAuditRequest) returns (ListAdminAuditResponse);
+}
+
+message Empty {}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_OWNER = 1;
+  ROLE_OPERATOR = 2;
+  ROLE_SUPPORT = 3;
+}
+
+message SetupRequest {
+  string setup_token = 1;
+  string new_password = 2;   // at least 12 characters
+}
+
+message SetupResponse {
+  string totp_secret_base32 = 1;
+  string otpauth_uri = 2;
+}
+
+message ConfirmSetupRequest {
+  string setup_token = 1;
+  string totp_code = 2;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+  string totp_code = 3;
+}
+
+message SessionResponse {
+  string session_token = 1;   // secret; idle timeout 30 min, absolute 12 h
+  int64 expires_unix_seconds = 2;
+  Role role = 3;
+}
+
+message AdminInfo {
+  bytes admin_id = 1;
+  string email = 2;
+  string display_name = 3;
+  Role role = 4;
+  bool disabled = 5;
+  bool setup_complete = 6;
+  int64 created_unix_seconds = 7;
+  int64 last_login_unix_seconds = 8;   // 0 if never
+}
+
+message SearchUsersRequest {
+  string query = 1;          // an account ID, or the start of an email address (at least 3 characters)
+  uint32 page_size = 2;      // 1–100; default 25
+  string page_token = 3;
+}
+
+message UserSummary {
+  bytes account_id = 1;
+  string email = 2;
+  bool email_verified = 3;
+  bool suspended = 4;
+  string tier_id = 5;
+  int64 created_unix_seconds = 6;
+}
+
+message SearchUsersResponse {
+  repeated UserSummary users = 1;
+  string next_page_token = 2;
+}
+
+message UserRequest {
+  bytes account_id = 1;
+}
+
+message UserDetails {
+  UserSummary summary = 1;
+  optional uint64 quota_override_bytes = 2;
+  optional uint64 quota_bytes = 3;     // in force; unset = unlimited
+  uint32 quota_basis = 4;              // 1 logical, 2 physical
+  uint64 logical_bytes = 5;
+  uint64 physical_bytes = 6;
+  uint32 active_devices = 7;
+  bool mfa_enabled = 8;
+  int64 suspended_unix_seconds = 9;    // 0 if not suspended
+  int64 last_seen_unix_seconds = 10;   // latest device activity; 0 if never
+}
+
+message UserUsageRequest {
+  bytes account_id = 1;
+  string from = 2;   // YYYY-MM-DD
+  string to = 3;     // YYYY-MM-DD, at most 366 days after from
+}
+
+message UsageDay {
+  string day = 1;
+  optional uint64 logical_bytes = 2;   // unset until the day's snapshot
+  optional uint64 physical_bytes = 3;
+  uint64 upload_bytes = 4;
+  uint64 download_bytes = 5;
+  uint64 link_bytes = 6;
+}
+
+message UserUsageResponse {
+  repeated UsageDay days = 1;
+}
+
+message SuspendUserRequest {
+  bytes account_id = 1;
+  string reason = 2;   // recorded in the admin audit trail (1–200 characters)
+}
+
+message SetQuotaOverrideRequest {
+  bytes account_id = 1;
+  optional uint64 quota_bytes = 2;   // unset: remove the override (the tier's quota applies)
+}
+
+message SetUserTierRequest {
+  bytes account_id = 1;
+  string tier_id = 2;
+}
+
+message Tier {
+  string id = 1;                       // a–z, 0–9, '-', up to 32
+  string display_name = 2;
+  optional uint64 quota_bytes = 3;     // unset: unlimited
+  uint32 quota_basis = 4;              // 1 logical, 2 physical
+  optional uint64 max_file_bytes = 5;
+  uint32 version_retention_days = 6;   // 1–3650
+  uint64 accounts = 7;                 // read-only: accounts on this tier
+}
+
+message ListTiersResponse {
+  repeated Tier tiers = 1;
+}
+
+message DeleteTierRequest {
+  string id = 1;
+}
+
+message FeatureFlag {
+  string key = 1;
+  string description = 2;
+  bool enabled = 3;
+  bool overridden = 4;   // false: the configured default applies
+}
+
+message ListFeatureFlagsResponse {
+  repeated FeatureFlag flags = 1;
+}
+
+message SetFeatureFlagRequest {
+  string key = 1;
+  optional bool enabled = 2;   // unset: remove the override
+}
+
+message ExportUsageRequest {
+  string from = 1;
+  string to = 2;
+  string format = 3;           // "csv" (default) or "json"
+  bytes account_id = 4;        // optional: one account
+}
+
+message ExportChunk {
+  bytes data = 1;
+}
+
+message CreateAdminRequest {
+  string email = 1;
+  string display_name = 2;
+  Role role = 3;
+}
+
+message SetupTokenResponse {
+  bytes admin_id = 1;
+  string setup_token = 2;      // secret; give it to the new admin through a trusted channel
+  int64 expires_unix_seconds = 3;
+}
+
+message ListAdminsResponse {
+  repeated AdminInfo admins = 1;
+}
+
+message SetAdminRoleRequest {
+  bytes admin_id = 1;
+  Role role = 2;
+}
+
+message AdminRequest {
+  bytes admin_id = 1;
+}
+
+message ListAdminAuditRequest {
+  uint32 page_size = 1;
+  string page_token = 2;
+}
+
+message AdminAuditEntry {
+  bytes admin_id = 1;          // empty for the server-side command or an unknown admin
+  string action = 2;
+  string target = 3;
+  uint32 outcome = 4;          // 1 ok, 2 denied, 3 failed
+  string ip_prefix = 5;
+  int64 at_unix_seconds = 6;
+  string details_json = 7;
+}
+
+message ListAdminAuditResponse {
+  repeated AdminAuditEntry entries = 1;
+  string next_page_token = 2;
+}

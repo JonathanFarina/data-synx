@@ -39,6 +39,10 @@ internal static class ApiTestHost
                 // Most tests make many calls from one (unknown) address: abuse controls are off unless a test turns them on.
                 ["Abuse:RateLimitsEnabled"] = "false",
                 ["Abuse:LockoutEnabled"] = "false",
+
+                // The lowest admin password KDF the server accepts, to keep tests quick.
+                ["Admin:PasswordKdfMemoryKiB"] = "65536",
+                ["Admin:PasswordKdfIterations"] = "2",
             });
             foreach (var s in sources)
             {

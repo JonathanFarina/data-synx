@@ -126,6 +126,20 @@ Rate limits per IP and per account (login, PreLogin, register). Exponential lock
 - **Export:** CSV or JSON, streamed, by date range and optionally one account. Run `DataSynx.Workers export-usage --from YYYY-MM-DD --to YYYY-MM-DD [--format csv|json] [--account <id>] [--out <file>]` now; the admin API joins in F-3.10.
 - **For users:** `QuotaService.GetUsage` returns the tier, quota, basis, usage both ways, file-size limit, retention and this month's transfer.
 
+**Admins and the admin API (F-3.10, D-45):** `datasynx.admin.v1.AdminService`.
+- **Separate principals:** admins (`admins`) have no account and no keys; they can never see content, names or key material (D-20).
+- **Setup:** an admin is created with a one-time setup token (24 h, stored hashed), by an owner through the API or, for the first owner, with `DataSynx.Workers create-admin` on the server ([runbook](../runbooks/admin-accounts.md)). With it the new admin chooses a password (≥ 12 characters; Argon2id on the server, 128 MiB by default) and enrols TOTP; confirming a code retires the token and signs them in.
+- **Sign-in:** password **and** TOTP every time (mandatory). Codes are replay-protected. A wrong address, password or code all fail identically, run the KDF either way, and count towards a per-address lockout. Sign-in and setup are rate-limited per IP.
+- **Sessions:** opaque `dsx_adm_…` tokens, stored hashed, checked against the database on every call. They end after 30 minutes idle or 12 hours absolute, and at once when the admin is disabled or reset. Admin and end-user tokens are never accepted by each other's APIs.
+- **Network restriction:** `Admin:AllowedNetworks` (CIDR list, e.g. a VPN) limits sign-in, setup and every admin call.
+- **Roles:**
+  - **support** finds users and reads account details and usage;
+  - **operator** also suspends and unsuspends (ending the user's sessions at once and showing in their security log), sets quota overrides and tiers, manages tiers, flips feature flags and exports usage (streamed CSV or JSON);
+  - **owner** also creates, re-roles, disables and resets admins. No change may leave zero active owners.
+- **Feature flags** (`feature_flags`): a stored value overrides the configured default. `registration.open` (open sign-up, D-19) is the first.
+- **Admin audit trail** (`admin_audit`): every admin call, with target (`account:…`, `tier:…`, `admin:…`, `flag:…`), outcome (ok, denied, failed), details (e.g. a suspension reason or a search query) and network prefix. Calls refused for lack of role are recorded as `denied.<method>`. Owners page through it with `ListAdminAudit`.
+- **Moved:** store and profile management to F-2.7, link takedown to F-6.7. The admin console UI is F-7.3.
+
 ## 4. Deployment (cloud-agnostic, D-29)
 
 The control plane runs **anywhere containers and PostgreSQL run**: any public cloud or on-premise. Sized and load-tested for 10k accounts, 1M files per account and 100 TB total (D-25).

@@ -102,6 +102,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-2.7 Admin-managed store registry & storage profiles** · deps: F-2.2, F-2.6, F-3.10
   - Admins add, edit and disable stores (provider, endpoint, bucket, region, credentials) at runtime. Credentials are encrypted at rest (F-2.6). A connectivity and permission probe runs on save. Changes hot-reload without restart.
   - Profiles map stores to tiers or accounts, with a default profile.
+  - The admin API calls for stores and profiles (`AdminService`, operator+, audited like every admin call) arrive here, moved from F-3.10 because the registry doesn't exist before this item.
   - Switching an account's profile to another provider changes **no** client or API code (proven by running the E2E suite against each provider).
 - [ ] **F-2.8 Store provisioning guides & reference modules** · deps: F-2.3, F-2.4, F-2.5
   - Documented least-privilege set-up for S3, Azure, GCS and self-hosted S3-compatible stores (SeaweedFS reference; private, SSE, abort-incomplete-multipart lifecycle, access logging), plus optional Terraform modules.
@@ -145,6 +146,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-3.10 Admin accounts, roles & admin API** · deps: F-3.3
   - System admins are separate from end users, with mandatory MFA. Roles: `owner`, `operator`, `support`.
   - Covers stores and profiles, tiers and quotas, users (search, suspend, quota override, usage), feature flags, link takedown, usage export. Every admin action is audited.
+  - *Status (Session 25):* built and tested: separate admin principals (password + mandatory TOTP, one-time setup tokens, `create-admin` command for the first owner), sessions with idle and absolute limits, roles, optional network restriction, user search/details/usage/suspend/quota/tier, tiers, feature flags (open sign-up), usage export, admin management with a last-owner guard, and an audit trail of every call including denials (D-45). Stores and profiles move to **F-2.7** and link takedown to **F-6.7**, where those things are built.
   - **Admins can never see content or names**: proven by test.
 
 ## Phase 4 — Namespace, journal & transfer coordination
@@ -206,6 +208,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Revocation is immediate. Re-key of the shared node. Optional "re-encrypt existing content" job.
 - [ ] **F-6.7 Public links** · deps: F-1.10, F-6.3
   - Create links to files and folders with expiry, optional password and download-only. LinkAuth verification. Live folder links. Owner-visible access log. Revoke. Admin takedown.
+  - Admin takedown is an `AdminService` call (operator+, audited), moved from F-3.10 because links don't exist before this item.
   - Link secrets never reach server logs (tested).
 - [ ] **F-6.8 Sharing E2E suite** · deps: F-6.4, F-6.5, F-6.6, F-6.7
   - Multi-user scenarios: share/accept, editor edits, viewer write rejected, revoke mid-sync, re-share rules, link open/expire/revoke/password. "Server is blind" checks extended to shares and links.
