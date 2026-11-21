@@ -357,3 +357,18 @@ Newest entry at the bottom. Template:
 - Earlier this session (Nov 20) I gave Jon the AWS Agent Toolkit steps to run on his Mac. They couldn't run from here: the linked-device shell is sandboxed with its own home folder, and the sign-in is interactive. I advised keeping the toolkit's AWS rules out of the repo's `CLAUDE.md`.
 **Problems:** none. The 10:13 nightly skipped `s3-aws` only because the variables weren't set yet.
 **Next:** F-3.7 abuse controls and audit log. A11 (Azure) and A12 (GCS) are still waiting on Jon.
+
+## 2026-11-21 — Session 23 (F-3.7)
+**Done:**
+- **F-3.7 ✅** (4118bd6; CI run 44901611498 green on all OSes).
+  - Rate limits shared across instances (PostgreSQL), per client network and per email, applied by one gRPC interceptor.
+  - Exponential login lockout per address, counting second-factor failures; only a complete sign-in clears it.
+  - HMAC buckets, so no IP or email is stored.
+  - Trusted-proxy handling for `X-Forwarded-For`.
+  - Audit events now carry a /24 or /48 network prefix through one shared `AuditLog`, and `ListSecurityEvents` lets the apps page through them.
+  - D-43. The plan entry had no criteria; I wrote them in.
+- Mutation-checked: 15 of 15 caught (lockout threshold, doubling and cap; the "password alone doesn't clear failures" rule; second-factor counting; locked check; unknown-address counting; limit, window reset, IPv6 /64 keys, audit prefix, per-email PreLogin limit, proxy trust, log scoping, emailed-code limit).
+**Problems found and fixed:**
+- The trusted-proxy list was read at start-up, the same late-configuration trap as F-3.2, so settings added later were ignored. Now read lazily, and localhost is no longer trusted by default. Caught by the proxy test.
+**Follow-ups:** per-account limits on authenticated calls (with F-4), per-link limits (F-6), and a cleanup job for counters and expired challenges (Workers).
+**Next:** F-3.8 tiers, quotas and usage metering (deps F-3.1 ✓). F-3.10 admin accounts is also open.

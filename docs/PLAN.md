@@ -134,7 +134,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-3.6 Device management & approval** · deps: F-3.3
   - List, rename and revoke devices (revocation ends sessions at once). Approve a new device from a signed-in one without the password; a comparison phrase guards against a server swapping keys (D-42). Unknown addresses can't be told apart.
   - *Status (Session 21):* built and tested end to end, including a new device that, once approved, opens data and a share made before.
-- [ ] **F-3.7 Abuse controls & audit log** · deps: F-3.3
+- [x] **F-3.7 Abuse controls & audit log** · deps: F-3.3
   - Rate limits per network address and per email on every unauthenticated account call, shared across instances. Exponential login lockout per address, counting second-factor failures, alike for unknown addresses. Nothing identifying stored by either. Trusted-proxy handling. A security log with network prefixes that users can page through (D-43).
   - *Status (Session 23):* built and tested; mutation-checked (15/15).
 - [ ] **F-3.8 Tiers, quotas & usage metering** · deps: F-3.1
