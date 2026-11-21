@@ -372,3 +372,19 @@ Newest entry at the bottom. Template:
 - The trusted-proxy list was read at start-up, the same late-configuration trap as F-3.2, so settings added later were ignored. Now read lazily, and localhost is no longer trusted by default. Caught by the proxy test.
 **Follow-ups:** per-account limits on authenticated calls (with F-4), per-link limits (F-6), and a cleanup job for counters and expired challenges (Workers).
 **Next:** F-3.8 tiers, quotas and usage metering (deps F-3.1 ✓). F-3.10 admin accounts is also open.
+
+## 2026-11-21 — Session 24 (F-3.8)
+**Done:**
+- **F-3.8 ✅** (18ce41f; CI run 44904613583 green on all OSes).
+  - Tiers set the quota, its basis (physical by default), the largest file and version retention; seeded `default` is 50 GiB.
+  - Account overrides; a quota check that locks the usage row inside the upload transaction.
+  - Atomic transfer recording; idempotent daily snapshots in Workers, with catch-up and 24-month purge.
+  - Streamed CSV/JSON export through a new `export-usage` command.
+  - `QuotaService.GetUsage`. D-44.
+- Split with F-4.8 made explicit: keeping `usage_current` exact belongs to the commit path, and F-4.4 and F-6 call the transfer recorder.
+- Smoke-tested the real Workers binary on a fresh database: it migrated to version 8 and snapshotted yesterday, and `export-usage` worked in CSV and JSON and refused bad arguments.
+- Mutation-checked: 11 of 11 caught. Two mutations survived at first and their tests were strengthened. The last-bytes race test had updated the counter before the second upload started, and PostgreSQL's insert-conflict wait masked the missing row lock. The "zero-byte uploads always fit" rule needed the quota-lowered-below-usage case.
+**Problems found and fixed:**
+- `FOR UPDATE` isn't allowed on the optional side of an outer join, so the locking path uses an inner join.
+- A first-ever snapshot run would have back-filled 7 days with today's values; it now starts at yesterday.
+**Next:** F-3.10 admin accounts, roles and admin API (deps F-3.3 ✓). It's the last open Phase 3 item that isn't blocked: F-3.9 needs F-4.7 and F-6.6.
