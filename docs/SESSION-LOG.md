@@ -440,3 +440,17 @@ Newest entry at the bottom. Template:
 - Packages spread over several files produced duplicate facts; they're listed once now.
 - The first full check failed because the local test database and emulators had been stopped part-way through, not because of code. The check now starts them in the same job.
 **Next:** F-4.2 namespace model and change feed (deps F-3.1 ✓, F-4.1 ✓).
+
+## 2026-11-21 — Session 28 (D-48, F-4.2)
+**Done:**
+- **D-48 (Jon's decision):** the Actions allowance ran out, so GitHub Actions now runs only on demand (63b0c3c). Every push is gated by the pre-push hook running `scripts/check.sh --full`: every test, with PostgreSQL and the S3/Azure/GCS emulators required, the protocol lock compared with `origin/main`, the vulnerable-package check and full-history secret scanning. macOS/Windows runs are started by hand for platform-sensitive items and before a phase closes. GUARDRAILS G5/G7 and the README updated. No workflow has run since.
+- **F-4.2 ✅** (8ff258d; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - Migration 0011: journal heads, nodes, versions and the journal, with name, key and manifest lengths enforced. Every account, new (trigger) or existing (back-fill), has a root and a head. The root's key is read from the account, so key changes never touch nodes.
+  - `NamespaceJournal`: positions taken by updating the account's head row inside the writing transaction, so they are gap-free, visible in order and given back on rollback. Proven by 40 concurrent writers (a quarter rolling back) with 4 readers tailing the feed.
+  - `NamespaceReader` and `NamespaceService.GetSnapshot` / `ListChanges`: a state-based feed, snapshots paged by node ID with the cursor at the starting position, opaque cursors, `reset_required` for cursors that don't parse, are in the future or are below the floor; manifests up to 64 KiB inline.
+  - Trash takes a folder's subtree with it (`trashed_by`), but only the folder gets a new position.
+- Mutation-checked: 15 of 15 caught. One survived at first: no test asked for exactly the number of changes left, so the has-more rule wasn't checked. Added.
+**Problems found and fixed:**
+- CA1716 forbids a C# namespace called `Namespace`, so the code lives in `DataSynx.Data.Nodes` and `DataSynx.Api.Nodes` (the wire package stays `datasynx.namespace.v1`).
+- The emulators and Postgres in this environment are stopped between turns; each check now starts them in the same job (environment only, not code).
+**Next:** F-4.3 commit protocol (deps F-4.2 ✓, F-1.9 ✓).

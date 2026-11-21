@@ -155,7 +155,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-4.1 Protocol v1 contracts** · deps: F-0.3
   - `.proto` files for every service in [server doc §1](architecture/server-and-ops.md#1-api-surface-datasynxprotocol-v1-grpc). Versioning policy. Breaking-change check in CI.
   - *Status (Session 27):* contracts for every service in §1: `NamespaceService` and `TransferService` (new packages `datasynx.namespace.v1`, `datasynx.transfer.v1`) and `KeyDirectoryService`, `SharingService` and `LinkService` (`datasynx.sharing.v1`), plus `AccountService.DeleteAccount` and `AdminService.TakedownLink`. Versioning policy in server-and-ops.md §1 and D-47. The check: a lock of every wire fact, compared on every test run (breaking changes rejected, additive ones need the lock regenerated) and against the previous push in CI; style rules and the doc table are tested too. Unbuilt services answer `UNIMPLEMENTED`.
-- [ ] **F-4.2 Namespace model & change feed** · deps: F-3.1, F-4.1
+- [x] **F-4.2 Namespace model & change feed** · deps: F-3.1, F-4.1
   - Nodes with wrapped node keys, versions, journal. Paged `GetSnapshot`/`ListChanges`. Per-account sequence gap-free under concurrency.
   - *Status (Session 28):* built and tested: migration 0011 (journal heads, nodes, versions, journal; a root and head for every account, new and existing), gap-free in-order positions (`NamespaceJournal`), state-based change feed and paged snapshots (`NamespaceReader`), and `NamespaceService.GetSnapshot` / `ListChanges` with opaque cursors and `reset_required`. Inline small-file tickets in `ListChanges` come with F-4.4, and calls through a share with F-6.3.
 - [ ] **F-4.3 Commit protocol** · deps: F-4.2, F-1.9
