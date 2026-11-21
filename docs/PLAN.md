@@ -86,9 +86,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Contract per [storage doc §2.1](architecture/storage-and-multicloud.md#21-the-contract). The conformance suite covers expiry, checksum rejection, ranges, missing objects, list paging, idempotent delete and large objects.
 - [x] **F-2.2 File-system provider (+ server-proxied ticket endpoint)** · deps: F-2.1 · ✅ 2026-11-06 · 9c9de51 + Windows fix e30a5a1 (CI run 42279641198 green on Linux, macOS, Windows)
   - 100% conformance.
-- [ ] **F-2.3 S3 provider (AWS + S3-compatible, incl. on-prem stores)** · deps: F-2.1
+- [x] **F-2.3 S3 provider (AWS + S3-compatible, incl. on-prem stores)** · deps: F-2.1
   - 100% conformance against SeaweedFS in CI (D-33). Nightly against a real AWS bucket 👤.
   - *Status 2026-11-06:* code complete, with SeaweedFS conformance green in CI. The real-AWS nightly job is wired (OIDC, dormant) and waits on **A10**; ticked once it runs green.
+  - *Done 2026-11-21:* the real-AWS job ran green (CI run 44899745743): signed in by GitHub OIDC as `datasynx-ci-s3-conformance`, real S3 in `eu-north-1`, 18/18 tests passed (12 conformance + 6 S3-specific), none skipped.
 - [ ] **F-2.4 Azure Blob provider** · deps: F-2.1
   - 100% conformance against Azurite in CI. Nightly against real Azure 👤.
   - *Status 2026-11-06:* code complete, with Azurite conformance green in CI. The real-Azure nightly job is wired (dormant) and waits on **A11**; ticked once it runs green.
@@ -107,6 +108,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-2.9 Workload-identity auth for stores** · deps: F-2.3, F-2.4, F-2.5
   - Stores can authenticate without long-lived keys where the host supports it: Azure via Entra ID (managed identity / workload identity) with **user-delegation SAS** tickets; GCS via service-account impersonation / Workload Identity; AWS via the default credential chain (IAM role / IRSA), already supported by `S3BlobStore` but not yet proven against real AWS.
   - Proven against each real cloud in the nightly jobs (👤 identity setup), and the nightly jobs switch to identity-based auth.
+  - *Note 2026-11-21:* the AWS nightly already runs keyless: `S3BlobStore`'s default credential chain picked up the OIDC role's short-lived credentials (run 44899745743). Instance-profile / IRSA hosting is still unproven, and Azure and GCS are still to do.
 - [ ] **F-2.10 External key-provider adapters** · deps: F-2.6
   - Optional `IServerKeyProvider` adapters: HashiCorp Vault / OpenBao Transit, Azure Key Vault, AWS KMS, GCP KMS. The master key never leaves the KMS; it only wraps and unwraps data keys.
   - Each is proven against an emulator in CI where one exists (Vault dev server, a KMS emulator for AWS, Lowkey Vault for Azure) and against the real service nightly (👤). Migrating from the local keyring to an adapter (re-wrap every secret) is tested.

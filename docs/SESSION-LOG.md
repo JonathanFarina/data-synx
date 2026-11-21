@@ -348,3 +348,12 @@ Newest entry at the bottom. Template:
 **Decisions:** D-42 (comparison phrase; the server only relays an opaque seal; decoy requests).
 **Follow-ups noted:** a cleanup job for expired or collected approval rows and other expired challenges (MFA, recovery), to be added with the Workers tasks. The clients must make "phrases match" an explicit step (F-8.6).
 **Next:** F-3.7 abuse controls and audit log (deps F-3.3 ✓). It brings the rate limits and lockout that F-3.3–F-3.6 deferred, plus the user-visible audit log.
+
+## 2026-11-21 — Session 22 (A10 → F-2.3)
+**Done:**
+- Jon set up A10: an AWS account in `eu-north-1`, the test bucket, the GitHub OIDC role and the three repository variables.
+- I triggered the ci workflow (run 44899745743). The `s3-aws` job assumed `datasynx-ci-s3-conformance` via OIDC and ran against real S3 in `eu-north-1` (no endpoint override). 18/18 tests passed, none skipped: the 12 conformance checks plus 6 S3-specific ones.
+- **F-2.3 ✅.** A10 is marked done. F-2.9 notes that keyless AWS auth already works in CI through the default credential chain.
+- Earlier this session (Nov 20) I gave Jon the AWS Agent Toolkit steps to run on his Mac. They couldn't run from here: the linked-device shell is sandboxed with its own home folder, and the sign-in is interactive. I advised keeping the toolkit's AWS rules out of the repo's `CLAUDE.md`.
+**Problems:** none. The 10:13 nightly skipped `s3-aws` only because the variables weren't set yet.
+**Next:** F-3.7 abuse controls and audit log. A11 (Azure) and A12 (GCS) are still waiting on Jon.
