@@ -388,3 +388,22 @@ Newest entry at the bottom. Template:
 - `FOR UPDATE` isn't allowed on the optional side of an outer join, so the locking path uses an inner join.
 - A first-ever snapshot run would have back-filled 7 days with today's values; it now starts at yesterday.
 **Next:** F-3.10 admin accounts, roles and admin API (deps F-3.3 ✓). It's the last open Phase 3 item that isn't blocked: F-3.9 needs F-4.7 and F-6.6.
+
+## 2026-11-21 — Session 25 (F-3.10)
+**Done:**
+- **F-3.10 ✅** (72a6912; CI run 44907351068 green on all OSes).
+  - Separate admin principals: one-time setup tokens, a server-hashed password plus mandatory TOTP, opaque database-checked sessions (30 min idle, 12 h absolute).
+  - A `create-admin` command for the first owner.
+  - Three roles; user search, details and usage; suspend/unsuspend (sessions end at once and the user's security log shows it); quota override and tier; tier management.
+  - Feature flags, with open sign-up moved onto one; streamed usage export.
+  - Admin management with a last-owner guard; optional network restriction covering sign-in too.
+  - An admin audit trail of every call, role denials included. D-45, runbook `admin-accounts.md`.
+- Stores and profiles moved to **F-2.7** and link takedown to **F-6.7** (plan text updated in both), since neither exists yet.
+- Smoke-tested `create-admin` on a fresh database: it creates the admin, refuses duplicates and bad arguments, and writes its own audit entry.
+- Mutation-checked: 16 of 16 caught. Two first survived because their checks were masked: the disabled-admin check in session validation, since disabling also revokes sessions, and LIKE escaping, which had no address only an unescaped pattern would match. Both tests were strengthened.
+**Problems found and fixed:**
+- Locking owner rows `FOR UPDATE` blocked the audit insert's foreign-key check (on its own connection), so the call hung until timeout. Now `FOR NO KEY UPDATE`, and failures are audited after rollback.
+- Setup-token expiry used the database clock; it now uses the server's time source like everything else.
+- `Admin:AllowedNetworks` first covered only calls with a session; it now covers sign-in and setup.
+**Phase 3:** every item is done except F-3.9 (needs F-4.7 and F-6.6).
+**Next:** F-2.7, the admin-managed store registry and storage profiles (its deps F-2.2, F-2.6 and F-3.10 are all ticked now).
