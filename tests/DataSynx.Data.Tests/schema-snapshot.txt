@@ -14,6 +14,9 @@ table recovery_challenges
 table schema_migrations
 table server_secrets
 table sessions
+table tiers
+table usage_current
+table usage_daily
 column accounts.id uuid not null
 column accounts.email text not null
 column accounts.email_normalized text not null
@@ -39,6 +42,7 @@ column accounts.suspended_at timestamp with time zone
 column accounts.deletion_requested_at timestamp with time zone
 column accounts.created_at timestamp with time zone not null default now()
 column accounts.updated_at timestamp with time zone not null default now()
+column accounts.tier_id text not null default 'default'::text
 column audit_log.id bigint not null identity a
 column audit_log.account_id uuid not null
 column audit_log.device_id uuid
@@ -147,6 +151,28 @@ column sessions.replaced_at timestamp with time zone
 column sessions.revoked_at timestamp with time zone
 column sessions.revoke_reason smallint
 column sessions.replaced_by uuid
+column tiers.id text not null
+column tiers.display_name text not null
+column tiers.quota_bytes bigint
+column tiers.quota_basis smallint not null default 2
+column tiers.max_file_bytes bigint
+column tiers.version_retention_days integer not null default 30
+column tiers.created_at timestamp with time zone not null default now()
+column tiers.updated_at timestamp with time zone not null default now()
+column usage_current.account_id uuid not null
+column usage_current.logical_bytes bigint not null default 0
+column usage_current.physical_bytes bigint not null default 0
+column usage_current.updated_at timestamp with time zone not null default now()
+column usage_daily.account_id uuid not null
+column usage_daily.day date not null
+column usage_daily.upload_bytes bigint not null default 0
+column usage_daily.download_bytes bigint not null default 0
+column usage_daily.link_bytes bigint not null default 0
+column usage_daily.logical_bytes bigint
+column usage_daily.physical_bytes bigint
+column usage_daily.tier_id text
+column usage_daily.quota_bytes bigint
+column usage_daily.snapshot_at timestamp with time zone
 constraint accounts.accounts_auth_pepper_id_check CHECK (char_length(auth_pepper_id) >= 1 AND char_length(auth_pepper_id) <= 64)
 constraint accounts.accounts_auth_pepper_id_not_null NOT NULL auth_pepper_id
 constraint accounts.accounts_auth_verifier_check CHECK (octet_length(auth_verifier) = 32)
@@ -178,6 +204,8 @@ constraint accounts.accounts_root_folder_generation_check CHECK (root_folder_gen
 constraint accounts.accounts_root_folder_generation_not_null NOT NULL root_folder_generation
 constraint accounts.accounts_root_folder_id_key UNIQUE (root_folder_id)
 constraint accounts.accounts_root_folder_id_not_null NOT NULL root_folder_id
+constraint accounts.accounts_tier_id_fkey FOREIGN KEY (tier_id) REFERENCES tiers(id) ON UPDATE CASCADE
+constraint accounts.accounts_tier_id_not_null NOT NULL tier_id
 constraint accounts.accounts_updated_at_not_null NOT NULL updated_at
 constraint accounts.accounts_wrapped_amk_password_check CHECK (octet_length(wrapped_amk_password) >= 32 AND octet_length(wrapped_amk_password) <= 512)
 constraint accounts.accounts_wrapped_amk_password_not_null NOT NULL wrapped_amk_password
@@ -342,9 +370,43 @@ constraint sessions.sessions_refresh_hash_not_null NOT NULL refresh_hash
 constraint sessions.sessions_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES sessions(id) ON DELETE SET NULL
 constraint sessions.sessions_replaced_consistent CHECK ((replaced_at IS NULL) = (replaced_by IS NULL))
 constraint sessions.sessions_revoke_reason_check CHECK (revoke_reason >= 1 AND revoke_reason <= 10)
+constraint tiers.tiers_created_at_not_null NOT NULL created_at
+constraint tiers.tiers_display_name_check CHECK (char_length(display_name) >= 1 AND char_length(display_name) <= 100)
+constraint tiers.tiers_display_name_not_null NOT NULL display_name
+constraint tiers.tiers_id_check CHECK (id ~ '^[a-z0-9][a-z0-9-]{0,31}$'::text)
+constraint tiers.tiers_id_not_null NOT NULL id
+constraint tiers.tiers_max_file_bytes_check CHECK (max_file_bytes IS NULL OR max_file_bytes > 0)
+constraint tiers.tiers_pkey PRIMARY KEY (id)
+constraint tiers.tiers_quota_basis_check CHECK (quota_basis = ANY (ARRAY[1, 2]))
+constraint tiers.tiers_quota_basis_not_null NOT NULL quota_basis
+constraint tiers.tiers_quota_bytes_check CHECK (quota_bytes IS NULL OR quota_bytes >= 0)
+constraint tiers.tiers_updated_at_not_null NOT NULL updated_at
+constraint tiers.tiers_version_retention_days_check CHECK (version_retention_days >= 1 AND version_retention_days <= 3650)
+constraint tiers.tiers_version_retention_days_not_null NOT NULL version_retention_days
+constraint usage_current.usage_current_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint usage_current.usage_current_account_id_not_null NOT NULL account_id
+constraint usage_current.usage_current_logical_bytes_check CHECK (logical_bytes >= 0)
+constraint usage_current.usage_current_logical_bytes_not_null NOT NULL logical_bytes
+constraint usage_current.usage_current_physical_bytes_check CHECK (physical_bytes >= 0)
+constraint usage_current.usage_current_physical_bytes_not_null NOT NULL physical_bytes
+constraint usage_current.usage_current_pkey PRIMARY KEY (account_id)
+constraint usage_current.usage_current_updated_at_not_null NOT NULL updated_at
+constraint usage_daily.usage_daily_account_id_not_null NOT NULL account_id
+constraint usage_daily.usage_daily_day_not_null NOT NULL day
+constraint usage_daily.usage_daily_download_bytes_check CHECK (download_bytes >= 0)
+constraint usage_daily.usage_daily_download_bytes_not_null NOT NULL download_bytes
+constraint usage_daily.usage_daily_link_bytes_check CHECK (link_bytes >= 0)
+constraint usage_daily.usage_daily_link_bytes_not_null NOT NULL link_bytes
+constraint usage_daily.usage_daily_logical_bytes_check CHECK (logical_bytes IS NULL OR logical_bytes >= 0)
+constraint usage_daily.usage_daily_physical_bytes_check CHECK (physical_bytes IS NULL OR physical_bytes >= 0)
+constraint usage_daily.usage_daily_pkey PRIMARY KEY (account_id, day)
+constraint usage_daily.usage_daily_snapshot_complete CHECK ((snapshot_at IS NULL) = (logical_bytes IS NULL) AND (snapshot_at IS NULL) = (physical_bytes IS NULL))
+constraint usage_daily.usage_daily_upload_bytes_check CHECK (upload_bytes >= 0)
+constraint usage_daily.usage_daily_upload_bytes_not_null NOT NULL upload_bytes
 index CREATE UNIQUE INDEX accounts_email_normalized_key ON public.accounts USING btree (email_normalized)
 index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
 index CREATE UNIQUE INDEX accounts_root_folder_id_key ON public.accounts USING btree (root_folder_id)
+index CREATE INDEX accounts_tier_idx ON public.accounts USING btree (tier_id)
 index CREATE INDEX audit_log_account_at_idx ON public.audit_log USING btree (account_id, at DESC)
 index CREATE INDEX audit_log_account_idx ON public.audit_log USING btree (account_id, id DESC)
 index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
@@ -375,3 +437,7 @@ index CREATE INDEX sessions_account_idx ON public.sessions USING btree (account_
 index CREATE INDEX sessions_family_idx ON public.sessions USING btree (family_id)
 index CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
 index CREATE UNIQUE INDEX sessions_refresh_hash_key ON public.sessions USING btree (refresh_hash)
+index CREATE UNIQUE INDEX tiers_pkey ON public.tiers USING btree (id)
+index CREATE UNIQUE INDEX usage_current_pkey ON public.usage_current USING btree (account_id)
+index CREATE INDEX usage_daily_day_idx ON public.usage_daily USING btree (day)
+index CREATE UNIQUE INDEX usage_daily_pkey ON public.usage_daily USING btree (account_id, day)

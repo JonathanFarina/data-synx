@@ -118,6 +118,14 @@ Rate limits per IP and per account (login, PreLogin, register). Exponential lock
 - **Security log:** every audit event records the device and the client's network prefix (IPv4 /24, IPv6 /48; never a full address). `ListSecurityEvents` pages through it, newest first, for the apps to show. Share and link events join it with F-6.
 - Still to come: per-account limits on authenticated calls (with the file API, F-4), per-link limits (F-6), and a cleanup job for expired counters and challenges (Workers).
 
+**Tiers, quotas and usage metering (F-3.8, D-44):**
+- **Tiers** (`tiers`) set the default quota, what it counts (`quota_basis`: 2 = **physical**, the encrypted bytes actually stored after dedup, the default; 1 = logical, the sum of file sizes), the largest file, and how long versions are kept (D-25). Migration 0008 seeds `default`: 50 GiB physical, 30-day versions. Admins manage tiers in F-3.10. Every account has a `tier_id`, and `quota_bytes_override` beats the tier either way (up, down or 0); a NULL quota means unlimited.
+- **Quota checks:** `Quotas.EnsureFitsAsync` is what upload preparation and commit call (F-4.4, F-4.8). It locks the account's `usage_current` row for the caller's transaction, so concurrent uploads can't both take the last bytes. It refuses only uploads that add bytes, so a fully deduplicated upload still fits after a quota is lowered below current use.
+- **Counters:** `usage_current` holds live logical and physical byte counts, maintained by commits and GC in F-4.8.
+- **Metering (D-31):** `usage_daily` has one row per account per UTC day. `UsageMeter.RecordTransferAsync` adds upload, download and link bytes as they happen (one atomic upsert, called by F-4.4 and F-6). After the day ends, the Workers host's `UsageSnapshotService` fills in stored logical and physical bytes, tier and quota. Snapshots are idempotent and safe on several workers. After downtime it fills up to 7 missed days, each recorded with when it actually ran. A first-ever run starts at yesterday, since values can't be back-dated. Rows are kept 24 months, then purged. They carry no foreign key, so they outlive a deleted account (they hold only its ID and byte counts).
+- **Export:** CSV or JSON, streamed, by date range and optionally one account. Run `DataSynx.Workers export-usage --from YYYY-MM-DD --to YYYY-MM-DD [--format csv|json] [--account <id>] [--out <file>]` now; the admin API joins in F-3.10.
+- **For users:** `QuotaService.GetUsage` returns the tier, quota, basis, usage both ways, file-size limit, retention and this month's transfer.
+
 ## 4. Deployment (cloud-agnostic, D-29)
 
 The control plane runs **anywhere containers and PostgreSQL run**: any public cloud or on-premise. Sized and load-tested for 10k accounts, 1M files per account and 100 TB total (D-25).

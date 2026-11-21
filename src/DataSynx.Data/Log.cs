@@ -13,4 +13,13 @@ internal static partial class Log
 
     [LoggerMessage(EventId = 3003, Level = LogLevel.Information, Message = "Database schema at version {Version} ({Applied} migrations applied).")]
     public static partial void SchemaReady(ILogger logger, int version, int applied);
+
+    [LoggerMessage(EventId = 3101, Level = LogLevel.Information, Message = "Usage snapshot for {Day}: {Accounts} accounts.")]
+    public static partial void UsageSnapshot(ILogger logger, DateOnly day, int accounts);
+
+    [LoggerMessage(EventId = 3102, Level = LogLevel.Information, Message = "Purged {Rows} usage rows older than the retention period.")]
+    public static partial void UsagePurged(ILogger logger, int rows);
+
+    [LoggerMessage(EventId = 3103, Level = LogLevel.Error, Message = "Usage metering run failed; retrying at the next interval.")]
+    public static partial void UsageRunFailed(ILogger logger, Exception exception);
 }

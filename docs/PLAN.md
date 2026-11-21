@@ -139,6 +139,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Status (Session 23):* built and tested; mutation-checked (15/15).
 - [ ] **F-3.8 Tiers, quotas & usage metering** · deps: F-3.1
   - Daily per-account snapshots of stored bytes (logical and physical after dedup), plus upload/download bytes and link-download bytes. Retained 24 months and exportable (CSV/JSON) for future billing (D-31).
+  - *Status (Session 24):* built and tested: tiers (quota, basis, file-size limit, version retention), account overrides, quota check with row locking, transfer recording, daily snapshots in Workers (catch-up, 24-month purge), CSV/JSON export (`export-usage` command; admin API in F-3.10), `QuotaService.GetUsage` (D-44). Keeping the live counters exact is F-4.8; recording transfers is wired in by F-4.4 and F-6.
 - [ ] **F-3.9 Account deletion** · deps: F-4.7, F-6.6
   - 7-day window, then shares revoked, metadata purged and blobs GC'd (verified empty).
 - [ ] **F-3.10 Admin accounts, roles & admin API** · deps: F-3.3

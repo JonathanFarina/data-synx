@@ -1,5 +1,6 @@
 using DataSynx.Api.Accounts;
 using DataSynx.Data;
+using DataSynx.Data.Usage;
 using DataSynx.Hosting;
 using DataSynx.Mail;
 using DataSynx.Secrets;
@@ -78,6 +79,7 @@ builder.Services.AddSingleton<Mfa>();
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<AccountKeyChanges>();
 builder.Services.AddSingleton<DeviceManagement>();
+builder.Services.AddDataSynxUsageMetering(builder.Configuration.GetSection("Usage"), runSnapshots: false);
 builder.Services.AddAuthentication(AccessTokenAuthenticationHandler.SchemeName)
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
@@ -95,6 +97,7 @@ app.MapFileSystemBlobEndpoints();
 app.MapVerifyEmailEndpoints();
 app.MapGrpcService<AccountGrpcService>();
 app.MapGrpcService<DeviceGrpcService>();
+app.MapGrpcService<QuotaGrpcService>();
 
 await app.RunAsync().ConfigureAwait(false);
 

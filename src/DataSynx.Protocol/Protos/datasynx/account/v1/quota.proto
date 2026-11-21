@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package datasynx.account.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Account.V1";
+
+// Storage use and limits (F-3.8). Requires an access token.
+service QuotaService {
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse);
+}
+
+enum QuotaBasis {
+  QUOTA_BASIS_UNSPECIFIED = 0;
+  QUOTA_BASIS_LOGICAL = 1;    // the sum of file sizes (current versions and history)
+  QUOTA_BASIS_PHYSICAL = 2;   // the encrypted bytes actually stored, after dedup
+}
+
+message GetUsageRequest {}
+
+message GetUsageResponse {
+  string tier_id = 1;
+  string tier_name = 2;
+  optional uint64 quota_bytes = 3;        // unset: unlimited
+  QuotaBasis quota_basis = 4;
+  uint64 used_bytes = 5;                  // on the quota's basis
+  uint64 logical_bytes = 6;
+  uint64 physical_bytes = 7;
+  optional uint64 max_file_bytes = 8;     // unset: no plan limit
+  uint32 version_retention_days = 9;
+  uint64 month_upload_bytes = 10;         // this UTC calendar month so far
+  uint64 month_download_bytes = 11;
+}
