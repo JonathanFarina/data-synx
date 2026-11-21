@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace DataSynx.Api.Accounts;
 
 /// <summary>gRPC <c>AccountService</c>: registration and email verification (F-3.2), sign-in and sessions (F-3.3).</summary>
-public sealed class AccountGrpcService(Registration registration, SignIn signIn, Mfa mfa, AccountKeyChanges keyChanges) : AccountService.AccountServiceBase
+public sealed class AccountGrpcService(Registration registration, SignIn signIn, Mfa mfa, AccountKeyChanges keyChanges, Npgsql.NpgsqlDataSource db) : AccountService.AccountServiceBase
 {
     /// <inheritdoc />
     public override async Task<RegisterResponse> Register(RegisterRequest request, ServerCallContext context)
@@ -216,6 +216,42 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn,
             return true;
         }).ConfigureAwait(false);
         return new CompleteRecoveryResponse();
+    }
+
+    /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<ListSecurityEventsResponse> ListSecurityEvents(ListSecurityEventsRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        var size = request.PageSize == 0 ? 50 : (int)Math.Min(request.PageSize, 100u);
+        long? before = null;
+        if (request.PageToken.Length > 0)
+        {
+            before = long.TryParse(request.PageToken, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var b) && b > 0
+                ? b
+                : throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid request: page_token is not one this server issued."));
+        }
+
+        var page = await AuditLog.ListAsync(db, claims.AccountId, before, size + 1, context.CancellationToken).ConfigureAwait(false);
+        var response = new ListSecurityEventsResponse();
+        foreach (var e in page.Take(size))
+        {
+            response.Events.Add(new SecurityEvent
+            {
+                Type = (SecurityEventType)(int)e.Event,
+                DeviceId = e.DeviceId is { } d ? Id(d) : ByteString.Empty,
+                IpPrefix = e.IpPrefix ?? string.Empty,
+                AtUnixSeconds = e.At.ToUnixTimeSeconds(),
+            });
+        }
+
+        if (page.Count > size)
+        {
+            response.NextPageToken = page[size - 1].Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return response;
     }
 
     private static NewPasswordMaterial Material(NewPassword? p)

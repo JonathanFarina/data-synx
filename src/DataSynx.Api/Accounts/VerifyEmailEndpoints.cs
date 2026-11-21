@@ -40,9 +40,19 @@ public static class VerifyEmailEndpoints
         app.MapGet("/verify-email", (HttpContext c) => Static(c, Page, "text/html; charset=utf-8"));
         app.MapGet("/verify-email.js", (HttpContext c) => Static(c, Script, "text/javascript; charset=utf-8"));
         app.MapGet("/verify-email.css", (HttpContext c) => Static(c, Style, "text/css; charset=utf-8"));
-        app.MapPost("/api/verify-email", async (VerifyEmailBody body, Registration registration, HttpContext c) =>
+        app.MapPost("/api/verify-email", async (VerifyEmailBody body, Registration registration, RateLimiter limits, HttpContext c) =>
         {
             c.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await limits.HitAsync("verify-email.ip", ClientNetwork.LimitKey(ClientNetwork.Address(c)), c.RequestAborted).ConfigureAwait(false);
+            }
+            catch (RateLimitedException e)
+            {
+                c.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(e.RetryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+
             return await registration.VerifyEmailAsync(body?.Token, c.RequestAborted).ConfigureAwait(false)
                 ? Results.NoContent()
                 : Results.BadRequest(new { error = "invalid_or_expired" });

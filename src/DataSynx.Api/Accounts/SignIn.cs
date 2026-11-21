@@ -80,7 +80,7 @@ public sealed record AccountSummary(Guid AccountId, string Email, bool EmailVeri
 /// Sign-in (F-3.3): PreLogin, split-key login with device registration, device-bound rotating refresh tokens with
 /// reuse detection, sign-out, and the per-request session check behind access tokens.
 /// </summary>
-public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, AccessTokens tokens, Mfa mfa, AuthOptions options, TimeProvider time)
+public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, AccessTokens tokens, Mfa mfa, AuditLog audit, LoginLockout lockout, AuthOptions options, TimeProvider time)
 {
     /// <summary>Refresh tokens start with this, so secret scanners and people can recognise them.</summary>
     public const string RefreshTokenPrefix = "dsx_rt_";
@@ -154,6 +154,8 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
             throw Invalid("device.proof_signature doesn't verify with the device key");
         }
 
+        // Locked addresses are refused before any password check (and alike whether or not an account exists).
+        await lockout.ThrowIfLockedAsync(normalized, cancellationToken).ConfigureAwait(false);
         var verifier = await pepper.VerifierAsync(authKey, cancellationToken).ConfigureAwait(false);
         await using var connection = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -162,11 +164,13 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         if (account is null)
         {
             _ = ConstantTime.Equals(verifier, DummyVerifier); // same work as a real comparison
+            await lockout.RecordFailureAsync(normalized, cancellationToken).ConfigureAwait(false);
             throw BadCredentials();
         }
 
         if (!ConstantTime.Equals(verifier, account.Verifier))
         {
+            await lockout.RecordFailureAsync(normalized, cancellationToken).ConfigureAwait(false);
             throw BadCredentials();
         }
 
@@ -211,11 +215,13 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         Guid accountId, deviceId;
         DeviceInput device;
         int attempts;
+        string email;
         var hash = HashToken(challenge);
         await using (var find = new NpgsqlCommand("""
-            SELECT account_id, device_id, device_enc_name, device_platform, device_x25519_pub, device_ed25519_pub, attempts
-            FROM mfa_challenges WHERE token_hash = @h AND used_at IS NULL AND expires_at > @now
-            FOR UPDATE
+            SELECT c.account_id, c.device_id, c.device_enc_name, c.device_platform, c.device_x25519_pub, c.device_ed25519_pub, c.attempts, a.email_normalized
+            FROM mfa_challenges c JOIN accounts a ON a.id = c.account_id
+            WHERE c.token_hash = @h AND c.used_at IS NULL AND c.expires_at > @now
+            FOR UPDATE OF c
             """, connection, tx))
         {
             find.Parameters.AddWithValue("h", hash);
@@ -232,6 +238,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
             _ = deviceId.TryWriteBytes(idBytes, bigEndian: true, out _);
             device = new DeviceInput(idBytes, (byte[])r[2], r.GetInt16(3), (byte[])r[4], (byte[])r[5], 0, []);
             attempts = r.GetInt16(6);
+            email = r.GetString(7);
         }
 
         if (attempts >= MfaMaxAttempts)
@@ -239,12 +246,17 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
             throw ChallengeOver();
         }
 
+        // Wrong codes count towards the same lockout as wrong passwords (otherwise knowing the password would allow
+        // unlimited code guessing, five per challenge).
+        await lockout.ThrowIfLockedAsync(email, cancellationToken).ConfigureAwait(false);
+
         var usedBackup = await mfa.VerifySecondFactorAsync(connection, tx, accountId, totpCode, backupCode, cancellationToken).ConfigureAwait(false);
         if (usedBackup is null)
         {
             await Exec(connection, tx, "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE token_hash = @h", cancellationToken, ("h", hash)).ConfigureAwait(false);
             await AuditAsync(connection, tx, accountId, deviceId, AuditEvent.MfaFailed, cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await lockout.RecordFailureAsync(email, cancellationToken).ConfigureAwait(false);
             throw new SignInRejectedException(SignInRejection.Unauthenticated, "That code isn't right.");
         }
 
@@ -448,14 +460,14 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
 
     private static byte[] HashToken(string token) => Sha256.Hash(System.Text.Encoding.UTF8.GetBytes(token)).AsSpan().ToArray();
 
-    private sealed record AccountRow(AccountKeyMaterialRecord Keys, byte[] Verifier, bool Suspended, bool EmailVerified);
+    private sealed record AccountRow(AccountKeyMaterialRecord Keys, byte[] Verifier, bool Suspended, bool EmailVerified, string Email);
 
     private static async Task<AccountRow?> ReadAccountAsync(NpgsqlConnection c, NpgsqlTransaction tx, string where, object key, CancellationToken ct)
     {
         await using var find = new NpgsqlCommand($"""
             SELECT id, auth_verifier, suspended_at IS NOT NULL, email_verified_at IS NOT NULL, kdf_memory_kib, kdf_iterations, kdf_salt,
                    wrapped_amk_password, identity_x25519_pub, identity_ed25519_pub, wrapped_identity_x25519, wrapped_identity_ed25519,
-                   root_folder_id, root_folder_generation, wrapped_root_folder_key, key_material_version
+                   root_folder_id, root_folder_generation, wrapped_root_folder_key, key_material_version, email_normalized
             FROM accounts WHERE {where}
             """, c, tx);
         find.Parameters.AddWithValue("k", key);
@@ -468,7 +480,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         var keys = new AccountKeyMaterialRecord(
             r.GetGuid(0), r.GetInt32(4), r.GetInt32(5), (byte[])r[6], (byte[])r[7], (byte[])r[8], (byte[])r[9], (byte[])r[10], (byte[])r[11],
             r.GetGuid(12), r.GetInt16(13), (byte[])r[14], r.GetInt32(15));
-        return new AccountRow(keys, (byte[])r[1], r.GetBoolean(2), r.GetBoolean(3));
+        return new AccountRow(keys, (byte[])r[1], r.GetBoolean(2), r.GetBoolean(3), r.GetString(16));
     }
 
     private async Task<LoginResult> FinishLoginAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccountRow account, Guid deviceId, DeviceInput device, DateTimeOffset now, int? backupCodesRemaining, CancellationToken ct)
@@ -484,6 +496,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
 
         await AuditAsync(c, tx, accountId, deviceId, AuditEvent.SignedIn, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
+        await lockout.ResetAsync(account.Email, ct).ConfigureAwait(false); // only a complete sign-in clears failures
 
         var (access, accessExpires) = await tokens.IssueAsync(accountId, deviceId, family, ct).ConfigureAwait(false);
         return new LoginResult(new SessionTokens(access, accessExpires, refresh, refreshExpires), account.Keys, account.EmailVerified, newDevice, deviceId, BackupCodesRemaining: backupCodesRemaining);
@@ -532,8 +545,8 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private static Task AuditAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, AuditEvent e, CancellationToken ct) =>
-        Exec(c, tx, "INSERT INTO audit_log (account_id, device_id, event) VALUES (@a, @d, @ev)", ct, ("a", accountId), ("d", deviceId), ("ev", (short)e));
+    private Task AuditAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, AuditEvent e, CancellationToken ct) =>
+        audit.WriteAsync(c, tx, accountId, deviceId, e, ct);
 
     private void CheckClock(long unixSeconds)
     {

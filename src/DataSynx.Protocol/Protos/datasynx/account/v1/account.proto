@@ -59,6 +59,10 @@ service AccountService {
   // Step 2: new password and a new recovery key, signed by the identity key the recovery key unlocked. Signs every
   // session out; then log in normally.
   rpc CompleteRecovery(CompleteRecoveryRequest) returns (CompleteRecoveryResponse);
+
+  // The account's security log, newest first (requires an access token): sign-ins, devices, two-factor, password and
+  // recovery events, with the device and a network prefix (IPv4 /24, IPv6 /48; never a full address) (F-3.7).
+  rpc ListSecurityEvents(ListSecurityEventsRequest) returns (ListSecurityEventsResponse);
 }
 
 message KdfParameters {
@@ -277,3 +281,44 @@ message CompleteRecoveryRequest {
 }
 
 message CompleteRecoveryResponse {}
+
+// Values match the server's audit event codes; never renumber.
+enum SecurityEventType {
+  SECURITY_EVENT_TYPE_UNSPECIFIED = 0;
+  SECURITY_EVENT_TYPE_ACCOUNT_REGISTERED = 1;
+  SECURITY_EVENT_TYPE_EMAIL_VERIFIED = 2;
+  SECURITY_EVENT_TYPE_SIGNED_IN = 3;
+  SECURITY_EVENT_TYPE_DEVICE_ADDED = 4;
+  SECURITY_EVENT_TYPE_REFRESH_TOKEN_REUSED = 5;
+  SECURITY_EVENT_TYPE_SIGNED_OUT = 6;
+  SECURITY_EVENT_TYPE_MFA_ENABLED = 7;
+  SECURITY_EVENT_TYPE_MFA_DISABLED = 8;
+  SECURITY_EVENT_TYPE_BACKUP_CODE_USED = 9;
+  SECURITY_EVENT_TYPE_BACKUP_CODES_REGENERATED = 10;
+  SECURITY_EVENT_TYPE_MFA_FAILED = 11;
+  SECURITY_EVENT_TYPE_PASSWORD_CHANGED = 12;
+  SECURITY_EVENT_TYPE_ACCOUNT_RECOVERED = 13;
+  SECURITY_EVENT_TYPE_RECOVERY_FAILED = 14;
+  SECURITY_EVENT_TYPE_DEVICE_REVOKED = 15;
+  SECURITY_EVENT_TYPE_DEVICE_APPROVED = 16;
+  SECURITY_EVENT_TYPE_DEVICE_APPROVAL_DENIED = 17;
+  SECURITY_EVENT_TYPE_DEVICE_RENAMED = 18;
+}
+
+message SecurityEvent {
+  SecurityEventType type = 1;
+  bytes device_id = 2;       // empty if the event has no device
+  string ip_prefix = 3;      // e.g. "203.0.113.0/24"; empty if unknown
+  int64 at_unix_seconds = 4;
+}
+
+message ListSecurityEventsRequest {
+  uint32 page_size = 1;      // 1–100; default 50
+  string page_token = 2;     // from the previous page
+}
+
+message ListSecurityEventsResponse {
+  repeated SecurityEvent events = 1;
+  string next_page_token = 2;  // empty on the last page
+}
+

@@ -129,7 +129,7 @@ public enum AuditEvent : short
 /// peppered AuthKey verifier, wrapped keys it can't open, and public keys, after checking every length, the KDF
 /// bounds (D-34) and the client's proof that it owns the identity key.
 /// </summary>
-public sealed class Registration(NpgsqlDataSource db, AuthPepper pepper, RegistrationOptions options, AppOptions app, TimeProvider time)
+public sealed class Registration(NpgsqlDataSource db, AuthPepper pepper, AuditLog audit, RegistrationOptions options, AppOptions app, TimeProvider time)
 {
     /// <summary>Registers an account, or quietly notifies the owner if the address is taken (same outcome for the caller).</summary>
     /// <exception cref="RegistrationRejectedException">Closed, invalid, or ID collision.</exception>
@@ -238,7 +238,7 @@ public sealed class Registration(NpgsqlDataSource db, AuthPepper pepper, Registr
         }
 
         await Exec(connection, tx, "INSERT INTO identity_key_history (account_id, x25519_pub, ed25519_pub) VALUES (@a, @x, @e)", cancellationToken, ("a", accountId), ("x", r.IdentityX25519Public), ("e", r.IdentityEd25519Public)).ConfigureAwait(false);
-        await Exec(connection, tx, "INSERT INTO audit_log (account_id, event) VALUES (@a, @ev)", cancellationToken, ("a", accountId), ("ev", (short)AuditEvent.AccountRegistered)).ConfigureAwait(false);
+        await audit.WriteAsync(connection, tx, accountId, null, AuditEvent.AccountRegistered, cancellationToken).ConfigureAwait(false);
         await SendVerificationAsync(connection, tx, accountId, email, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -288,7 +288,7 @@ public sealed class Registration(NpgsqlDataSource db, AuthPepper pepper, Registr
             }
         }
 
-        await Exec(connection, tx, "INSERT INTO audit_log (account_id, event) VALUES (@a, @ev)", cancellationToken, ("a", accountId), ("ev", (short)AuditEvent.EmailVerified)).ConfigureAwait(false);
+        await audit.WriteAsync(connection, tx, accountId, null, AuditEvent.EmailVerified, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }

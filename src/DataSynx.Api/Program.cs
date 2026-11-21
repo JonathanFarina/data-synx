@@ -28,9 +28,37 @@ builder.Services.AddOptions<AppOptions>().Bind(builder.Configuration.GetSection(
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ServerSecretStore>();
 builder.Services.AddSingleton<AuthPepper>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<AuditLog>();
+
+// Abuse controls (F-3.7).
+builder.Services.AddOptions<AbuseOptions>().Bind(builder.Configuration.GetSection("Abuse"))
+    .Validate(o => o.LockoutThreshold >= 1 && o.LockoutBase > TimeSpan.Zero && o.LockoutMax >= o.LockoutBase, "Abuse lockout settings are inconsistent.")
+    .Validate(o => o.Rules.Keys.All(RateLimiter.DefaultRules.ContainsKey), "Abuse:Rules names an unknown rate-limit scope.")
+    .ValidateOnStart();
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AbuseOptions>>().Value);
+builder.Services.AddSingleton<RateLimiter>();
+builder.Services.AddSingleton<LoginLockout>();
+builder.Services.AddSingleton<AbuseInterceptor>();
+
+// Behind a reverse proxy, the client address comes from X-Forwarded-For, but only from proxies listed in
+// Network:TrustedProxies (read when first needed, so settings added after start-up still count). With none listed,
+// forwarded headers are ignored: not even localhost is trusted by default.
+builder.Services.AddOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>().Configure<IConfiguration>((o, configuration) =>
+{
+    o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;
+    o.KnownProxies.Clear();
+    o.KnownIPNetworks.Clear();
+    foreach (var network in configuration.GetSection("Network:TrustedProxies").Get<string[]>() ?? [])
+    {
+        o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network.Contains('/', StringComparison.Ordinal) ? network : network + (network.Contains(':', StringComparison.Ordinal) ? "/128" : "/32")));
+    }
+});
 builder.Services.AddSingleton(sp => new Registration(
     sp.GetRequiredService<Npgsql.NpgsqlDataSource>(),
     sp.GetRequiredService<AuthPepper>(),
+    sp.GetRequiredService<AuditLog>(),
     sp.GetRequiredService<IOptions<RegistrationOptions>>().Value,
     sp.GetRequiredService<IOptions<AppOptions>>().Value,
     sp.GetRequiredService<TimeProvider>()));
@@ -53,9 +81,11 @@ builder.Services.AddSingleton<DeviceManagement>();
 builder.Services.AddAuthentication(AccessTokenAuthenticationHandler.SchemeName)
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
-builder.Services.AddGrpc();
+builder.Services.AddGrpc(o => o.Interceptors.Add<AbuseInterceptor>());
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 app.UseAuthentication();
 app.UseAuthorization();

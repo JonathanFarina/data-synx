@@ -36,7 +36,7 @@ public sealed record TotpEnrollment(string SecretBase32, Uri OtpAuthUri);
 /// <item>Turning MFA off or regenerating backup codes needs the password (AuthKey) <i>and</i> a second-factor code.</item>
 /// </list>
 /// </summary>
-public sealed class Mfa(NpgsqlDataSource db, ServerSecretProtector protector, ServerSecretStore secrets, AuthPepper pepper, TimeProvider time)
+public sealed class Mfa(NpgsqlDataSource db, ServerSecretProtector protector, ServerSecretStore secrets, AuthPepper pepper, AuditLog audit, TimeProvider time)
 {
     /// <summary>Backup codes issued at a time.</summary>
     public const int BackupCodeCount = 10;
@@ -288,6 +288,6 @@ public sealed class Mfa(NpgsqlDataSource db, ServerSecretProtector protector, Se
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private static Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, AuditEvent e, CancellationToken ct) =>
-        Exec(c, tx, "INSERT INTO audit_log (account_id, device_id, event) VALUES (@a, @d, @ev)", ct, ("a", accountId), ("d", deviceId), ("ev", (short)e));
+    private Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, AuditEvent e, CancellationToken ct) =>
+        audit.WriteAsync(c, tx, accountId, deviceId, e, ct);
 }

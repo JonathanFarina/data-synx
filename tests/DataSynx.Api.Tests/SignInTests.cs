@@ -59,15 +59,26 @@ public sealed partial class SignInTests : IAsyncLifetime
     private static GrpcChannel Channel(WebApplicationFactory<Program> f) =>
         GrpcChannel.ForAddress(f.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = f.Server.CreateHandler() });
 
-    private WebApplicationFactory<Program> Factory() => new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+    private WebApplicationFactory<Program> Factory(IDictionary<string, string?>? settings = null) => new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
     {
         ApiTestHost.Configure(web, _db, _smtp.Port, _keyring);
-        web.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
+        web.ConfigureAppConfiguration((_, c) =>
         {
-            ["Logging:LogLevel:Default"] = "Trace",
-            ["Logging:LogLevel:Microsoft.AspNetCore"] = "Trace",
-        }));
-        web.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(_time));
+            c.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Logging:LogLevel:Default"] = "Trace",
+                ["Logging:LogLevel:Microsoft.AspNetCore"] = "Trace",
+            });
+            if (settings is not null)
+            {
+                c.AddInMemoryCollection(settings);
+            }
+        });
+        web.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<TimeProvider>(_time);
+            s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, TestClientAddress>();
+        });
         web.ConfigureLogging(l =>
         {
             l.SetMinimumLevel(LogLevel.Trace);
@@ -644,4 +655,25 @@ public sealed partial class SignInTests : IAsyncLifetime
     }
 
     private static byte[] Decode(string part) => Base64Url.TryDecode(part, out var b) ? b : throw new FormatException();
+}
+
+/// <summary>
+/// Test-only: sets the connection's remote address from an <c>x-test-client-ip</c> header, standing in for the network
+/// (TestServer has no real connections). Runs before the app's own middleware, so forwarded-header handling sees it.
+/// </summary>
+internal sealed class TestClientAddress : Microsoft.AspNetCore.Hosting.IStartupFilter
+{
+    public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+    {
+        app.Use(inner => async context =>
+        {
+            if (System.Net.IPAddress.TryParse(context.Request.Headers["x-test-client-ip"], out var ip))
+            {
+                context.Connection.RemoteIpAddress = ip;
+            }
+
+            await inner(context).ConfigureAwait(false);
+        });
+        next(app);
+    };
 }

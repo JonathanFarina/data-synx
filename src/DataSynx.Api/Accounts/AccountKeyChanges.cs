@@ -41,7 +41,7 @@ public sealed record RecoveryStart(string Challenge, AccountKeyMaterialRecord Ke
 /// so every file, folder and received share stays decryptable: only the AMK's password wrap (and, on recovery, its
 /// recovery wrap) is replaced. Both bump <c>key_material_version</c>, sign other sessions out and email the owner.
 /// </summary>
-public sealed class AccountKeyChanges(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, Mfa mfa, SignIn signIn, TimeProvider time)
+public sealed class AccountKeyChanges(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, Mfa mfa, SignIn signIn, AuditLog audit, TimeProvider time)
 {
     /// <summary>How long a recovery challenge lasts.</summary>
     public static readonly TimeSpan RecoveryLifetime = TimeSpan.FromMinutes(15);
@@ -376,12 +376,6 @@ public sealed class AccountKeyChanges(NpgsqlDataSource db, AuthPepper pepper, Se
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid? deviceId, AuditEvent e, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand("INSERT INTO audit_log (account_id, device_id, event) VALUES (@a, @d, @ev)", c, tx);
-        cmd.Parameters.AddWithValue("a", accountId);
-        cmd.Parameters.Add(new NpgsqlParameter<Guid?>("d", deviceId) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
-        cmd.Parameters.AddWithValue("ev", (short)e);
-        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-    }
+    private Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid? deviceId, AuditEvent e, CancellationToken ct) =>
+        audit.WriteAsync(c, tx, accountId, deviceId, e, ct);
 }

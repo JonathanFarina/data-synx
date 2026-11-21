@@ -66,7 +66,7 @@ public sealed record ApprovalPoll(ApprovalState State, LoginResult? Login = null
 /// <item>Revoking a device ends its sessions at once. Re-keying the folders it could read is the clients' job.</item>
 /// </list>
 /// </summary>
-public sealed class DeviceManagement(NpgsqlDataSource db, SignIn signIn, AuthOptions options, TimeProvider time)
+public sealed class DeviceManagement(NpgsqlDataSource db, SignIn signIn, AuditLog audit, AuthOptions options, TimeProvider time)
 {
     /// <summary>How long a request waits for approval.</summary>
     public static readonly TimeSpan ApprovalLifetime = TimeSpan.FromMinutes(10);
@@ -433,6 +433,6 @@ public sealed class DeviceManagement(NpgsqlDataSource db, SignIn signIn, AuthOpt
         return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, AuditEvent e, CancellationToken ct) =>
-        await Exec(c, tx, "INSERT INTO audit_log (account_id, device_id, event) VALUES (@a, @d, @ev)", ct, ("a", accountId), ("d", deviceId), ("ev", (short)e)).ConfigureAwait(false);
+    private Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, AuditEvent e, CancellationToken ct) =>
+        audit.WriteAsync(c, tx, accountId, deviceId, e, ct);
 }

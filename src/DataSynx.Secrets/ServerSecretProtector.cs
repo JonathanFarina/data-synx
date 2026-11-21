@@ -17,6 +17,9 @@ public static class SecretPurposes
     /// <summary>Keys the stable fake PreLogin salts for unknown addresses (F-3.3).</summary>
     public const string PreLoginSaltKey = "prelogin-salt-key";
 
+    /// <summary>Keys the HMACs that stand in for IPs and email addresses in rate limits and lockouts (F-3.7).</summary>
+    public const string AbuseKey = "abuse-control-key";
+
     /// <summary>Keys the decoy replies StartRecovery gives for unknown addresses (F-3.5).</summary>
     public const string RecoveryDecoyKey = "recovery-decoy-key";
 

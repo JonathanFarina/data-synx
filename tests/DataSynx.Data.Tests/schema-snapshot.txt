@@ -5,9 +5,11 @@ table devices
 table email_outbox
 table email_verifications
 table identity_key_history
+table login_failures
 table mfa_backup_codes
 table mfa_challenges
 table mfa_totp
+table rate_limits
 table recovery_challenges
 table schema_migrations
 table server_secrets
@@ -92,6 +94,10 @@ column identity_key_history.x25519_pub bytea not null
 column identity_key_history.ed25519_pub bytea not null
 column identity_key_history.valid_from timestamp with time zone not null default now()
 column identity_key_history.valid_to timestamp with time zone
+column login_failures.bucket bytea not null
+column login_failures.failures integer not null
+column login_failures.last_failure_at timestamp with time zone not null
+column login_failures.locked_until timestamp with time zone
 column mfa_backup_codes.account_id uuid not null
 column mfa_backup_codes.code_hash bytea not null
 column mfa_backup_codes.used_at timestamp with time zone
@@ -111,6 +117,9 @@ column mfa_totp.secret_enc bytea not null
 column mfa_totp.confirmed_at timestamp with time zone
 column mfa_totp.last_used_step bigint
 column mfa_totp.created_at timestamp with time zone not null default now()
+column rate_limits.bucket bytea not null
+column rate_limits.window_start timestamp with time zone not null
+column rate_limits.hits integer not null
 column recovery_challenges.token_hash bytea not null
 column recovery_challenges.account_id uuid not null
 column recovery_challenges.email_code_hash bytea
@@ -252,6 +261,12 @@ constraint identity_key_history.identity_key_history_pkey PRIMARY KEY (account_i
 constraint identity_key_history.identity_key_history_valid_from_not_null NOT NULL valid_from
 constraint identity_key_history.identity_key_history_x25519_pub_check CHECK (octet_length(x25519_pub) = 32)
 constraint identity_key_history.identity_key_history_x25519_pub_not_null NOT NULL x25519_pub
+constraint login_failures.login_failures_bucket_check CHECK (octet_length(bucket) = 32)
+constraint login_failures.login_failures_bucket_not_null NOT NULL bucket
+constraint login_failures.login_failures_failures_check CHECK (failures >= 0)
+constraint login_failures.login_failures_failures_not_null NOT NULL failures
+constraint login_failures.login_failures_last_failure_at_not_null NOT NULL last_failure_at
+constraint login_failures.login_failures_pkey PRIMARY KEY (bucket)
 constraint mfa_backup_codes.mfa_backup_codes_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint mfa_backup_codes.mfa_backup_codes_account_id_not_null NOT NULL account_id
 constraint mfa_backup_codes.mfa_backup_codes_code_hash_check CHECK (octet_length(code_hash) = 32)
@@ -282,6 +297,12 @@ constraint mfa_totp.mfa_totp_created_at_not_null NOT NULL created_at
 constraint mfa_totp.mfa_totp_pkey PRIMARY KEY (account_id)
 constraint mfa_totp.mfa_totp_secret_enc_check CHECK (octet_length(secret_enc) >= 32 AND octet_length(secret_enc) <= 1024)
 constraint mfa_totp.mfa_totp_secret_enc_not_null NOT NULL secret_enc
+constraint rate_limits.rate_limits_bucket_check CHECK (octet_length(bucket) = 32)
+constraint rate_limits.rate_limits_bucket_not_null NOT NULL bucket
+constraint rate_limits.rate_limits_hits_check CHECK (hits >= 0)
+constraint rate_limits.rate_limits_hits_not_null NOT NULL hits
+constraint rate_limits.rate_limits_pkey PRIMARY KEY (bucket)
+constraint rate_limits.rate_limits_window_start_not_null NOT NULL window_start
 constraint recovery_challenges.recovery_challenges_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint recovery_challenges.recovery_challenges_account_id_not_null NOT NULL account_id
 constraint recovery_challenges.recovery_challenges_attempts_check CHECK (attempts >= 0)
@@ -325,6 +346,7 @@ index CREATE UNIQUE INDEX accounts_email_normalized_key ON public.accounts USING
 index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
 index CREATE UNIQUE INDEX accounts_root_folder_id_key ON public.accounts USING btree (root_folder_id)
 index CREATE INDEX audit_log_account_at_idx ON public.audit_log USING btree (account_id, at DESC)
+index CREATE INDEX audit_log_account_idx ON public.audit_log USING btree (account_id, id DESC)
 index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
 index CREATE INDEX device_approvals_account_pending ON public.device_approvals USING btree (account_id) WHERE (status = 1)
 index CREATE UNIQUE INDEX device_approvals_open_device ON public.device_approvals USING btree (device_id) WHERE (status = ANY (ARRAY[1, 2]))
@@ -337,10 +359,14 @@ index CREATE UNIQUE INDEX email_outbox_pkey ON public.email_outbox USING btree (
 index CREATE INDEX email_verifications_account_idx ON public.email_verifications USING btree (account_id)
 index CREATE UNIQUE INDEX email_verifications_pkey ON public.email_verifications USING btree (token_hash)
 index CREATE UNIQUE INDEX identity_key_history_pkey ON public.identity_key_history USING btree (account_id, valid_from)
+index CREATE INDEX login_failures_last_idx ON public.login_failures USING btree (last_failure_at)
+index CREATE UNIQUE INDEX login_failures_pkey ON public.login_failures USING btree (bucket)
 index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING btree (account_id, code_hash)
 index CREATE INDEX mfa_challenges_account_idx ON public.mfa_challenges USING btree (account_id)
 index CREATE UNIQUE INDEX mfa_challenges_pkey ON public.mfa_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX mfa_totp_pkey ON public.mfa_totp USING btree (account_id)
+index CREATE UNIQUE INDEX rate_limits_pkey ON public.rate_limits USING btree (bucket)
+index CREATE INDEX rate_limits_window_idx ON public.rate_limits USING btree (window_start)
 index CREATE INDEX recovery_challenges_account_idx ON public.recovery_challenges USING btree (account_id)
 index CREATE UNIQUE INDEX recovery_challenges_pkey ON public.recovery_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (version)

@@ -35,6 +35,10 @@ internal static class ApiTestHost
                 ["Database:ConnectionString"] = db?.ConnectionString ?? "Host=127.0.0.1;Port=1;Database=unused;Timeout=1",
                 ["Database:MigrateOnStartup"] = db is null ? "false" : "true",
                 ["Registration:Open"] = "true",
+
+                // Most tests make many calls from one (unknown) address: abuse controls are off unless a test turns them on.
+                ["Abuse:RateLimitsEnabled"] = "false",
+                ["Abuse:LockoutEnabled"] = "false",
             });
             foreach (var s in sources)
             {
