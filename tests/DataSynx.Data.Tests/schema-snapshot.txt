@@ -9,10 +9,13 @@ table email_outbox
 table email_verifications
 table feature_flags
 table identity_key_history
+table journal
 table login_failures
 table mfa_backup_codes
 table mfa_challenges
 table mfa_totp
+table namespace_heads
+table nodes
 table rate_limits
 table recovery_challenges
 table schema_migrations
@@ -23,6 +26,7 @@ table stores
 table tiers
 table usage_current
 table usage_daily
+table versions
 column accounts.id uuid not null
 column accounts.email text not null
 column accounts.email_normalized text not null
@@ -140,6 +144,13 @@ column identity_key_history.x25519_pub bytea not null
 column identity_key_history.ed25519_pub bytea not null
 column identity_key_history.valid_from timestamp with time zone not null default now()
 column identity_key_history.valid_to timestamp with time zone
+column journal.account_id uuid not null
+column journal.seq bigint not null
+column journal.op smallint not null
+column journal.node_id uuid not null
+column journal.version_id uuid
+column journal.device_id uuid
+column journal.at timestamp with time zone not null default now()
 column login_failures.bucket bytea not null
 column login_failures.failures integer not null
 column login_failures.last_failure_at timestamp with time zone not null
@@ -163,6 +174,23 @@ column mfa_totp.secret_enc bytea not null
 column mfa_totp.confirmed_at timestamp with time zone
 column mfa_totp.last_used_step bigint
 column mfa_totp.created_at timestamp with time zone not null default now()
+column namespace_heads.account_id uuid not null
+column namespace_heads.seq bigint not null default 0
+column namespace_heads.floor_seq bigint not null default 0
+column nodes.account_id uuid not null
+column nodes.node_id uuid not null
+column nodes.parent_id uuid
+column nodes.kind smallint not null
+column nodes.enc_name bytea
+column nodes.name_index bytea
+column nodes.wrapped_key bytea
+column nodes.key_generation smallint not null default 0
+column nodes.current_version_id uuid
+column nodes.mount_share_id uuid
+column nodes.seq bigint not null
+column nodes.deleted_at timestamp with time zone
+column nodes.trashed_by uuid
+column nodes.created_at timestamp with time zone not null default now()
 column rate_limits.bucket bytea not null
 column rate_limits.window_start timestamp with time zone not null
 column rate_limits.hits integer not null
@@ -234,6 +262,22 @@ column usage_daily.physical_bytes bigint
 column usage_daily.tier_id text
 column usage_daily.quota_bytes bigint
 column usage_daily.snapshot_at timestamp with time zone
+column versions.account_id uuid not null
+column versions.version_id uuid not null
+column versions.node_id uuid not null
+column versions.base_version_id uuid
+column versions.size_bytes bigint not null
+column versions.stored_bytes bigint not null default 0
+column versions.manifest_hash bytea not null
+column versions.manifest_root bytea not null
+column versions.manifest_pages integer not null default 0
+column versions.version_mac bytea not null
+column versions.author_account_id uuid not null
+column versions.author_sig bytea not null
+column versions.device_id uuid
+column versions.key_generation smallint not null default 0
+column versions.created_at timestamp with time zone not null default now()
+column versions.expires_at timestamp with time zone
 constraint accounts.accounts_auth_pepper_id_check CHECK (char_length(auth_pepper_id) >= 1 AND char_length(auth_pepper_id) <= 64)
 constraint accounts.accounts_auth_pepper_id_not_null NOT NULL auth_pepper_id
 constraint accounts.accounts_auth_verifier_check CHECK (octet_length(auth_verifier) = 32)
@@ -395,6 +439,15 @@ constraint identity_key_history.identity_key_history_pkey PRIMARY KEY (account_i
 constraint identity_key_history.identity_key_history_valid_from_not_null NOT NULL valid_from
 constraint identity_key_history.identity_key_history_x25519_pub_check CHECK (octet_length(x25519_pub) = 32)
 constraint identity_key_history.identity_key_history_x25519_pub_not_null NOT NULL x25519_pub
+constraint journal.journal_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint journal.journal_account_id_not_null NOT NULL account_id
+constraint journal.journal_at_not_null NOT NULL at
+constraint journal.journal_node_id_not_null NOT NULL node_id
+constraint journal.journal_op_check CHECK (op >= 1 AND op <= 15)
+constraint journal.journal_op_not_null NOT NULL op
+constraint journal.journal_pkey PRIMARY KEY (account_id, seq)
+constraint journal.journal_seq_check CHECK (seq >= 1)
+constraint journal.journal_seq_not_null NOT NULL seq
 constraint login_failures.login_failures_bucket_check CHECK (octet_length(bucket) = 32)
 constraint login_failures.login_failures_bucket_not_null NOT NULL bucket
 constraint login_failures.login_failures_failures_check CHECK (failures >= 0)
@@ -431,6 +484,36 @@ constraint mfa_totp.mfa_totp_created_at_not_null NOT NULL created_at
 constraint mfa_totp.mfa_totp_pkey PRIMARY KEY (account_id)
 constraint mfa_totp.mfa_totp_secret_enc_check CHECK (octet_length(secret_enc) >= 32 AND octet_length(secret_enc) <= 1024)
 constraint mfa_totp.mfa_totp_secret_enc_not_null NOT NULL secret_enc
+constraint namespace_heads.namespace_heads_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint namespace_heads.namespace_heads_account_id_not_null NOT NULL account_id
+constraint namespace_heads.namespace_heads_check CHECK (floor_seq >= 0 AND floor_seq <= seq)
+constraint namespace_heads.namespace_heads_floor_seq_not_null NOT NULL floor_seq
+constraint namespace_heads.namespace_heads_pkey PRIMARY KEY (account_id)
+constraint namespace_heads.namespace_heads_seq_check CHECK (seq >= 0)
+constraint namespace_heads.namespace_heads_seq_not_null NOT NULL seq
+constraint nodes.nodes_account_id_current_version_id_fkey FOREIGN KEY (account_id, current_version_id) REFERENCES versions(account_id, version_id) DEFERRABLE INITIALLY DEFERRED
+constraint nodes.nodes_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint nodes.nodes_account_id_not_null NOT NULL account_id
+constraint nodes.nodes_account_id_parent_id_fkey FOREIGN KEY (account_id, parent_id) REFERENCES nodes(account_id, node_id) ON DELETE CASCADE
+constraint nodes.nodes_check CHECK ((parent_id IS NULL) = (enc_name IS NULL) AND (parent_id IS NULL) = (name_index IS NULL))
+constraint nodes.nodes_check1 CHECK ((wrapped_key IS NULL) = (parent_id IS NULL OR kind = 3))
+constraint nodes.nodes_check2 CHECK (parent_id IS NOT NULL OR kind = 1)
+constraint nodes.nodes_check3 CHECK ((kind = 2) = (current_version_id IS NOT NULL))
+constraint nodes.nodes_check4 CHECK ((kind = 3) = (mount_share_id IS NOT NULL))
+constraint nodes.nodes_check5 CHECK ((deleted_at IS NULL) = (trashed_by IS NULL))
+constraint nodes.nodes_check6 CHECK (parent_id IS NULL OR parent_id <> node_id)
+constraint nodes.nodes_created_at_not_null NOT NULL created_at
+constraint nodes.nodes_enc_name_check CHECK (octet_length(enc_name) >= 61 AND octet_length(enc_name) <= 285)
+constraint nodes.nodes_key_generation_check CHECK (key_generation >= 0 AND key_generation <= 255)
+constraint nodes.nodes_key_generation_not_null NOT NULL key_generation
+constraint nodes.nodes_kind_check CHECK (kind >= 1 AND kind <= 3)
+constraint nodes.nodes_kind_not_null NOT NULL kind
+constraint nodes.nodes_name_index_check CHECK (octet_length(name_index) = 32)
+constraint nodes.nodes_node_id_not_null NOT NULL node_id
+constraint nodes.nodes_pkey PRIMARY KEY (account_id, node_id)
+constraint nodes.nodes_seq_check CHECK (seq >= 0)
+constraint nodes.nodes_seq_not_null NOT NULL seq
+constraint nodes.nodes_wrapped_key_check CHECK (octet_length(wrapped_key) = 61)
 constraint rate_limits.rate_limits_bucket_check CHECK (octet_length(bucket) = 32)
 constraint rate_limits.rate_limits_bucket_not_null NOT NULL bucket
 constraint rate_limits.rate_limits_hits_check CHECK (hits >= 0)
@@ -535,6 +618,29 @@ constraint usage_daily.usage_daily_pkey PRIMARY KEY (account_id, day)
 constraint usage_daily.usage_daily_snapshot_complete CHECK ((snapshot_at IS NULL) = (logical_bytes IS NULL) AND (snapshot_at IS NULL) = (physical_bytes IS NULL))
 constraint usage_daily.usage_daily_upload_bytes_check CHECK (upload_bytes >= 0)
 constraint usage_daily.usage_daily_upload_bytes_not_null NOT NULL upload_bytes
+constraint versions.versions_account_id_node_id_fkey FOREIGN KEY (account_id, node_id) REFERENCES nodes(account_id, node_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
+constraint versions.versions_account_id_not_null NOT NULL account_id
+constraint versions.versions_author_account_id_not_null NOT NULL author_account_id
+constraint versions.versions_author_sig_check CHECK (octet_length(author_sig) = 64)
+constraint versions.versions_author_sig_not_null NOT NULL author_sig
+constraint versions.versions_created_at_not_null NOT NULL created_at
+constraint versions.versions_key_generation_check CHECK (key_generation >= 0 AND key_generation <= 255)
+constraint versions.versions_key_generation_not_null NOT NULL key_generation
+constraint versions.versions_manifest_hash_check CHECK (octet_length(manifest_hash) = 32)
+constraint versions.versions_manifest_hash_not_null NOT NULL manifest_hash
+constraint versions.versions_manifest_pages_check CHECK (manifest_pages >= 0)
+constraint versions.versions_manifest_pages_not_null NOT NULL manifest_pages
+constraint versions.versions_manifest_root_check CHECK (octet_length(manifest_root) >= 1 AND octet_length(manifest_root) <= 2097152)
+constraint versions.versions_manifest_root_not_null NOT NULL manifest_root
+constraint versions.versions_node_id_not_null NOT NULL node_id
+constraint versions.versions_pkey PRIMARY KEY (account_id, version_id)
+constraint versions.versions_size_bytes_check CHECK (size_bytes >= 0)
+constraint versions.versions_size_bytes_not_null NOT NULL size_bytes
+constraint versions.versions_stored_bytes_check CHECK (stored_bytes >= 0)
+constraint versions.versions_stored_bytes_not_null NOT NULL stored_bytes
+constraint versions.versions_version_id_not_null NOT NULL version_id
+constraint versions.versions_version_mac_check CHECK (octet_length(version_mac) = 32)
+constraint versions.versions_version_mac_not_null NOT NULL version_mac
 index CREATE UNIQUE INDEX accounts_email_normalized_key ON public.accounts USING btree (email_normalized)
 index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
 index CREATE UNIQUE INDEX accounts_root_folder_id_key ON public.accounts USING btree (root_folder_id)
@@ -562,12 +668,19 @@ index CREATE INDEX email_verifications_account_idx ON public.email_verifications
 index CREATE UNIQUE INDEX email_verifications_pkey ON public.email_verifications USING btree (token_hash)
 index CREATE UNIQUE INDEX feature_flags_pkey ON public.feature_flags USING btree (key)
 index CREATE UNIQUE INDEX identity_key_history_pkey ON public.identity_key_history USING btree (account_id, valid_from)
+index CREATE UNIQUE INDEX journal_pkey ON public.journal USING btree (account_id, seq)
 index CREATE INDEX login_failures_last_idx ON public.login_failures USING btree (last_failure_at)
 index CREATE UNIQUE INDEX login_failures_pkey ON public.login_failures USING btree (bucket)
 index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING btree (account_id, code_hash)
 index CREATE INDEX mfa_challenges_account_idx ON public.mfa_challenges USING btree (account_id)
 index CREATE UNIQUE INDEX mfa_challenges_pkey ON public.mfa_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX mfa_totp_pkey ON public.mfa_totp USING btree (account_id)
+index CREATE UNIQUE INDEX namespace_heads_pkey ON public.namespace_heads USING btree (account_id)
+index CREATE INDEX nodes_changes ON public.nodes USING btree (account_id, seq)
+index CREATE INDEX nodes_children ON public.nodes USING btree (account_id, parent_id)
+index CREATE UNIQUE INDEX nodes_live_name ON public.nodes USING btree (account_id, parent_id, name_index) WHERE (deleted_at IS NULL)
+index CREATE UNIQUE INDEX nodes_pkey ON public.nodes USING btree (account_id, node_id)
+index CREATE UNIQUE INDEX nodes_single_root ON public.nodes USING btree (account_id) WHERE (parent_id IS NULL)
 index CREATE UNIQUE INDEX rate_limits_pkey ON public.rate_limits USING btree (bucket)
 index CREATE INDEX rate_limits_window_idx ON public.rate_limits USING btree (window_start)
 index CREATE INDEX recovery_challenges_account_idx ON public.recovery_challenges USING btree (account_id)
@@ -585,3 +698,5 @@ index CREATE UNIQUE INDEX tiers_pkey ON public.tiers USING btree (id)
 index CREATE UNIQUE INDEX usage_current_pkey ON public.usage_current USING btree (account_id)
 index CREATE INDEX usage_daily_day_idx ON public.usage_daily USING btree (day)
 index CREATE UNIQUE INDEX usage_daily_pkey ON public.usage_daily USING btree (account_id, day)
+index CREATE INDEX versions_by_node ON public.versions USING btree (account_id, node_id, created_at DESC)
+index CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (account_id, version_id)

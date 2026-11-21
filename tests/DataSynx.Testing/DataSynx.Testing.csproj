@@ -5,4 +5,7 @@
     <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
     <PackageReference Include="Npgsql" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Data/DataSynx.Data.csproj" />
+  </ItemGroup>
 </Project>

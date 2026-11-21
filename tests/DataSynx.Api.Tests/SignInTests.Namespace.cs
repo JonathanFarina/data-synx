@@ -1,0 +1,153 @@
+using DataSynx.Protocol.Namespace.V1;
+using DataSynx.Testing;
+using Google.Protobuf;
+using Grpc.Core;
+
+namespace DataSynx.Api.Tests;
+
+/// <summary>NamespaceService reads (F-4.2): snapshots and the change feed, over gRPC.</summary>
+public sealed partial class SignInTests
+{
+    private NamespaceService.NamespaceServiceClient Namespace => new(_channel);
+
+    private static Guid FromId(ByteString b) => new(b.ToByteArray(), bigEndian: true);
+
+    private async Task<(TestAccount Account, Metadata Auth, Guid Root)> NamespaceUserAsync(string email)
+    {
+        var a = await RegisterAsync(email);
+        var session = (await LoginAsync(a, NewDevice())).Session;
+        return (a, Bearer(session.AccessToken), await TestNamespace.RootAsync(_db.DataSource, a.AccountId));
+    }
+
+    [Fact]
+    public async Task A_new_account_snapshot_is_its_root_with_the_key_from_registration()
+    {
+        var (a, auth, root) = await NamespaceUserAsync("tree@example.com");
+        var snap = await Namespace.GetSnapshotAsync(new GetSnapshotRequest(), auth, cancellationToken: Ct);
+        var node = Assert.Single(snap.Nodes);
+        Assert.Equal((root, NodeKind.Folder, 0UL, 0, 0), (FromId(node.NodeId), node.Kind, node.Seq, node.ParentId.Length, node.EncName.Length));
+        Assert.Equal(a.Keys.Material.WrappedRootFolderKey, node.WrappedKey.ToByteArray());
+        Assert.Equal("c1.0", snap.Cursor);
+        Assert.Empty(snap.NextPageToken);
+
+        var changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = snap.Cursor }, auth, cancellationToken: Ct);
+        Assert.Equal((0, "c1.0", false, false), (changes.Changes.Count, changes.Cursor, changes.HasMore, changes.ResetRequired));
+    }
+
+    [Fact]
+    public async Task Snapshot_then_changes_converge_on_the_server_tree_and_stay_within_the_account()
+    {
+        var (a, auth, root) = await NamespaceUserAsync("pager@example.com");
+        var db = _db.DataSource;
+        var folder = await TestNamespace.AddFolderAsync(db, a.AccountId, root);
+        var (file, version) = await TestNamespace.AddFileAsync(db, a.AccountId, folder, sizeBytes: 4321, manifestBytes: 100);
+        var big = (await TestNamespace.AddFileAsync(db, a.AccountId, root, manifestBytes: 70_000)).Node;
+        for (var i = 0; i < 7; i++)
+        {
+            await TestNamespace.AddFolderAsync(db, a.AccountId, folder);
+        }
+
+        // Someone else's tree is never visible.
+        var (b, _, otherRoot) = await NamespaceUserAsync("neighbour@example.com");
+        await TestNamespace.AddFolderAsync(db, b.AccountId, otherRoot);
+
+        // Page through, with changes landing part-way.
+        var nodes = new Dictionary<Guid, Node>();
+        var first = await Namespace.GetSnapshotAsync(new GetSnapshotRequest { PageSize = 4 }, auth, cancellationToken: Ct);
+        foreach (var n in first.Nodes)
+        {
+            nodes[FromId(n.NodeId)] = n;
+        }
+
+        var late = await TestNamespace.AddFolderAsync(db, a.AccountId, root);
+        await TestNamespace.RenameAsync(db, a.AccountId, folder);
+        var token = first.NextPageToken;
+        var cursor = string.Empty;
+        while (token.Length > 0)
+        {
+            var page = await Namespace.GetSnapshotAsync(new GetSnapshotRequest { PageSize = 4, PageToken = token }, auth, cancellationToken: Ct);
+            Assert.True(page.Nodes.Count <= 4);
+            foreach (var n in page.Nodes)
+            {
+                nodes[FromId(n.NodeId)] = n;
+            }
+
+            token = page.NextPageToken;
+            cursor = page.Cursor;
+        }
+
+        Assert.Equal("c1.10", cursor); // the position when the snapshot began
+        var changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = cursor, Limit = 1 }, auth, cancellationToken: Ct);
+        Assert.True(changes.HasMore);
+        var all = new List<Node>(changes.Changes);
+        while (changes.HasMore)
+        {
+            changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = changes.Cursor, Limit = 1 }, auth, cancellationToken: Ct);
+            all.AddRange(changes.Changes);
+        }
+
+        foreach (var n in all)
+        {
+            nodes[FromId(n.NodeId)] = n;
+        }
+
+        Assert.Equal([late, folder], all.Select(n => FromId(n.NodeId)));
+        Assert.Equal("c1.12", changes.Cursor);
+        Assert.Equal(12, nodes.Count); // root, folder, two files, seven subfolders, and the late one
+        Assert.DoesNotContain(nodes.Values, n => FromId(n.NodeId) == otherRoot);
+
+        // What a client needs for each node is there; small manifests come inline, large ones are fetched separately.
+        var f = nodes[file];
+        Assert.Equal((folder, NodeKind.File, 61, 32, 61), (FromId(f.ParentId), f.Kind, f.EncName.Length, f.NameIndex.Length, f.WrappedKey.Length));
+        Assert.Equal((version, file, 4321UL, 100u, 100), (FromId(f.CurrentVersion.VersionId), FromId(f.CurrentVersion.NodeId), f.CurrentVersion.SizeBytes, f.CurrentVersion.ManifestRootBytes, f.CurrentVersion.ManifestRoot.Length));
+        Assert.Equal((32, 32, 64, a.AccountId), (f.CurrentVersion.ManifestHash.Length, f.CurrentVersion.VersionMac.Length, f.CurrentVersion.AuthorSig.Length, FromId(f.CurrentVersion.AuthorAccountId)));
+        Assert.Equal((70_000u, 0), (nodes[big].CurrentVersion.ManifestRootBytes, nodes[big].CurrentVersion.ManifestRoot.Length));
+    }
+
+    [Fact]
+    public async Task Deletions_reach_the_change_feed_and_leave_the_snapshot()
+    {
+        var (a, auth, root) = await NamespaceUserAsync("trash@example.com");
+        var folder = await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root);
+        var inner = (await TestNamespace.AddFileAsync(_db.DataSource, a.AccountId, folder)).Node;
+        await TestNamespace.TrashAsync(_db.DataSource, a.AccountId, folder);
+
+        var changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c1.2" }, auth, cancellationToken: Ct);
+        var deleted = Assert.Single(changes.Changes);
+        Assert.Equal(folder, FromId(deleted.NodeId));
+        Assert.True(deleted.DeletedUnixSeconds > 0);
+        var snap = await Namespace.GetSnapshotAsync(new GetSnapshotRequest(), auth, cancellationToken: Ct);
+        Assert.Equal([root], snap.Nodes.Select(n => FromId(n.NodeId)));
+        Assert.DoesNotContain(snap.Nodes, n => FromId(n.NodeId) == inner);
+    }
+
+    [Fact]
+    public async Task Untrustworthy_cursors_ask_for_a_fresh_snapshot_and_bad_requests_are_refused()
+    {
+        var (a, auth, root) = await NamespaceUserAsync("cursor@example.com");
+        await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root);
+        await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root);
+
+        foreach (var bad in new[] { "", "c1.", "c1.-1", "c1.x", "c2.1", "c1.3", "c1.99999999999999999999" })
+        {
+            var r = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = bad }, auth, cancellationToken: Ct);
+            Assert.True(r.ResetRequired, bad);
+            Assert.Empty(r.Changes);
+        }
+
+        // Positions before the floor (compacted history) can't be resumed from either.
+        await Exec("UPDATE namespace_heads SET floor_seq = 1 WHERE account_id = @a", ("a", a.AccountId));
+        Assert.True((await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c1.0" }, auth, cancellationToken: Ct)).ResetRequired);
+        Assert.False((await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c1.1" }, auth, cancellationToken: Ct)).ResetRequired);
+
+        Assert.Equal(StatusCode.InvalidArgument, await Status(() => Namespace.GetSnapshotAsync(new GetSnapshotRequest { PageSize = 5001 }, auth, cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.InvalidArgument, await Status(() => Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c1.0", Limit = 5001 }, auth, cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.InvalidArgument, await Status(() => Namespace.GetSnapshotAsync(new GetSnapshotRequest { PageToken = "s1.x.y" }, auth, cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.Unimplemented, await Status(() => Namespace.GetSnapshotAsync(new GetSnapshotRequest { Scope = new NamespaceScope { ShareId = ByteString.CopyFrom(new byte[16]) } }, auth, cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.GetSnapshotAsync(new GetSnapshotRequest(), cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.ListChangesAsync(new ListChangesRequest(), cancellationToken: Ct).ResponseAsync));
+
+        // Calls that later items build answer UNIMPLEMENTED (to a signed-in caller).
+        Assert.Equal(StatusCode.Unimplemented, await Status(() => Namespace.CommitAsync(new CommitRequest(), auth, cancellationToken: Ct).ResponseAsync));
+    }
+}

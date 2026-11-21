@@ -1,0 +1,139 @@
+using Npgsql;
+
+namespace DataSynx.Data.Nodes;
+
+/// <summary>A node's stored state (sync-and-transfer.md §1.1). Byte fields are opaque to the server.</summary>
+public sealed record NodeRecord(
+    Guid NodeId,
+    Guid? ParentId,
+    short Kind,
+    byte[]? EncName,
+    byte[]? NameIndex,
+    byte[]? WrappedKey,
+    short KeyGeneration,
+    long Seq,
+    DateTimeOffset? DeletedAt,
+    Guid? MountShareId,
+    VersionRecord? CurrentVersion);
+
+/// <summary>An immutable file version (encryption.md §4.3, §4.5).</summary>
+public sealed record VersionRecord(
+    Guid VersionId,
+    Guid NodeId,
+    Guid? BaseVersionId,
+    long SizeBytes,
+    long StoredBytes,
+    byte[] ManifestHash,
+    byte[] ManifestRoot,
+    int ManifestPages,
+    byte[] VersionMac,
+    Guid AuthorAccountId,
+    byte[] AuthorSig,
+    Guid? DeviceId,
+    short KeyGeneration,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt);
+
+/// <summary>One page of a snapshot.</summary>
+/// <param name="Nodes">Live nodes (outside trash), in node-ID order.</param>
+/// <param name="NextAfter">The node ID to continue after, or null on the last page.</param>
+public sealed record SnapshotPage(IReadOnlyList<NodeRecord> Nodes, Guid? NextAfter);
+
+/// <summary>A batch of changes.</summary>
+/// <param name="Nodes">Each changed node's current state, in journal order.</param>
+/// <param name="Position">The position after the last node returned (or the cursor, if none).</param>
+/// <param name="HasMore">More changes are waiting.</param>
+public sealed record ChangeBatch(IReadOnlyList<NodeRecord> Nodes, long Position, bool HasMore);
+
+/// <summary>The namespace's journal head: the latest position, and the oldest a cursor may still resume from.</summary>
+public sealed record NamespaceHead(long Seq, long FloorSeq);
+
+/// <summary>
+/// Reads an account's namespace (F-4.2): the head, snapshot pages and the change feed. The change feed is state-based: a
+/// node changed many times appears once, at its latest position, with its current state. The root's key comes from the
+/// account (<c>wrapped_root_folder_key</c>), so it's always the one the account's key changes last wrote.
+/// </summary>
+public static class NamespaceReader
+{
+    private const string Columns = """
+        n.node_id, n.parent_id, n.kind, n.enc_name, n.name_index,
+        CASE WHEN n.parent_id IS NULL THEN a.wrapped_root_folder_key ELSE n.wrapped_key END,
+        CASE WHEN n.parent_id IS NULL THEN a.root_folder_generation ELSE n.key_generation END,
+        n.seq, n.deleted_at, n.mount_share_id,
+        v.version_id, v.base_version_id, v.size_bytes, v.stored_bytes, v.manifest_hash, v.manifest_root, v.manifest_pages,
+        v.version_mac, v.author_account_id, v.author_sig, v.device_id, v.key_generation, v.created_at, v.expires_at
+        FROM nodes n JOIN accounts a ON a.id = n.account_id
+        LEFT JOIN versions v ON v.account_id = n.account_id AND v.version_id = n.current_version_id
+        """;
+
+    /// <summary>The account's head, or null if it has no namespace.</summary>
+    public static async Task<NamespaceHead?> HeadAsync(NpgsqlDataSource db, Guid accountId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        await using var cmd = db.CreateCommand("SELECT seq, floor_seq FROM namespace_heads WHERE account_id = @a");
+        cmd.Parameters.AddWithValue("a", accountId);
+        await using var r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await r.ReadAsync(cancellationToken).ConfigureAwait(false) ? new NamespaceHead(r.GetInt64(0), r.GetInt64(1)) : null;
+    }
+
+    /// <summary>
+    /// Live nodes after <paramref name="after"/> in node-ID order. Pages read the current state; a client takes the head
+    /// position before the first page and continues with <see cref="ChangesAsync"/> from it, which brings in anything
+    /// that changed while it was paging.
+    /// </summary>
+    public static async Task<SnapshotPage> SnapshotAsync(NpgsqlDataSource db, Guid accountId, Guid? after, int pageSize, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        await using var cmd = db.CreateCommand($"SELECT {Columns} WHERE n.account_id = @a AND n.deleted_at IS NULL AND (@after::uuid IS NULL OR n.node_id > @after) ORDER BY n.node_id LIMIT @limit");
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.Add(new NpgsqlParameter<Guid?>("after", after) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
+        cmd.Parameters.AddWithValue("limit", pageSize + 1);
+        var nodes = await ReadAsync(cmd, cancellationToken).ConfigureAwait(false);
+        var more = nodes.Count > pageSize;
+        if (more)
+        {
+            nodes.RemoveAt(nodes.Count - 1);
+        }
+
+        return new SnapshotPage(nodes, more ? nodes[^1].NodeId : null);
+    }
+
+    /// <summary>Nodes whose latest change is after <paramref name="afterSeq"/>, oldest first, at most <paramref name="limit"/>.</summary>
+    public static async Task<ChangeBatch> ChangesAsync(NpgsqlDataSource db, Guid accountId, long afterSeq, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        await using var cmd = db.CreateCommand($"SELECT {Columns} WHERE n.account_id = @a AND n.seq > @after ORDER BY n.seq LIMIT @limit");
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.AddWithValue("after", afterSeq);
+        cmd.Parameters.AddWithValue("limit", limit + 1);
+        var nodes = await ReadAsync(cmd, cancellationToken).ConfigureAwait(false);
+        var more = nodes.Count > limit;
+        if (more)
+        {
+            nodes.RemoveAt(nodes.Count - 1);
+        }
+
+        return new ChangeBatch(nodes, nodes.Count > 0 ? nodes[^1].Seq : afterSeq, more);
+    }
+
+    private static async Task<List<NodeRecord>> ReadAsync(NpgsqlCommand cmd, CancellationToken ct)
+    {
+        var list = new List<NodeRecord>();
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            VersionRecord? version = r.IsDBNull(10) ? null : new VersionRecord(
+                r.GetGuid(10), r.GetGuid(0), r.IsDBNull(11) ? null : r.GetGuid(11), r.GetInt64(12), r.GetInt64(13), (byte[])r[14], (byte[])r[15], r.GetInt32(16),
+                (byte[])r[17], r.GetGuid(18), (byte[])r[19], r.IsDBNull(20) ? null : r.GetGuid(20), r.GetInt16(21), r.GetFieldValue<DateTimeOffset>(22),
+                r.IsDBNull(23) ? null : r.GetFieldValue<DateTimeOffset>(23));
+            list.Add(new NodeRecord(
+                r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetInt16(2), r.IsDBNull(3) ? null : (byte[])r[3], r.IsDBNull(4) ? null : (byte[])r[4],
+                r.IsDBNull(5) ? null : (byte[])r[5], r.GetInt16(6), r.GetInt64(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8),
+                r.IsDBNull(9) ? null : r.GetGuid(9), version));
+        }
+
+        return list;
+    }
+}

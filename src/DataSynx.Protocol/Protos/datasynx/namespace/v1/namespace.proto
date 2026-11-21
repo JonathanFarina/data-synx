@@ -15,8 +15,9 @@ import "datasynx/transfer/v1/transfer.proto";
 // Every call needs an access token. Through a share (NamespaceScope.share_id) the share's grant limits what is visible
 // to the shared subtree, and only Editors may commit.
 service NamespaceService {
-  // The whole tree as of one journal position, a page at a time (deleted nodes excluded). Every page of one snapshot
-  // reflects the same position; the last page's cursor continues with ListChanges.
+  // The whole tree, a page at a time (nodes in trash excluded). Pages show current state; the last page's cursor is
+  // the journal position when the first page was read, so ListChanges from it brings in anything that changed while
+  // paging, and the client converges.
   rpc GetSnapshot(GetSnapshotRequest) returns (GetSnapshotResponse);
 
   // Changes after a cursor, oldest first: each entry is a node's state after its latest change (state, not a log of

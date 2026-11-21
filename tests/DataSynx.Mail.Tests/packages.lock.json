@@ -475,6 +475,7 @@
       "datasynx.testing": {
         "type": "Project",
         "dependencies": {
+          "DataSynx.Data": "[1.0.0, )",
           "Microsoft.Extensions.Diagnostics.Testing": "[10.11.0, )",
           "Npgsql": "[10.0.3, )",
           "xunit.v3.assert": "[4.0.2, )"

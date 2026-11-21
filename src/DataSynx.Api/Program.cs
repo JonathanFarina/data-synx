@@ -116,6 +116,7 @@ app.MapVerifyEmailEndpoints();
 app.MapGrpcService<AccountGrpcService>();
 app.MapGrpcService<DeviceGrpcService>();
 app.MapGrpcService<QuotaGrpcService>();
+app.MapGrpcService<DataSynx.Api.Nodes.NamespaceGrpcService>();
 app.MapGrpcService<AdminGrpcService>();
 
 await app.RunAsync().ConfigureAwait(false);

@@ -41,15 +41,16 @@ devices(id, account_id, name, platform, x25519_pub, ed25519_pub, created_at, las
 sessions(id, account_id, device_id, refresh_hash, family_id, expires_at, revoked_at)
 mfa_totp(account_id, secret_enc, confirmed_at) ; mfa_backup_codes(account_id, code_hash, used_at)
 
-nodes(account_id, node_id, parent_id, kind, enc_name, name_index, current_version_id,
-      wrapped_key, key_generation, deleted_at, PRIMARY KEY(account_id, node_id),
-      UNIQUE(account_id, parent_id, name_index) WHERE deleted_at IS NULL)
-versions(account_id, version_id, node_id, base_version_id, manifest_inline bytea NULL,
-         manifest_blob_ref NULL, size_bytes, enc_mtime, version_mac, author_account_id,
-         author_sig, device_id, created_at, expires_at)
-version_chunks(account_id, version_id, chunk_id)          -- refcount source
-journal(account_id, seq bigint, op, node_id, version_id, device_id, created_at,
-        PRIMARY KEY(account_id, seq))                    -- seq allocated per account in-txn
+namespace_heads(account_id, seq, floor_seq)              -- journal head: positions handed out in-txn (F-4.2)
+nodes(account_id, node_id, parent_id, kind, enc_name, name_index, wrapped_key, key_generation,
+      current_version_id, mount_share_id, seq, deleted_at, trashed_by, PRIMARY KEY(account_id, node_id),
+      UNIQUE(account_id, parent_id, name_index) WHERE deleted_at IS NULL)   -- root: no parent, name or key
+versions(account_id, version_id, node_id, base_version_id, size_bytes, stored_bytes, manifest_hash,
+         manifest_root, manifest_pages, version_mac, author_account_id, author_sig, device_id,
+         key_generation, created_at, expires_at)
+version_chunks(account_id, version_id, chunk_id)          -- refcount source (F-4.4)
+journal(account_id, seq bigint, op, node_id, version_id, device_id, at,
+        PRIMARY KEY(account_id, seq))                    -- what happened at each position
 
 chunks(account_id, chunk_id, pack_id, offset, length, refcount, pinned_until,
        PRIMARY KEY(account_id, chunk_id))
@@ -97,6 +98,14 @@ Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `
 - **Refresh tokens** are single use. A refresh must be signed by the session's device over `DeviceProof.RefreshMessage` (the token's hash, the device ID and a timestamp). The signature is checked **before** reuse detection, so a thief with the token but not the device key can neither use it nor sign the user out by tripping reuse. A token presented again revokes its whole session family (`RefreshTokenReused` audit event), with one exception: the same device retrying within `Auth:RefreshReuseGrace` (30 s) while the token it was swapped for is still unused (a lost response). That retry supersedes the unused successor. Sessions end after `Auth:RefreshIdleLifetime` (30 days) without a refresh. Clients must not refresh concurrently.
 - **Access tokens** are validated strictly: exactly `{"alg":"EdDSA","typ":"at+jwt","kid":…}`, a known key, then issuer, audience, `exp`/`iat` within a 30 s skew and no longer-lived than configured. Every authenticated call also checks that the session family is live, the device isn't revoked and the account isn't suspended, so sign-out and revocation take effect on the next call, not 15 minutes later.
 - **Signing keys** are server secrets (`token-signing-key:<kid>`). The first has a fixed ID, so instances starting together create exactly one. A rotated key is published first and signs only after 60 s, and instances reload the key list every 30 s, so every instance knows a key before tokens signed with it arrive. Old keys keep verifying until deleted.
+
+**Namespace and change feed (F-4.2).** `NamespaceService.GetSnapshot` / `ListChanges` (`datasynx.namespace.v1`).
+- **Every account has a namespace from the start:** a trigger on `accounts` creates its journal head and root folder in the registration transaction (existing accounts were back-filled by migration 0011). The root has no parent, name or wrapped key of its own: its key is read from `accounts.wrapped_root_folder_key` and `root_folder_generation`, so password changes and recovery never touch nodes.
+- **Journal positions are gap-free and visible in order.** A change takes its positions by updating the account's `namespace_heads` row inside its own transaction (`NamespaceJournal.AppendAsync`). That row stays locked until commit, so a later position can't become visible before an earlier one, and a rollback hands its positions back. A test with 40 concurrent writers (a quarter rolling back) and 4 readers tailing the feed shows no gaps and no reader ever skipping a change. Each changed node is stamped with its position (`nodes.seq`); `journal` records what happened at each one.
+- **The change feed is state-based:** nodes whose position is after the cursor, oldest first, each with its current state, so a node changed many times appears once. A deleted folder takes its subtree to trash (`trashed_by`), but only the folder gets a new position: its change covers what's below it.
+- **Snapshots** page through live nodes in node-ID order. The cursor is the head position when the first page was read, so `ListChanges` from it brings in anything that changed while paging, and the client converges.
+- **Cursors** are opaque (`c1.<position>`). One that doesn't parse, is ahead of the head, or is older than `floor_seq` (where compacted history starts) gets `reset_required`, and the client snapshots again.
+- **Manifests** up to 64 KiB come inline with their version; larger roots are fetched with `GetManifest` (F-4.4). Calls through a share (a non-empty scope) arrive with F-6.3 and answer `UNIMPLEMENTED` until then, as do the namespace calls later items build.
 
 **Two-factor sign-in (F-3.4, D-40).** TOTP (RFC 6238: SHA-1, 6 digits, 30 s, what every authenticator app supports) plus 10 single-use backup codes.
 - **Setup** (signed in): `BeginTotpEnrollment` returns a 160-bit secret (base32 and an `otpauth://` URI for a QR code); `ConfirmTotpEnrollment` checks a code from the app, turns two-factor on and returns the backup codes, shown once. Setup can't be restarted while two-factor is on, so a stolen session can't swap in its own secret.
