@@ -161,7 +161,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-4.3 Commit protocol** · deps: F-4.2, F-1.9
   - Atomic multi-op, base-version conflicts, name uniqueness, idempotency keys, moves with key re-wrap. 50-way concurrency test.
   - *Status (Session 29):* built and tested: `NamespaceCommitter` and `NamespaceService.Commit` with every operation except mounts (F-6.3), conflicts in the reply, per-account serialisation, version signature and manifest-hash checks, restores and copies via existing chunk sets (`version_chunks`), idempotency keys, and 50-way races (same name, same base, same retry). New content through upload sessions is wired in by F-4.4; quotas at commit by F-4.8.
-- [ ] **F-4.4 Upload/download coordination** · deps: F-4.2, F-2.7
+- [x] **F-4.4 Upload/download coordination** · deps: F-4.2, F-2.7
   - `PrepareUpload` (missing chunks + tickets in one call), `ConfirmPack`, `GetDownloadTickets`, chunk pins, transactional refcounts. `PrepareUpload` refuses accounts whose email isn't verified (`Registration.MayUploadAsync`, F-3.2), proven by a test.
   - From F-4.3: `Commit` accepts versions whose chunks came through an upload session (`upload_id`): the session must hold every declared chunk and manifest page and match the declared count and digest; its chunk set becomes the version's (`version_chunks`).
   - From F-4.2: `ListChanges` returns download tickets for small files when asked (`include_small_file_tickets`), and `NamespaceService.GetManifest` serves roots too large to send inline.

@@ -469,3 +469,21 @@ Newest entry at the bottom. Template:
 - Restoring a folder in place when its name had been taken crashed with a unique-index error instead of reporting `NAME_TAKEN`, because the subtree was restored before the checks ran. It now checks first, places the node while it's still in trash, then restores.
 - The first full check failed with "too many clients": the whole suite (every project in parallel, a database and pool per test class) plus the 50-way races went past PostgreSQL's default 100 connections. The dev stack (`compose.yaml`) and CI now start PostgreSQL with `max_connections=300`.
 **Next:** F-4.4 upload/download coordination (deps F-4.2 ✓, F-2.7 ✓).
+
+## 2026-11-21 — Session 30 (F-4.4)
+**Done:**
+- **F-4.4 ✅** (befd7fd; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - Migration 0013: packs (home store fixed when their ticket is issued), pack locations, chunks (per-account de-duplication, refcounts, pins), upload sessions with their declared chunks, manifest pages.
+  - `TransferService`:
+    - `BeginUpload`: verified, unsuspended accounts only; a retry returns the same session.
+    - `PrepareUpload`: missing chunks plus a ticket for each pack holding something new, in one call.
+    - `ConfirmPack`: the server reads the trailer and index back from the store and requires an exact match before recording any chunk.
+    - `GetDownloadTickets`: chunks of the requested version only; neighbouring chunks share a range, and each range gets its own ticket.
+    - `GetManifestPageTickets`.
+  - Commit from upload sessions: the session must be this version's and open, its declared set must match the version's count and digest, and every chunk and manifest page must be stored. Refcounts and `stored_bytes` change in the same transaction.
+  - `NamespaceService.GetManifest`, small-file tickets in `ListChanges`, and upload/download metering.
+  - The F-2.7 provider-independence criterion is proven at the API: the same calls upload, commit and download byte-for-byte on the file system, SeaweedFS, Azurite and fake-gcs-server, switching only the account's profile; earlier files stay readable from where they went.
+- Mutation-checked: 18 of 18 caught. Writing the tests first exposed four unexercised checks, each now tested: a pack holding an undeclared chunk, a version declaring the right count but a different set, a chunk reached through the wrong version, and an expired session.
+**Problems found and fixed:** none in the code. One test assumption was wrong, and the system was stricter than assumed: a suspended account can't even reach the upload calls (its access token stops working at once), so the check sees `UNAUTHENTICATED`.
+- The first full check had one 500 from a store emulator during the provider-switching test, with the whole suite hammering the emulators at once (it passed alone every time). The test's ticket sender now retries a store's transient 5xx a few times, as the real transfer engine will (Phase 5). Our own file-system endpoint gets no retries, so a server error there still fails.
+**Next:** F-4.5 change notifications (deps F-4.2 ✓).
