@@ -2,9 +2,36 @@
 # Fast local checks to run before every push to main (GUARDRAILS G7).
 # Mirrors the Linux CI job: locked restore, Release build (warnings as errors, NuGet audit),
 # all tests (incl. architecture tests), vulnerable-package check and secret scanning.
+#
+# This is the gate for every push (D-48): GitHub Actions runs only on demand. Use --full (the pre-push hook does)
+# to require real PostgreSQL and the S3, Azure and GCS emulators, as CI's Linux job does, so nothing passes by
+# skipping. Start them with `make up` (or point the DSX_TEST_* variables elsewhere).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+
+if [ "${1:-}" = "--full" ]; then
+  # Same services as CI's Linux job, at the dev stack's addresses (compose.yaml); existing values win.
+  export DSX_REQUIRE_PG=1 DSX_REQUIRE_S3=1 DSX_REQUIRE_AZURE=1 DSX_REQUIRE_GCS=1
+  : "${DSX_TEST_PG:=Host=127.0.0.1;Port=5432;Username=datasynx;Password=datasynx-dev-only;Database=postgres}"
+  : "${DSX_TEST_S3_ENDPOINT:=http://127.0.0.1:8333}" "${DSX_TEST_S3_BUCKET:=datasynx-dev}"
+  : "${DSX_TEST_S3_ACCESS_KEY:=datasynx-dev}" "${DSX_TEST_S3_SECRET_KEY:=datasynx-dev-only}"
+  : "${DSX_TEST_AZURE_URL:=http://127.0.0.1:10000/devstoreaccount1}" "${DSX_TEST_AZURE_ACCOUNT:=devstoreaccount1}"
+  : "${DSX_TEST_AZURE_KEY:=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==}"   # Azurite's published dev key
+  : "${DSX_TEST_AZURE_CONTAINER:=datasynx-test}"
+  : "${DSX_TEST_GCS_ENDPOINT:=http://127.0.0.1:4443}" "${DSX_TEST_GCS_BUCKET:=datasynx-test}"
+  export DSX_TEST_PG DSX_TEST_S3_ENDPOINT DSX_TEST_S3_BUCKET DSX_TEST_S3_ACCESS_KEY DSX_TEST_S3_SECRET_KEY \
+    DSX_TEST_AZURE_URL DSX_TEST_AZURE_ACCOUNT DSX_TEST_AZURE_KEY DSX_TEST_AZURE_CONTAINER DSX_TEST_GCS_ENDPOINT DSX_TEST_GCS_BUCKET
+  echo "==> full mode: PostgreSQL and the S3/Azure/GCS emulators are required"
+fi
+
+# Protocol lock (D-47): no unrecorded breaking change since what's already on origin/main.
+lock=tests/DataSynx.Protocol.Tests/protocol-lock.txt
+if git cat-file -e "origin/main:$lock" 2>/dev/null; then
+  baseline="$(mktemp)"; trap 'rm -f "$baseline"' EXIT
+  git show "origin/main:$lock" > "$baseline"
+  export DSX_PROTOCOL_BASELINE="$baseline"
+fi
 
 echo "==> restore (locked)"
 dotnet restore DataSynx.slnx --locked-mode

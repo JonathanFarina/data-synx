@@ -1,13 +1,22 @@
 name: ci
 
-# Every push to main builds and tests on Linux. macOS and Windows run when any code or
-# test changes, nightly, and on manual runs (GUARDRAILS G7, DECISIONS D-25/D-30).
+# On demand only (Jon's decision, D-48): the gate for every push is the full local check
+# (scripts/check.sh --full), which runs the same tests as the Linux job. Run this workflow for macOS/Windows
+# coverage (platform-sensitive items, and before a phase is complete), the dev-stack smoke test, and the
+# real-cloud jobs:
+#   gh workflow run ci --ref main                         # Linux, macOS and Windows
+#   gh workflow run ci --ref main -f cross_platform=false # Linux only
 on:
-  push:
-    branches: [main]
-  schedule:
-    - cron: "41 2 * * *"   # nightly
   workflow_dispatch:
+    inputs:
+      cross_platform:
+        description: "Also run macOS and Windows (macOS minutes cost 10x)"
+        type: boolean
+        default: true
+      dev_env:
+        description: "Also smoke-test the dev stack"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,7 +44,12 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          CROSS_PLATFORM: ${{ inputs.cross_platform }}
+          DEV_ENV: ${{ inputs.dev_env }}
         run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "cross_platform=$CROSS_PLATFORM" >> "$GITHUB_OUTPUT"; echo "dev_env=$DEV_ENV" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "cross_platform=true" >> "$GITHUB_OUTPUT"; echo "dev_env=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -138,15 +152,6 @@ jobs:
           exit 1
       - name: Restore (locked), build, test, vulnerability + secret checks
         run: scripts/check.sh
-      - name: No unrecorded breaking protocol change since the previous push (D-47)
-        if: github.event_name == 'push'
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          lock=tests/DataSynx.Protocol.Tests/protocol-lock.txt
-          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE:$lock" 2>/dev/null; then echo "No protocol lock before this push."; exit 0; fi
-          git show "$BEFORE:$lock" > "$RUNNER_TEMP/protocol-lock-before.txt"
-          DSX_PROTOCOL_BASELINE="$RUNNER_TEMP/protocol-lock-before.txt" dotnet test --project tests/DataSynx.Protocol.Tests -c Release --no-build -- --filter-method '*breaking_change_since_the_baseline*'
       - name: Emulator logs on failure
         if: failure()
         run: |

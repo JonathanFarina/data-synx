@@ -37,7 +37,7 @@ The build happens over many sessions. Every session follows the same loop so not
 1. **Start**: read `GUARDRAILS.md`, the last entry in `SESSION-LOG.md`, and `PLAN.md`.
 2. **Pick**: take the next unticked item in `PLAN.md` whose dependencies are all ticked. (Jon can override the order.)
 3. **Build**: implement it directly on `main` (D-30), following the guardrails.
-4. **Prove**: the item's acceptance criteria are demonstrated by automated tests that pass in CI. Nothing is ticked on the strength of "it compiles."
+4. **Prove**: the item's acceptance criteria are demonstrated by automated tests that pass in the full local check (`scripts/check.sh --full`), plus an on-demand macOS/Windows CI run for platform-sensitive items (D-48). Nothing is ticked on the strength of "it compiles."
 5. **Tick**: mark the item `[x]` in `PLAN.md` with the date and commit SHA.
 6. **Log**: append a `SESSION-LOG.md` entry covering what was done, decisions made, anything deferred, and the next item.
 

@@ -52,7 +52,7 @@ Changing a guardrail requires a new entry in [DECISIONS.md](DECISIONS.md) approv
 A PLAN item can only be ticked when **all** of these are true:
 
 - [ ] The acceptance criteria in PLAN.md are met **and demonstrated by automated tests** (unit + integration; E2E where the item touches sync behaviour).
-- [ ] CI is green on all relevant OS runners.
+- [ ] The full local check is green (`scripts/check.sh --full`: every test, with PostgreSQL and the S3/Azure/GCS emulators required). For platform-sensitive items (file system, paths, native code, keychains, the agent and the apps) and to close a phase, an on-demand CI run is also green on macOS and Windows (D-48).
 - [ ] No `TODO`, `NotImplementedException`, stub, hard-coded value or mock standing in for real behaviour in production code. Anything deferred is a new PLAN item.
 - [ ] Docs are updated if behaviour, format or architecture changed (including DECISIONS.md if a decision was made).
 - [ ] Security-relevant changes were checked against G1, and the commit message says so.
@@ -71,8 +71,8 @@ A PLAN item can only be ticked when **all** of these are true:
 
 ## G7. Process
 
-- **Work goes directly to `main`, with no PRs (D-30).** Commits are small, with messages prefixed by the PLAN item (`F-1.1: …`). Run the fast local checks (build, unit tests, architecture tests, gitleaks) before every push. CI runs on every push. **A red `main` is fixed before any new work starts.**
-- Every clone runs `scripts/setup-dev.sh` once. It enables the gitleaks pre-commit hook (G1.7) and a pre-push hook that runs `scripts/check.sh` and blocks the push if it fails.
+- **Work goes directly to `main`, with no PRs (D-30).** Commits are small, with messages prefixed by the PLAN item (`F-1.1: …`). The pre-push hook runs the full local check (`scripts/check.sh --full`) before every push, and that is the gate: GitHub Actions runs only on demand (D-48), for macOS/Windows coverage, the dev-stack smoke test and the real-cloud jobs. **A red `main` is fixed before any new work starts.**
+- Every clone runs `scripts/setup-dev.sh` once. It enables the gitleaks pre-commit hook (G1.7) and a pre-push hook that runs `scripts/check.sh --full` (start the services with `make up`) and blocks the push if it fails.
 - **Destructive or irreversible actions need Jon's explicit confirmation in the session:** force-push, history rewrite, deleting branches/tags, anything touching production infrastructure or real cloud accounts, rotating or revoking real credentials, and publishing signed releases.
 - Scope changes go through PLAN.md first. If a session discovers that an item is bigger than expected, it is split, not half-ticked.
 - Each session ends with a SESSION-LOG entry, even if nothing was ticked.

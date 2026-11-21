@@ -40,7 +40,7 @@ public sealed partial class ProtocolContractTests
     }
 
     /// <summary>
-    /// CI runs this with DSX_PROTOCOL_BASELINE pointing at the lock from before the push: a breaking change between the two
+    /// scripts/check.sh runs this with DSX_PROTOCOL_BASELINE pointing at the lock on origin/main: a breaking change between the two
     /// is allowed only if the new lock records it with a new '# break:' line (so it can't slip in by regenerating the lock).
     /// </summary>
     [Fact]
@@ -49,14 +49,14 @@ public sealed partial class ProtocolContractTests
         var baseline = Environment.GetEnvironmentVariable("DSX_PROTOCOL_BASELINE");
         if (string.IsNullOrEmpty(baseline))
         {
-            Assert.Skip("No baseline (CI sets DSX_PROTOCOL_BASELINE to the previous commit's lock).");
+            Assert.Skip("No baseline (scripts/check.sh sets DSX_PROTOCOL_BASELINE to the lock on origin/main).");
         }
 
         var (oldBreaks, oldFacts) = File.Exists(baseline) ? ProtocolContract.Parse(File.ReadAllText(baseline)) : ([], []);
         var (newBreaks, newFacts) = ProtocolContract.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, LockName)));
         Assert.True(newBreaks.Take(oldBreaks.Count).SequenceEqual(oldBreaks), "Recorded '# break:' lines may only be appended.");
         var breaking = ProtocolContract.BreakingChanges(oldFacts, newFacts);
-        Assert.True(breaking.Count == 0 || newBreaks.Count > oldBreaks.Count, "Unrecorded breaking protocol changes since the previous commit:\n" + string.Join('\n', breaking));
+        Assert.True(breaking.Count == 0 || newBreaks.Count > oldBreaks.Count, "Unrecorded breaking protocol changes since origin/main:\n" + string.Join('\n', breaking));
     }
 
     [Fact]
