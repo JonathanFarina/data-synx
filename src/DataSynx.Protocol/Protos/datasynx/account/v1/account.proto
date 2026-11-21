@@ -63,6 +63,10 @@ service AccountService {
   // The account's security log, newest first (requires an access token): sign-ins, devices, two-factor, password and
   // recovery events, with the device and a network prefix (IPv4 /24, IPv6 /48; never a full address) (F-3.7).
   rpc ListSecurityEvents(ListSecurityEventsRequest) returns (ListSecurityEventsResponse);
+
+  // Deletes the account (requires an access token, the AuthKey and, with two-factor on, a current code): every session
+  // ends at once, shares the account granted are revoked, and its data is queued for deletion (F-3.9, encryption.md §5).
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 }
 
 message KdfParameters {
@@ -324,3 +328,11 @@ message ListSecurityEventsResponse {
   string next_page_token = 2;  // empty on the last page
 }
 
+message DeleteAccountRequest {
+  bytes auth_key = 1;     // proves the password again (32 bytes)
+  string totp_code = 2;   // a current authenticator or backup code, if two-factor is on
+}
+
+message DeleteAccountResponse {
+  int64 data_deleted_by_unix_seconds = 1;   // when stored data will be gone from every store
+}

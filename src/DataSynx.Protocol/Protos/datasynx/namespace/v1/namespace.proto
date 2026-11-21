@@ -1,0 +1,332 @@
+// DataSynx namespace API, v1 (server-and-ops.md §1, sync-and-transfer.md §1). Byte fields carry raw bytes; IDs are
+// 16-byte UUIDs, big-endian (RFC 4122 order), chosen by the client (UUIDv7). The server sees the tree's shape, sizes and
+// times, never names or keys: names are EncryptedName v1, keys are key-wrap v1 records and manifests are sealed
+// (encryption.md §4). Implemented by F-4.2 (reads, change feed), F-4.3 (commit), F-4.5 (watch) and F-4.6 (versions,
+// trash).
+syntax = "proto3";
+
+package datasynx.namespace.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Namespace.V1";
+
+import "datasynx/namespace/v1/scope.proto";
+import "datasynx/transfer/v1/transfer.proto";
+
+// Every call needs an access token. Through a share (NamespaceScope.share_id) the share's grant limits what is visible
+// to the shared subtree, and only Editors may commit.
+service NamespaceService {
+  // The whole tree as of one journal position, a page at a time (deleted nodes excluded). Every page of one snapshot
+  // reflects the same position; the last page's cursor continues with ListChanges.
+  rpc GetSnapshot(GetSnapshotRequest) returns (GetSnapshotResponse);
+
+  // Changes after a cursor, oldest first: each entry is a node's state after its latest change (state, not a log of
+  // operations), so a node changed many times appears once, at its last position. Optionally includes download tickets
+  // for small files, so a device can fetch them without another round trip (sync-and-transfer.md §2.3).
+  rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
+
+  // A long-lived stream of "something changed" signals for the given scopes (fanned out across API instances,
+  // F-4.5). Signals carry no data: the client calls ListChanges. The stream may end at any time; reconnect with the
+  // latest cursors and back off on errors.
+  rpc WatchChanges(WatchChangesRequest) returns (stream ChangeSignal);
+
+  // Applies a list of operations atomically: all or nothing (F-4.3). Each operation names the node state it was
+  // derived from; if the server's state differs, nothing is applied and the reply lists the conflicts with the current
+  // state. The server never picks a winner. Retrying with the same idempotency key returns the original result.
+  rpc Commit(CommitRequest) returns (CommitResponse);
+
+  // A file's versions, newest first. Restoring an old version is a Commit (UpdateFile with from_version_id).
+  rpc GetVersions(GetVersionsRequest) returns (GetVersionsResponse);
+
+  // The sealed root manifest of a version whose root wasn't sent inline (Version.manifest_root empty). Pages of a
+  // paged manifest are downloaded with TransferService.GetManifestPageTickets.
+  rpc GetManifest(GetManifestRequest) returns (GetManifestResponse);
+
+  // Deleted nodes still in trash (top-level deletions only: a deleted folder's contents come back with it), newest
+  // first. Restoring is a Commit (Undelete).
+  rpc ListTrash(ListTrashRequest) returns (ListTrashResponse);
+
+  // Removes nodes from trash for good, before their retention ends. Their versions become garbage (F-4.7).
+  rpc PurgeFromTrash(PurgeFromTrashRequest) returns (PurgeFromTrashResponse);
+}
+
+enum NodeKind {
+  NODE_KIND_UNSPECIFIED = 0;
+  NODE_KIND_FOLDER = 1;
+  NODE_KIND_FILE = 2;
+  NODE_KIND_MOUNT = 3;   // a share the account accepted; its key comes from the share's sealed grant, not wrapped_key
+}
+
+// A node's current state.
+message Node {
+  bytes node_id = 1;
+  bytes parent_id = 2;              // empty for the namespace root (or the top of a shared subtree, seen through a share)
+  NodeKind kind = 3;
+  bytes enc_name = 4;               // EncryptedName v1 under the parent's NameKey (≤ 285 bytes); empty for the root
+  bytes name_index = 5;             // HMAC-SHA256 under the parent's NameIndexKey (32 bytes); empty for the root
+  bytes wrapped_key = 6;            // key-wrap v1 (61 bytes) under the parent's key (the root's under the AMK); empty for mounts
+  uint32 key_generation = 7;        // incremented by each re-key (encryption.md §6.3)
+  uint64 seq = 8;                   // journal position of this node's latest change: the base for the next operation on it
+  Version current_version = 9;      // files only
+  int64 deleted_unix_seconds = 10;  // 0 unless the node is in trash
+  bytes mount_share_id = 11;        // mounts only: the share this mount shows
+}
+
+// One immutable version of a file (encryption.md §4.3, §4.5).
+message Version {
+  bytes version_id = 1;
+  bytes node_id = 2;
+  bytes base_version_id = 3;          // the version this one was derived from; empty for a file's first version
+  uint64 size_bytes = 4;              // plaintext size as stated by the client (quota basis "logical", D-44)
+  uint64 stored_bytes = 5;            // encrypted bytes of chunks this version added (quota basis "physical")
+  bytes manifest_hash = 6;            // BLAKE3 of the sealed root manifest (32 bytes)
+  bytes manifest_root = 7;            // the sealed root manifest when small enough to send inline (≤ 64 KiB); else GetManifest
+  uint32 manifest_root_bytes = 8;     // size of the sealed root manifest
+  uint32 manifest_pages = 9;          // pages of a paged manifest; 0 for an inline layout
+  bytes version_mac = 10;             // HMAC-SHA256 under VersionMacKey (32 bytes); only key holders can check it
+  bytes author_account_id = 11;
+  bytes author_sig = 12;              // Ed25519 by the author's identity key (64 bytes); checkable by anyone
+  bytes device_id = 13;
+  uint32 key_generation = 14;         // the file key generation the version was written under
+  int64 created_unix_seconds = 15;
+  int64 expires_unix_seconds = 16;    // 0 while current; when a superseded version leaves history
+}
+
+// ---- Reads ----
+
+message GetSnapshotRequest {
+  NamespaceScope scope = 1;
+  uint32 page_size = 2;      // 1–5000; default 1000
+  string page_token = 3;     // from the previous page; empty for the first
+}
+
+message GetSnapshotResponse {
+  repeated Node nodes = 1;
+  string next_page_token = 2;   // empty on the last page
+  string cursor = 3;            // the snapshot's position, set on the last page: continue with ListChanges from here
+}
+
+message ListChangesRequest {
+  NamespaceScope scope = 1;
+  string cursor = 2;                      // from GetSnapshot or a previous ListChanges
+  uint32 limit = 3;                       // 1–5000; default 1000
+  bool include_small_file_tickets = 4;    // add download tickets for files whose content fits in one small range
+}
+
+message ListChangesResponse {
+  repeated Node changes = 1;                                   // in journal order; deleted nodes have deleted_unix_seconds
+  string cursor = 2;                                           // the position after the last entry
+  bool has_more = 3;                                           // call again at once
+  bool reset_required = 4;                                     // the cursor is too old or invalid: start again with GetSnapshot
+  repeated datasynx.transfer.v1.DownloadRange small_file_downloads = 5;   // when asked for
+}
+
+message WatchChangesRequest {
+  repeated WatchedScope scopes = 1;   // the own namespace and each mount the device syncs (≤ 1000)
+}
+
+message WatchedScope {
+  NamespaceScope scope = 1;
+  string cursor = 2;   // the client's position: a signal is sent at once if the scope has already moved past it
+}
+
+message ChangeSignal {
+  NamespaceScope scope = 1;
+  bool access_lost = 2;   // the share was revoked or expired: stop syncing this mount (sync-and-transfer.md §1.10)
+}
+
+// ---- Commit ----
+
+message CommitRequest {
+  NamespaceScope scope = 1;
+  bytes idempotency_key = 2;          // 16 random bytes per logical commit; reused only when retrying the same request
+  repeated Operation operations = 3;  // 1–1000, applied in order
+}
+
+message Operation {
+  oneof op {
+    CreateFolder create_folder = 1;
+    CreateFile create_file = 2;
+    UpdateFile update_file = 3;
+    MoveNode move = 4;
+    DeleteNode delete = 5;
+    Undelete undelete = 6;
+    RekeyNode rekey = 7;
+    CreateMount create_mount = 8;
+  }
+}
+
+message CreateFolder {
+  bytes node_id = 1;
+  bytes parent_id = 2;
+  bytes enc_name = 3;
+  bytes name_index = 4;
+  bytes wrapped_key = 5;
+}
+
+// A new file with its first version. A copy made inside DataSynx reuses the source's file key (so its chunks
+// de-duplicate) and its chunks (new_version.from_version_id).
+message CreateFile {
+  bytes node_id = 1;
+  bytes parent_id = 2;
+  bytes enc_name = 3;
+  bytes name_index = 4;
+  bytes wrapped_key = 5;
+  NewVersion new_version = 6;   // base_version_id empty
+}
+
+message UpdateFile {
+  bytes node_id = 1;
+  uint64 base_seq = 2;          // Node.seq the client last saw
+  NewVersion new_version = 3;   // base_version_id = the current version
+}
+
+// The content of a new version. Its chunks come from an upload session (every chunk uploaded or already stored) or,
+// for a restore or a copy, from an existing version of the same file lineage.
+message NewVersion {
+  bytes version_id = 1;
+  bytes base_version_id = 2;
+  uint64 size_bytes = 3;
+  bytes manifest_hash = 4;
+  bytes manifest_root = 5;      // the sealed root manifest (≤ 2 MiB)
+  uint32 manifest_pages = 6;    // pages already uploaded through the upload session; 0 for an inline layout
+  bytes version_mac = 7;
+  bytes author_sig = 8;
+  uint32 key_generation = 9;
+  oneof chunks {
+    bytes upload_id = 10;       // TransferService.BeginUpload; the session's chunk set becomes the version's
+    bytes from_version_id = 11; // reuse that version's chunks and manifest pages
+  }
+  uint64 chunk_count = 12;      // distinct chunks the version references
+  bytes chunk_set_digest = 13;  // BLAKE3 of the version's distinct chunk IDs, sorted bytewise and concatenated (32 bytes)
+}
+
+// Rename and/or move. The key is re-wrapped under the new parent and the name re-encrypted with its NameKey
+// (encryption.md §2), whatever the folder's size. A rename in place sends the same parent.
+message MoveNode {
+  bytes node_id = 1;
+  uint64 base_seq = 2;
+  bytes new_parent_id = 3;
+  bytes enc_name = 4;
+  bytes name_index = 5;
+  bytes wrapped_key = 6;
+}
+
+// Moves a node (and its subtree) to trash. It keeps its versions for the retention period (D-25).
+message DeleteNode {
+  bytes node_id = 1;
+  uint64 base_seq = 2;
+}
+
+// Brings a node back from trash, under its old parent and name unless those are gone or taken; then the client sends
+// a new place (as for MoveNode).
+message Undelete {
+  bytes node_id = 1;
+  uint64 base_seq = 2;
+  bytes new_parent_id = 3;   // optional, with the three fields below
+  bytes enc_name = 4;
+  bytes name_index = 5;
+  bytes wrapped_key = 6;
+}
+
+// A new node key (generation + 1) after a share is revoked (encryption.md §6.3). The node's own wrapped key and every
+// direct child's are replaced; for a folder, children's names are re-encrypted under the new NameKey.
+message RekeyNode {
+  bytes node_id = 1;
+  uint64 base_seq = 2;
+  uint32 new_generation = 3;
+  bytes wrapped_key = 4;
+  repeated RewrappedChild children = 5;   // every live direct child, exactly once
+}
+
+message RewrappedChild {
+  bytes node_id = 1;
+  bytes wrapped_key = 2;
+  bytes enc_name = 3;
+  bytes name_index = 4;
+}
+
+// Places an accepted share in the caller's own tree (SharingService.AcceptShare does this for the first placement).
+message CreateMount {
+  bytes node_id = 1;
+  bytes parent_id = 2;
+  bytes enc_name = 3;
+  bytes name_index = 4;
+  bytes share_id = 5;
+}
+
+message CommitResponse {
+  oneof outcome {
+    Committed committed = 1;
+    Conflicted conflicted = 2;
+  }
+}
+
+message Committed {
+  uint64 seq = 1;                        // journal position after the commit
+  repeated Node nodes = 2;               // each touched node's new state, in operation order
+}
+
+message Conflicted {
+  repeated Conflict conflicts = 1;
+}
+
+enum ConflictReason {
+  CONFLICT_REASON_UNSPECIFIED = 0;
+  CONFLICT_REASON_CHANGED = 1;            // the node changed since base_seq
+  CONFLICT_REASON_NAME_TAKEN = 2;         // the folder already has a live child with this name_index
+  CONFLICT_REASON_PARENT_MISSING = 3;     // the parent doesn't exist, is deleted or isn't a folder
+  CONFLICT_REASON_NODE_MISSING = 4;       // no such node (or not in trash, for Undelete)
+  CONFLICT_REASON_ALREADY_EXISTS = 5;     // a node or version with this ID exists (and isn't from this idempotency key)
+  CONFLICT_REASON_CYCLE = 6;              // the move would put a folder inside itself
+  CONFLICT_REASON_UPLOAD_INCOMPLETE = 7;  // the upload session is missing chunks or manifest pages, or doesn't match the digest
+  CONFLICT_REASON_QUOTA_EXCEEDED = 8;     // the commit would take the owner over quota
+}
+
+message Conflict {
+  uint32 operation_index = 1;
+  ConflictReason reason = 2;
+  Node current = 3;               // the node's current state, when there is one
+}
+
+// ---- Versions and trash ----
+
+message GetVersionsRequest {
+  NamespaceScope scope = 1;
+  bytes node_id = 2;
+  uint32 page_size = 3;     // 1–500; default 100
+  string page_token = 4;
+}
+
+message GetVersionsResponse {
+  repeated Version versions = 1;
+  string next_page_token = 2;
+}
+
+message GetManifestRequest {
+  NamespaceScope scope = 1;
+  bytes version_id = 2;
+}
+
+message GetManifestResponse {
+  bytes manifest_root = 1;
+}
+
+message ListTrashRequest {
+  NamespaceScope scope = 1;
+  uint32 page_size = 2;     // 1–1000; default 200
+  string page_token = 3;
+}
+
+message ListTrashResponse {
+  repeated Node nodes = 1;
+  string next_page_token = 2;
+}
+
+message PurgeFromTrashRequest {
+  NamespaceScope scope = 1;
+  repeated bytes node_ids = 2;   // 1–1000 nodes in trash
+}
+
+message PurgeFromTrashResponse {
+  uint64 seq = 1;
+}

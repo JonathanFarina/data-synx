@@ -1,0 +1,147 @@
+// DataSynx transfer API, v1 (server-and-ops.md §1, sync-and-transfer.md §2). The server only coordinates: bytes go
+// straight between the client and the store with short-lived tickets, never through DataSynx servers, and the client
+// never learns which provider holds them (GUARDRAILS G3.2). Packs are Pack v1 (encryption.md §4.2). Implemented by
+// F-4.4.
+syntax = "proto3";
+
+package datasynx.transfer.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Transfer.V1";
+
+import "datasynx/namespace/v1/scope.proto";
+
+// Every call needs an access token. Uploading needs a verified email address (FAILED_PRECONDITION otherwise) and, through
+// a share, the Editor role. Quota is checked when tickets are issued and again at commit (RESOURCE_EXHAUSTED).
+service TransferService {
+  // Opens an upload session for one new version. Chunks and manifest pages uploaded through it are pinned against
+  // garbage collection until the session is committed or expires.
+  rpc BeginUpload(BeginUploadRequest) returns (BeginUploadResponse);
+
+  // Says which of the version's chunks the server doesn't already have, and issues upload tickets for the packs the
+  // client plans to upload, in one round trip. Call as many times as needed (batches of chunk IDs, more packs).
+  rpc PrepareUpload(PrepareUploadRequest) returns (PrepareUploadResponse);
+
+  // Records an uploaded pack once the store confirms it (size and checksum). Its chunks then count as stored.
+  rpc ConfirmPack(ConfirmPackRequest) returns (ConfirmPackResponse);
+
+  // Download tickets for chunks, as byte ranges of packs. Neighbouring chunks in one pack share a range.
+  rpc GetDownloadTickets(GetDownloadTicketsRequest) returns (GetDownloadTicketsResponse);
+
+  // Download tickets for pages of a paged manifest (encryption.md §4.3).
+  rpc GetManifestPageTickets(GetManifestPageTicketsRequest) returns (GetManifestPageTicketsResponse);
+}
+
+// A presigned HTTP request (DataSynx.Core.Transfer.TransferTicket): send exactly this method to this URL with these
+// headers. Tickets expire, and are scoped to one object (and one range, for downloads).
+message Ticket {
+  string method = 1;                  // PUT or GET
+  string url = 2;
+  map<string, string> headers = 3;    // e.g. checksum headers, Range
+  int64 expires_unix_seconds = 4;
+}
+
+// Transport checksums of an object (DataSynx.Core.Crypto.BlobChecksum): every provider verifies at least one.
+message Checksum {
+  bytes sha256 = 1;   // 32 bytes
+  bytes md5 = 2;      // 16 bytes
+}
+
+message BeginUploadRequest {
+  datasynx.namespace.v1.NamespaceScope scope = 1;
+  bytes node_id = 2;      // the file the version belongs to (it may not exist yet: CreateFile)
+  bytes version_id = 3;   // the version the session will commit
+}
+
+message BeginUploadResponse {
+  bytes upload_id = 1;
+  int64 expires_unix_seconds = 2;   // extended by each call on the session
+  uint64 max_pack_bytes = 3;        // the largest pack the store accepts in one upload
+}
+
+// A pack the client has built (or will build) from chunks it is uploading.
+message PackPlan {
+  bytes pack_id = 1;               // 16 bytes, client-chosen
+  uint64 length = 2;
+  Checksum checksum = 3;
+  repeated bytes chunk_ids = 4;    // every chunk in the pack (32 bytes each)
+}
+
+// A manifest page to upload (encryption.md §4.3).
+message ManifestPagePlan {
+  uint32 index = 1;
+  uint64 length = 2;
+  Checksum checksum = 3;
+}
+
+message PrepareUploadRequest {
+  bytes upload_id = 1;
+  repeated bytes chunk_ids = 2;                   // the version's chunks (this batch, ≤ 10000)
+  repeated PackPlan packs = 3;                    // packs to get tickets for (≤ 64 per call)
+  repeated ManifestPagePlan manifest_pages = 4;   // manifest pages to get tickets for (≤ 64 per call)
+}
+
+message PrepareUploadResponse {
+  repeated bytes missing_chunk_ids = 1;           // of chunk_ids, those the server doesn't have
+  repeated PackTicket pack_tickets = 2;           // for each planned pack holding at least one missing chunk
+  repeated ManifestPageTicket manifest_page_tickets = 3;
+}
+
+message PackTicket {
+  bytes pack_id = 1;
+  Ticket ticket = 2;
+}
+
+message ManifestPageTicket {
+  uint32 index = 1;
+  Ticket ticket = 2;
+}
+
+// One chunk's place in a pack, as written in the pack's index.
+message PackEntry {
+  bytes chunk_id = 1;
+  uint64 offset = 2;
+  uint32 length = 3;
+}
+
+message ConfirmPackRequest {
+  bytes upload_id = 1;
+  bytes pack_id = 2;
+  repeated PackEntry entries = 3;   // the pack's index, in offset order
+  bytes index_hash = 4;             // BLAKE3 of the index, as in the pack trailer (32 bytes)
+}
+
+message ConfirmPackResponse {}
+
+message GetDownloadTicketsRequest {
+  datasynx.namespace.v1.NamespaceScope scope = 1;
+  bytes version_id = 2;           // the chunks must belong to this version (which the caller must be able to read)
+  repeated bytes chunk_ids = 3;   // ≤ 10000
+}
+
+message GetDownloadTicketsResponse {
+  repeated DownloadRange ranges = 1;
+}
+
+// A byte range of one pack, and the chunks in it.
+message DownloadRange {
+  bytes version_id = 1;
+  Ticket ticket = 2;                 // a GET of exactly this range
+  uint64 length = 3;
+  repeated RangeChunk chunks = 4;
+}
+
+message RangeChunk {
+  bytes chunk_id = 1;
+  uint64 offset = 2;   // within the range
+  uint32 length = 3;
+}
+
+message GetManifestPageTicketsRequest {
+  datasynx.namespace.v1.NamespaceScope scope = 1;
+  bytes version_id = 2;
+  repeated uint32 indexes = 3;   // ≤ 64
+}
+
+message GetManifestPageTicketsResponse {
+  repeated ManifestPageTicket tickets = 1;
+}

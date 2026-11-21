@@ -138,6 +138,15 @@ jobs:
           exit 1
       - name: Restore (locked), build, test, vulnerability + secret checks
         run: scripts/check.sh
+      - name: No unrecorded breaking protocol change since the previous push (D-47)
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          lock=tests/DataSynx.Protocol.Tests/protocol-lock.txt
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE:$lock" 2>/dev/null; then echo "No protocol lock before this push."; exit 0; fi
+          git show "$BEFORE:$lock" > "$RUNNER_TEMP/protocol-lock-before.txt"
+          DSX_PROTOCOL_BASELINE="$RUNNER_TEMP/protocol-lock-before.txt" dotnet test --project tests/DataSynx.Protocol.Tests -c Release --no-build -- --filter-method '*breaking_change_since_the_baseline*'
       - name: Emulator logs on failure
         if: failure()
         run: |

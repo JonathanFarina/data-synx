@@ -37,6 +37,7 @@
     <Project Path="tests/DataSynx.Storage.FileSystem.Tests/DataSynx.Storage.FileSystem.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Registry.Tests/DataSynx.Storage.Registry.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.S3.Tests/DataSynx.Storage.S3.Tests.csproj" />
+    <Project Path="tests/DataSynx.Protocol.Tests/DataSynx.Protocol.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Azure.Tests/DataSynx.Storage.Azure.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Gcs.Tests/DataSynx.Storage.Gcs.Tests.csproj" />
     <Project Path="tests/DataSynx.Testing/DataSynx.Testing.csproj" />

@@ -1,0 +1,166 @@
+// DataSynx sharing API, v1 (server-and-ops.md §1, encryption.md §4.7 and §6.1). Shares are handed over as keys, never
+// as server access: the owner's client seals the node key to the recipient and signs a grant, and the server stores
+// both without being able to open either. It enforces the grant (role, expiry, revocation) on every call that goes
+// through the share (NamespaceScope.share_id). Implemented by F-6.2 (grants), F-6.3 (mounts) and F-6.6 (revocation).
+syntax = "proto3";
+
+package datasynx.sharing.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Sharing.V1";
+
+import "datasynx/namespace/v1/scope.proto";
+
+// Every call needs an access token.
+service SharingService {
+  // Shares a node with one or more people: existing accounts get a sealed, signed grant; other addresses get a pending
+  // invite by email, which the owner's client completes after they sign up (CompletePendingShare). Resharing (from a
+  // mount, with can_reshare) uses the mount's scope.
+  rpc CreateShares(CreateSharesRequest) returns (CreateSharesResponse);
+
+  // Shares the caller owns or has received.
+  rpc ListShares(ListSharesRequest) returns (ListSharesResponse);
+
+  // Accepts a received share and places it in the caller's tree as a mount (by default under "Shared with me").
+  rpc AcceptShare(AcceptShareRequest) returns (AcceptShareResponse);
+
+  rpc DeclineShare(DeclineShareRequest) returns (DeclineShareResponse);
+
+  // Changes role, re-share right or expiry: a new grant, signed and sealed again, replaces the old one.
+  rpc UpdateShare(UpdateShareRequest) returns (UpdateShareResponse);
+
+  // Ends a share at once: the recipient gets no more metadata or tickets through it. The owner's client should then
+  // re-key the node (NamespaceService.Commit RekeyNode, encryption.md §6.3).
+  rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse);
+
+  // Completes a pending invite once the invitee has an account (ListShares shows their account ID).
+  rpc CompletePendingShare(CompletePendingShareRequest) returns (CompletePendingShareResponse);
+}
+
+enum ShareRole {
+  SHARE_ROLE_UNSPECIFIED = 0;
+  SHARE_ROLE_VIEWER = 1;
+  SHARE_ROLE_EDITOR = 2;
+}
+
+enum ShareStatus {
+  SHARE_STATUS_UNSPECIFIED = 0;
+  SHARE_STATUS_INVITED = 1;     // sent to an address with no account yet
+  SHARE_STATUS_PENDING = 2;     // granted, waiting for the recipient to accept
+  SHARE_STATUS_ACTIVE = 3;      // accepted
+  SHARE_STATUS_DECLINED = 4;
+  SHARE_STATUS_REVOKED = 5;
+  SHARE_STATUS_EXPIRED = 6;
+}
+
+// A grant (encryption.md §4.7): the owner-signed statement of who may do what, and the node key sealed to it.
+message SealedGrant {
+  bytes grant = 1;             // Share grant v1 (121 bytes)
+  bytes signature = 2;         // Ed25519 by the granter's identity key (64 bytes)
+  bytes sealed_node_key = 3;   // sealed node key v1 (93 bytes), bound to this grant
+}
+
+message NewShare {
+  bytes share_id = 1;            // 16 bytes, client-chosen (it is inside the grant)
+  oneof recipient {
+    SealedGrant grant = 2;       // an existing account (its ID and key fingerprint are inside the grant)
+    Invite invite = 3;           // an address with no account
+  }
+}
+
+// What an invite will grant; the owner's client signs the real grant once the invitee has keys.
+message Invite {
+  string email = 1;
+  ShareRole role = 2;
+  bool can_reshare = 3;
+  int64 expires_unix_seconds = 4;   // 0 = never
+}
+
+message CreateSharesRequest {
+  datasynx.namespace.v1.NamespaceScope scope = 1;
+  bytes node_id = 2;
+  repeated NewShare shares = 3;   // 1–100
+}
+
+message CreateSharesResponse {
+  repeated Share shares = 1;
+}
+
+message Share {
+  bytes share_id = 1;
+  bytes node_id = 2;
+  bytes owner_account_id = 3;
+  string owner_email = 4;
+  bytes granter_account_id = 5;      // the owner, or a re-sharer
+  bytes recipient_account_id = 6;    // empty while an invite has no account
+  string recipient_email = 7;
+  ShareRole role = 8;
+  bool can_reshare = 9;
+  ShareStatus status = 10;
+  int64 created_unix_seconds = 11;
+  int64 expires_unix_seconds = 12;   // 0 = never
+  SealedGrant grant = 13;            // empty for invites; the sealed key is only useful to the recipient
+  bytes mount_node_id = 14;          // received and accepted: where it is mounted in the caller's tree
+}
+
+enum ShareDirection {
+  SHARE_DIRECTION_UNSPECIFIED = 0;
+  SHARE_DIRECTION_OWNED = 1;      // shares the caller granted
+  SHARE_DIRECTION_RECEIVED = 2;   // shares granted to the caller
+}
+
+message ListSharesRequest {
+  ShareDirection direction = 1;
+  bytes node_id = 2;          // optional: only shares of this node
+  uint32 page_size = 3;       // 1–500; default 100
+  string page_token = 4;
+}
+
+message ListSharesResponse {
+  repeated Share shares = 1;
+  string next_page_token = 2;
+}
+
+message AcceptShareRequest {
+  bytes share_id = 1;
+  bytes mount_node_id = 2;    // the new mount node in the caller's own tree
+  bytes parent_id = 3;
+  bytes enc_name = 4;         // under the parent's NameKey
+  bytes name_index = 5;
+}
+
+message AcceptShareResponse {
+  uint64 seq = 1;   // journal position of the new mount
+}
+
+message DeclineShareRequest {
+  bytes share_id = 1;
+}
+
+message DeclineShareResponse {}
+
+message UpdateShareRequest {
+  bytes share_id = 1;
+  oneof change {
+    SealedGrant grant = 2;    // a share with an account
+    Invite invite = 3;        // a pending invite
+  }
+}
+
+message UpdateShareResponse {
+  Share share = 1;
+}
+
+message RevokeShareRequest {
+  bytes share_id = 1;
+}
+
+message RevokeShareResponse {}
+
+message CompletePendingShareRequest {
+  bytes share_id = 1;
+  SealedGrant grant = 2;
+}
+
+message CompletePendingShareResponse {
+  Share share = 1;
+}

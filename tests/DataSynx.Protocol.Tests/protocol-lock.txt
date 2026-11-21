@@ -1,0 +1,1033 @@
+# DataSynx protocol lock (D-47): the wire contract of every .proto file, checked by DataSynx.Protocol.Tests.
+# Additive changes: regenerate with DSX_UPDATE_PROTOCOL_LOCK=1 and commit the diff.
+# A breaking change needs a new package version (v2). Before the first release only, it can be accepted with
+# DSX_ACCEPT_BREAKING_PROTOCOL="D-nn: reason", which appends a '# break:' line below (never edit those by hand).
+enum datasynx.account.v1.ApprovalState
+enum datasynx.account.v1.DevicePlatform
+enum datasynx.account.v1.QuotaBasis
+enum datasynx.account.v1.SecurityEventType
+enum datasynx.admin.v1.Role
+enum datasynx.admin.v1.StoreProvider
+enum datasynx.namespace.v1.ConflictReason
+enum datasynx.namespace.v1.NodeKind
+enum datasynx.sharing.v1.ShareDirection
+enum datasynx.sharing.v1.ShareRole
+enum datasynx.sharing.v1.ShareStatus
+field datasynx.account.v1.AccountKeyMaterial 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 10 name=wrapped_root_folder_key type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 11 name=key_material_version type=uint32 label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 2 name=kdf type=datasynx.account.v1.KdfParameters label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 3 name=wrapped_amk_password type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 4 name=identity_x25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 5 name=identity_ed25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 6 name=wrapped_identity_x25519 type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 7 name=wrapped_identity_ed25519 type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 8 name=root_folder_id type=bytes label=singular oneof=-
+field datasynx.account.v1.AccountKeyMaterial 9 name=root_folder_generation type=uint32 label=singular oneof=-
+field datasynx.account.v1.ApproveDeviceRequest 1 name=request_id type=bytes label=singular oneof=-
+field datasynx.account.v1.ApproveDeviceRequest 2 name=sealed_amk type=bytes label=singular oneof=-
+field datasynx.account.v1.ApproveDeviceRequest 3 name=enc_name type=bytes label=singular oneof=-
+field datasynx.account.v1.BeginTotpEnrollmentResponse 1 name=secret_base32 type=string label=singular oneof=-
+field datasynx.account.v1.BeginTotpEnrollmentResponse 2 name=otpauth_uri type=string label=singular oneof=-
+field datasynx.account.v1.ChangePasswordRequest 1 name=current_auth_key type=bytes label=singular oneof=-
+field datasynx.account.v1.ChangePasswordRequest 2 name=new_password type=datasynx.account.v1.NewPassword label=singular oneof=-
+field datasynx.account.v1.ChangePasswordRequest 3 name=expected_key_material_version type=uint32 label=singular oneof=-
+field datasynx.account.v1.ChangePasswordResponse 1 name=key_material_version type=uint32 label=singular oneof=-
+field datasynx.account.v1.CompleteMfaRequest 1 name=mfa_challenge type=string label=singular oneof=-
+field datasynx.account.v1.CompleteMfaRequest 2 name=factor type=datasynx.account.v1.SecondFactor label=singular oneof=-
+field datasynx.account.v1.CompleteRecoveryRequest 1 name=recovery_challenge type=string label=singular oneof=-
+field datasynx.account.v1.CompleteRecoveryRequest 2 name=new_password type=datasynx.account.v1.NewPassword label=singular oneof=-
+field datasynx.account.v1.CompleteRecoveryRequest 3 name=wrapped_amk_recovery type=bytes label=singular oneof=-
+field datasynx.account.v1.CompleteRecoveryRequest 4 name=signature type=bytes label=singular oneof=-
+field datasynx.account.v1.CompleteRecoveryRequest 5 name=factor type=datasynx.account.v1.SecondFactor label=singular oneof=-
+field datasynx.account.v1.CompleteRecoveryRequest 6 name=email_code type=string label=singular oneof=-
+field datasynx.account.v1.ConfirmTotpEnrollmentRequest 1 name=totp_code type=string label=singular oneof=-
+field datasynx.account.v1.ConfirmTotpEnrollmentResponse 1 name=backup_codes type=string label=repeated oneof=-
+field datasynx.account.v1.DeleteAccountRequest 1 name=auth_key type=bytes label=singular oneof=-
+field datasynx.account.v1.DeleteAccountRequest 2 name=totp_code type=string label=singular oneof=-
+field datasynx.account.v1.DeleteAccountResponse 1 name=data_deleted_by_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.DenyDeviceRequest 1 name=request_id type=bytes label=singular oneof=-
+field datasynx.account.v1.Device 1 name=device_id type=bytes label=singular oneof=-
+field datasynx.account.v1.Device 2 name=enc_name type=bytes label=singular oneof=-
+field datasynx.account.v1.Device 3 name=platform type=datasynx.account.v1.DevicePlatform label=singular oneof=-
+field datasynx.account.v1.Device 4 name=x25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.Device 5 name=ed25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.Device 6 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.Device 7 name=last_seen_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.Device 8 name=revoked_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.Device 9 name=current type=bool label=singular oneof=-
+field datasynx.account.v1.DeviceRegistration 1 name=device_id type=bytes label=singular oneof=-
+field datasynx.account.v1.DeviceRegistration 2 name=enc_name type=bytes label=singular oneof=-
+field datasynx.account.v1.DeviceRegistration 3 name=platform type=datasynx.account.v1.DevicePlatform label=singular oneof=-
+field datasynx.account.v1.DeviceRegistration 4 name=x25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.DeviceRegistration 5 name=ed25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.DeviceRegistration 6 name=proof_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.DeviceRegistration 7 name=proof_signature type=bytes label=singular oneof=-
+field datasynx.account.v1.DisableMfaRequest 1 name=auth_key type=bytes label=singular oneof=-
+field datasynx.account.v1.DisableMfaRequest 2 name=factor type=datasynx.account.v1.SecondFactor label=singular oneof=-
+field datasynx.account.v1.GetAccountResponse 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.account.v1.GetAccountResponse 2 name=email type=string label=singular oneof=-
+field datasynx.account.v1.GetAccountResponse 3 name=email_verified type=bool label=singular oneof=-
+field datasynx.account.v1.GetAccountResponse 4 name=device_id type=bytes label=singular oneof=-
+field datasynx.account.v1.GetAccountResponse 5 name=key_material_version type=uint32 label=singular oneof=-
+field datasynx.account.v1.GetAccountResponse 6 name=mfa_enabled type=bool label=singular oneof=-
+field datasynx.account.v1.GetAccountResponse 7 name=backup_codes_remaining type=uint32 label=singular oneof=-
+field datasynx.account.v1.GetDeviceApprovalRequest 1 name=request_id type=bytes label=singular oneof=-
+field datasynx.account.v1.GetDeviceApprovalRequest 2 name=poll_token type=string label=singular oneof=-
+field datasynx.account.v1.GetDeviceApprovalRequest 3 name=proof_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.GetDeviceApprovalRequest 4 name=proof_signature type=bytes label=singular oneof=-
+field datasynx.account.v1.GetDeviceApprovalResponse 1 name=state type=datasynx.account.v1.ApprovalState label=singular oneof=-
+field datasynx.account.v1.GetDeviceApprovalResponse 2 name=login type=datasynx.account.v1.LoginResponse label=singular oneof=-
+field datasynx.account.v1.GetDeviceApprovalResponse 3 name=sealed_amk type=bytes label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 1 name=tier_id type=string label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 10 name=month_upload_bytes type=uint64 label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 11 name=month_download_bytes type=uint64 label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 2 name=tier_name type=string label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 3 name=quota_bytes type=uint64 label=optional oneof=-
+field datasynx.account.v1.GetUsageResponse 4 name=quota_basis type=datasynx.account.v1.QuotaBasis label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 5 name=used_bytes type=uint64 label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 6 name=logical_bytes type=uint64 label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 7 name=physical_bytes type=uint64 label=singular oneof=-
+field datasynx.account.v1.GetUsageResponse 8 name=max_file_bytes type=uint64 label=optional oneof=-
+field datasynx.account.v1.GetUsageResponse 9 name=version_retention_days type=uint32 label=singular oneof=-
+field datasynx.account.v1.KdfParameters 1 name=algorithm type=uint32 label=singular oneof=-
+field datasynx.account.v1.KdfParameters 2 name=memory_kib type=uint32 label=singular oneof=-
+field datasynx.account.v1.KdfParameters 3 name=iterations type=uint32 label=singular oneof=-
+field datasynx.account.v1.KdfParameters 4 name=salt type=bytes label=singular oneof=-
+field datasynx.account.v1.ListDevicesResponse 1 name=devices type=datasynx.account.v1.Device label=repeated oneof=-
+field datasynx.account.v1.ListPendingApprovalsResponse 1 name=requests type=datasynx.account.v1.PendingApproval label=repeated oneof=-
+field datasynx.account.v1.ListSecurityEventsRequest 1 name=page_size type=uint32 label=singular oneof=-
+field datasynx.account.v1.ListSecurityEventsRequest 2 name=page_token type=string label=singular oneof=-
+field datasynx.account.v1.ListSecurityEventsResponse 1 name=events type=datasynx.account.v1.SecurityEvent label=repeated oneof=-
+field datasynx.account.v1.ListSecurityEventsResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.account.v1.LoginRequest 1 name=email type=string label=singular oneof=-
+field datasynx.account.v1.LoginRequest 2 name=auth_key type=bytes label=singular oneof=-
+field datasynx.account.v1.LoginRequest 3 name=device type=datasynx.account.v1.DeviceRegistration label=singular oneof=-
+field datasynx.account.v1.LoginResponse 1 name=session type=datasynx.account.v1.Session label=singular oneof=-
+field datasynx.account.v1.LoginResponse 2 name=keys type=datasynx.account.v1.AccountKeyMaterial label=singular oneof=-
+field datasynx.account.v1.LoginResponse 3 name=email_verified type=bool label=singular oneof=-
+field datasynx.account.v1.LoginResponse 4 name=new_device type=bool label=singular oneof=-
+field datasynx.account.v1.LoginResponse 5 name=mfa_required type=bool label=singular oneof=-
+field datasynx.account.v1.LoginResponse 6 name=mfa_challenge type=string label=singular oneof=-
+field datasynx.account.v1.LoginResponse 7 name=mfa_challenge_expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.LoginResponse 8 name=backup_codes_remaining type=uint32 label=optional oneof=-
+field datasynx.account.v1.NewPassword 1 name=kdf type=datasynx.account.v1.KdfParameters label=singular oneof=-
+field datasynx.account.v1.NewPassword 2 name=auth_key type=bytes label=singular oneof=-
+field datasynx.account.v1.NewPassword 3 name=wrapped_amk_password type=bytes label=singular oneof=-
+field datasynx.account.v1.PendingApproval 1 name=request_id type=bytes label=singular oneof=-
+field datasynx.account.v1.PendingApproval 2 name=platform type=datasynx.account.v1.DevicePlatform label=singular oneof=-
+field datasynx.account.v1.PendingApproval 3 name=x25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.PendingApproval 4 name=ed25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.PendingApproval 5 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.PendingApproval 6 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.PreLoginRequest 1 name=email type=string label=singular oneof=-
+field datasynx.account.v1.PreLoginResponse 1 name=kdf type=datasynx.account.v1.KdfParameters label=singular oneof=-
+field datasynx.account.v1.RefreshRequest 1 name=refresh_token type=string label=singular oneof=-
+field datasynx.account.v1.RefreshRequest 2 name=device_id type=bytes label=singular oneof=-
+field datasynx.account.v1.RefreshRequest 3 name=proof_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.RefreshRequest 4 name=proof_signature type=bytes label=singular oneof=-
+field datasynx.account.v1.RefreshResponse 1 name=session type=datasynx.account.v1.Session label=singular oneof=-
+field datasynx.account.v1.RegenerateBackupCodesRequest 1 name=auth_key type=bytes label=singular oneof=-
+field datasynx.account.v1.RegenerateBackupCodesRequest 2 name=factor type=datasynx.account.v1.SecondFactor label=singular oneof=-
+field datasynx.account.v1.RegenerateBackupCodesResponse 1 name=backup_codes type=string label=repeated oneof=-
+field datasynx.account.v1.RegisterRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 10 name=wrapped_identity_ed25519 type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 11 name=root_folder_id type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 12 name=root_folder_generation type=uint32 label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 13 name=wrapped_root_folder_key type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 14 name=registration_signature type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 2 name=email type=string label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 3 name=kdf type=datasynx.account.v1.KdfParameters label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 4 name=auth_key type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 5 name=wrapped_amk_password type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 6 name=wrapped_amk_recovery type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 7 name=identity_x25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 8 name=identity_ed25519_public type=bytes label=singular oneof=-
+field datasynx.account.v1.RegisterRequest 9 name=wrapped_identity_x25519 type=bytes label=singular oneof=-
+field datasynx.account.v1.RenameDeviceRequest 1 name=device_id type=bytes label=singular oneof=-
+field datasynx.account.v1.RenameDeviceRequest 2 name=enc_name type=bytes label=singular oneof=-
+field datasynx.account.v1.RequestDeviceApprovalRequest 1 name=email type=string label=singular oneof=-
+field datasynx.account.v1.RequestDeviceApprovalRequest 2 name=device type=datasynx.account.v1.DeviceRegistration label=singular oneof=-
+field datasynx.account.v1.RequestDeviceApprovalResponse 1 name=request_id type=bytes label=singular oneof=-
+field datasynx.account.v1.RequestDeviceApprovalResponse 2 name=poll_token type=string label=singular oneof=-
+field datasynx.account.v1.RequestDeviceApprovalResponse 3 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.ResendVerificationRequest 1 name=email type=string label=singular oneof=-
+field datasynx.account.v1.RevokeDeviceRequest 1 name=device_id type=bytes label=singular oneof=-
+field datasynx.account.v1.SecondFactor 1 name=totp_code type=string label=singular oneof=code
+field datasynx.account.v1.SecondFactor 2 name=backup_code type=string label=singular oneof=code
+field datasynx.account.v1.SecurityEvent 1 name=type type=datasynx.account.v1.SecurityEventType label=singular oneof=-
+field datasynx.account.v1.SecurityEvent 2 name=device_id type=bytes label=singular oneof=-
+field datasynx.account.v1.SecurityEvent 3 name=ip_prefix type=string label=singular oneof=-
+field datasynx.account.v1.SecurityEvent 4 name=at_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.Session 1 name=access_token type=string label=singular oneof=-
+field datasynx.account.v1.Session 2 name=access_expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.Session 3 name=refresh_token type=string label=singular oneof=-
+field datasynx.account.v1.Session 4 name=refresh_expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.StartRecoveryRequest 1 name=email type=string label=singular oneof=-
+field datasynx.account.v1.StartRecoveryRequest 2 name=send_email_code type=bool label=singular oneof=-
+field datasynx.account.v1.StartRecoveryResponse 1 name=recovery_challenge type=string label=singular oneof=-
+field datasynx.account.v1.StartRecoveryResponse 2 name=keys type=datasynx.account.v1.AccountKeyMaterial label=singular oneof=-
+field datasynx.account.v1.StartRecoveryResponse 3 name=wrapped_amk_recovery type=bytes label=singular oneof=-
+field datasynx.account.v1.StartRecoveryResponse 4 name=second_factor_required type=bool label=singular oneof=-
+field datasynx.account.v1.StartRecoveryResponse 5 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.account.v1.VerifyEmailRequest 1 name=token type=string label=singular oneof=-
+field datasynx.admin.v1.AddStoreRequest 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.AddStoreRequest 2 name=provider type=datasynx.admin.v1.StoreProvider label=singular oneof=-
+field datasynx.admin.v1.AddStoreRequest 3 name=display_name type=string label=singular oneof=-
+field datasynx.admin.v1.AddStoreRequest 4 name=settings_json type=string label=singular oneof=-
+field datasynx.admin.v1.AddStoreRequest 5 name=credentials_json type=string label=singular oneof=-
+field datasynx.admin.v1.AdminAuditEntry 1 name=admin_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.AdminAuditEntry 2 name=action type=string label=singular oneof=-
+field datasynx.admin.v1.AdminAuditEntry 3 name=target type=string label=singular oneof=-
+field datasynx.admin.v1.AdminAuditEntry 4 name=outcome type=uint32 label=singular oneof=-
+field datasynx.admin.v1.AdminAuditEntry 5 name=ip_prefix type=string label=singular oneof=-
+field datasynx.admin.v1.AdminAuditEntry 6 name=at_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.AdminAuditEntry 7 name=details_json type=string label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 1 name=admin_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 2 name=email type=string label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 3 name=display_name type=string label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 4 name=role type=datasynx.admin.v1.Role label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 5 name=disabled type=bool label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 6 name=setup_complete type=bool label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 7 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.AdminInfo 8 name=last_login_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.AdminRequest 1 name=admin_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.ConfirmSetupRequest 1 name=setup_token type=string label=singular oneof=-
+field datasynx.admin.v1.ConfirmSetupRequest 2 name=totp_code type=string label=singular oneof=-
+field datasynx.admin.v1.CreateAdminRequest 1 name=email type=string label=singular oneof=-
+field datasynx.admin.v1.CreateAdminRequest 2 name=display_name type=string label=singular oneof=-
+field datasynx.admin.v1.CreateAdminRequest 3 name=role type=datasynx.admin.v1.Role label=singular oneof=-
+field datasynx.admin.v1.DeleteTierRequest 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.ExportChunk 1 name=data type=bytes label=singular oneof=-
+field datasynx.admin.v1.ExportUsageRequest 1 name=from type=string label=singular oneof=-
+field datasynx.admin.v1.ExportUsageRequest 2 name=to type=string label=singular oneof=-
+field datasynx.admin.v1.ExportUsageRequest 3 name=format type=string label=singular oneof=-
+field datasynx.admin.v1.ExportUsageRequest 4 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.FeatureFlag 1 name=key type=string label=singular oneof=-
+field datasynx.admin.v1.FeatureFlag 2 name=description type=string label=singular oneof=-
+field datasynx.admin.v1.FeatureFlag 3 name=enabled type=bool label=singular oneof=-
+field datasynx.admin.v1.FeatureFlag 4 name=overridden type=bool label=singular oneof=-
+field datasynx.admin.v1.ListAdminAuditRequest 1 name=page_size type=uint32 label=singular oneof=-
+field datasynx.admin.v1.ListAdminAuditRequest 2 name=page_token type=string label=singular oneof=-
+field datasynx.admin.v1.ListAdminAuditResponse 1 name=entries type=datasynx.admin.v1.AdminAuditEntry label=repeated oneof=-
+field datasynx.admin.v1.ListAdminAuditResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.admin.v1.ListAdminsResponse 1 name=admins type=datasynx.admin.v1.AdminInfo label=repeated oneof=-
+field datasynx.admin.v1.ListFeatureFlagsResponse 1 name=flags type=datasynx.admin.v1.FeatureFlag label=repeated oneof=-
+field datasynx.admin.v1.ListStorageProfilesResponse 1 name=profiles type=datasynx.admin.v1.StorageProfile label=repeated oneof=-
+field datasynx.admin.v1.ListStoresResponse 1 name=stores type=datasynx.admin.v1.Store label=repeated oneof=-
+field datasynx.admin.v1.ListTiersResponse 1 name=tiers type=datasynx.admin.v1.Tier label=repeated oneof=-
+field datasynx.admin.v1.LoginRequest 1 name=email type=string label=singular oneof=-
+field datasynx.admin.v1.LoginRequest 2 name=password type=string label=singular oneof=-
+field datasynx.admin.v1.LoginRequest 3 name=totp_code type=string label=singular oneof=-
+field datasynx.admin.v1.ProbeResponse 1 name=ok type=bool label=singular oneof=-
+field datasynx.admin.v1.ProbeResponse 2 name=steps type=datasynx.admin.v1.ProbeStep label=repeated oneof=-
+field datasynx.admin.v1.ProbeStep 1 name=name type=string label=singular oneof=-
+field datasynx.admin.v1.ProbeStep 2 name=ok type=bool label=singular oneof=-
+field datasynx.admin.v1.ProbeStep 3 name=milliseconds type=uint64 label=singular oneof=-
+field datasynx.admin.v1.ProbeStep 4 name=error type=string label=singular oneof=-
+field datasynx.admin.v1.SearchUsersRequest 1 name=query type=string label=singular oneof=-
+field datasynx.admin.v1.SearchUsersRequest 2 name=page_size type=uint32 label=singular oneof=-
+field datasynx.admin.v1.SearchUsersRequest 3 name=page_token type=string label=singular oneof=-
+field datasynx.admin.v1.SearchUsersResponse 1 name=users type=datasynx.admin.v1.UserSummary label=repeated oneof=-
+field datasynx.admin.v1.SearchUsersResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.admin.v1.SessionResponse 1 name=session_token type=string label=singular oneof=-
+field datasynx.admin.v1.SessionResponse 2 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.SessionResponse 3 name=role type=datasynx.admin.v1.Role label=singular oneof=-
+field datasynx.admin.v1.SetAdminRoleRequest 1 name=admin_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.SetAdminRoleRequest 2 name=role type=datasynx.admin.v1.Role label=singular oneof=-
+field datasynx.admin.v1.SetFeatureFlagRequest 1 name=key type=string label=singular oneof=-
+field datasynx.admin.v1.SetFeatureFlagRequest 2 name=enabled type=bool label=optional oneof=-
+field datasynx.admin.v1.SetQuotaOverrideRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.SetQuotaOverrideRequest 2 name=quota_bytes type=uint64 label=optional oneof=-
+field datasynx.admin.v1.SetStoreDisabledRequest 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.SetStoreDisabledRequest 2 name=disabled type=bool label=singular oneof=-
+field datasynx.admin.v1.SetTierStorageProfileRequest 1 name=tier_id type=string label=singular oneof=-
+field datasynx.admin.v1.SetTierStorageProfileRequest 2 name=profile_id type=string label=singular oneof=-
+field datasynx.admin.v1.SetUserStorageProfileRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.SetUserStorageProfileRequest 2 name=profile_id type=string label=singular oneof=-
+field datasynx.admin.v1.SetUserTierRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.SetUserTierRequest 2 name=tier_id type=string label=singular oneof=-
+field datasynx.admin.v1.SetupRequest 1 name=setup_token type=string label=singular oneof=-
+field datasynx.admin.v1.SetupRequest 2 name=new_password type=string label=singular oneof=-
+field datasynx.admin.v1.SetupResponse 1 name=totp_secret_base32 type=string label=singular oneof=-
+field datasynx.admin.v1.SetupResponse 2 name=otpauth_uri type=string label=singular oneof=-
+field datasynx.admin.v1.SetupTokenResponse 1 name=admin_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.SetupTokenResponse 2 name=setup_token type=string label=singular oneof=-
+field datasynx.admin.v1.SetupTokenResponse 3 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.StorageProfile 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.StorageProfile 2 name=display_name type=string label=singular oneof=-
+field datasynx.admin.v1.StorageProfile 3 name=write_store_id type=string label=singular oneof=-
+field datasynx.admin.v1.StorageProfile 4 name=is_default type=bool label=singular oneof=-
+field datasynx.admin.v1.StorageProfile 5 name=tiers type=uint64 label=singular oneof=-
+field datasynx.admin.v1.StorageProfile 6 name=accounts type=uint64 label=singular oneof=-
+field datasynx.admin.v1.StorageProfileRequest 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.Store 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.Store 10 name=load_error type=string label=singular oneof=-
+field datasynx.admin.v1.Store 2 name=provider type=datasynx.admin.v1.StoreProvider label=singular oneof=-
+field datasynx.admin.v1.Store 3 name=display_name type=string label=singular oneof=-
+field datasynx.admin.v1.Store 4 name=settings_json type=string label=singular oneof=-
+field datasynx.admin.v1.Store 5 name=credential_keys type=string label=repeated oneof=-
+field datasynx.admin.v1.Store 6 name=version type=uint32 label=singular oneof=-
+field datasynx.admin.v1.Store 7 name=disabled type=bool label=singular oneof=-
+field datasynx.admin.v1.Store 8 name=last_probe_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.Store 9 name=last_probe_ok type=bool label=optional oneof=-
+field datasynx.admin.v1.StoreChangeResponse 1 name=saved type=bool label=singular oneof=-
+field datasynx.admin.v1.StoreChangeResponse 2 name=probe type=datasynx.admin.v1.ProbeResponse label=singular oneof=-
+field datasynx.admin.v1.StoreRequest 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.SuspendUserRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.SuspendUserRequest 2 name=reason type=string label=singular oneof=-
+field datasynx.admin.v1.TakedownLinkRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.TakedownLinkRequest 2 name=reason type=string label=singular oneof=-
+field datasynx.admin.v1.Tier 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.Tier 2 name=display_name type=string label=singular oneof=-
+field datasynx.admin.v1.Tier 3 name=quota_bytes type=uint64 label=optional oneof=-
+field datasynx.admin.v1.Tier 4 name=quota_basis type=uint32 label=singular oneof=-
+field datasynx.admin.v1.Tier 5 name=max_file_bytes type=uint64 label=optional oneof=-
+field datasynx.admin.v1.Tier 6 name=version_retention_days type=uint32 label=singular oneof=-
+field datasynx.admin.v1.Tier 7 name=accounts type=uint64 label=singular oneof=-
+field datasynx.admin.v1.Tier 8 name=storage_profile_id type=string label=singular oneof=-
+field datasynx.admin.v1.UpdateStoreRequest 1 name=id type=string label=singular oneof=-
+field datasynx.admin.v1.UpdateStoreRequest 2 name=display_name type=string label=optional oneof=-
+field datasynx.admin.v1.UpdateStoreRequest 3 name=settings_json type=string label=optional oneof=-
+field datasynx.admin.v1.UpdateStoreRequest 4 name=credentials_json type=string label=optional oneof=-
+field datasynx.admin.v1.UsageDay 1 name=day type=string label=singular oneof=-
+field datasynx.admin.v1.UsageDay 2 name=logical_bytes type=uint64 label=optional oneof=-
+field datasynx.admin.v1.UsageDay 3 name=physical_bytes type=uint64 label=optional oneof=-
+field datasynx.admin.v1.UsageDay 4 name=upload_bytes type=uint64 label=singular oneof=-
+field datasynx.admin.v1.UsageDay 5 name=download_bytes type=uint64 label=singular oneof=-
+field datasynx.admin.v1.UsageDay 6 name=link_bytes type=uint64 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 1 name=summary type=datasynx.admin.v1.UserSummary label=singular oneof=-
+field datasynx.admin.v1.UserDetails 10 name=last_seen_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 11 name=storage_profile_id type=string label=singular oneof=-
+field datasynx.admin.v1.UserDetails 12 name=storage_profile_source type=string label=singular oneof=-
+field datasynx.admin.v1.UserDetails 13 name=write_store_id type=string label=singular oneof=-
+field datasynx.admin.v1.UserDetails 2 name=quota_override_bytes type=uint64 label=optional oneof=-
+field datasynx.admin.v1.UserDetails 3 name=quota_bytes type=uint64 label=optional oneof=-
+field datasynx.admin.v1.UserDetails 4 name=quota_basis type=uint32 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 5 name=logical_bytes type=uint64 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 6 name=physical_bytes type=uint64 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 7 name=active_devices type=uint32 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 8 name=mfa_enabled type=bool label=singular oneof=-
+field datasynx.admin.v1.UserDetails 9 name=suspended_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.UserRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.UserSummary 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.UserSummary 2 name=email type=string label=singular oneof=-
+field datasynx.admin.v1.UserSummary 3 name=email_verified type=bool label=singular oneof=-
+field datasynx.admin.v1.UserSummary 4 name=suspended type=bool label=singular oneof=-
+field datasynx.admin.v1.UserSummary 5 name=tier_id type=string label=singular oneof=-
+field datasynx.admin.v1.UserSummary 6 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.UserUsageRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.UserUsageRequest 2 name=from type=string label=singular oneof=-
+field datasynx.admin.v1.UserUsageRequest 3 name=to type=string label=singular oneof=-
+field datasynx.admin.v1.UserUsageResponse 1 name=days type=datasynx.admin.v1.UsageDay label=repeated oneof=-
+field datasynx.namespace.v1.ChangeSignal 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.ChangeSignal 2 name=access_lost type=bool label=singular oneof=-
+field datasynx.namespace.v1.CommitRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.CommitRequest 2 name=idempotency_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CommitRequest 3 name=operations type=datasynx.namespace.v1.Operation label=repeated oneof=-
+field datasynx.namespace.v1.CommitResponse 1 name=committed type=datasynx.namespace.v1.Committed label=singular oneof=outcome
+field datasynx.namespace.v1.CommitResponse 2 name=conflicted type=datasynx.namespace.v1.Conflicted label=singular oneof=outcome
+field datasynx.namespace.v1.Committed 1 name=seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.Committed 2 name=nodes type=datasynx.namespace.v1.Node label=repeated oneof=-
+field datasynx.namespace.v1.Conflict 1 name=operation_index type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.Conflict 2 name=reason type=datasynx.namespace.v1.ConflictReason label=singular oneof=-
+field datasynx.namespace.v1.Conflict 3 name=current type=datasynx.namespace.v1.Node label=singular oneof=-
+field datasynx.namespace.v1.Conflicted 1 name=conflicts type=datasynx.namespace.v1.Conflict label=repeated oneof=-
+field datasynx.namespace.v1.CreateFile 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFile 2 name=parent_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFile 3 name=enc_name type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFile 4 name=name_index type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFile 5 name=wrapped_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFile 6 name=new_version type=datasynx.namespace.v1.NewVersion label=singular oneof=-
+field datasynx.namespace.v1.CreateFolder 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFolder 2 name=parent_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFolder 3 name=enc_name type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFolder 4 name=name_index type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateFolder 5 name=wrapped_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateMount 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateMount 2 name=parent_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateMount 3 name=enc_name type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateMount 4 name=name_index type=bytes label=singular oneof=-
+field datasynx.namespace.v1.CreateMount 5 name=share_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.DeleteNode 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.DeleteNode 2 name=base_seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.GetManifestRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.GetManifestRequest 2 name=version_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.GetManifestResponse 1 name=manifest_root type=bytes label=singular oneof=-
+field datasynx.namespace.v1.GetSnapshotRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.GetSnapshotRequest 2 name=page_size type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.GetSnapshotRequest 3 name=page_token type=string label=singular oneof=-
+field datasynx.namespace.v1.GetSnapshotResponse 1 name=nodes type=datasynx.namespace.v1.Node label=repeated oneof=-
+field datasynx.namespace.v1.GetSnapshotResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.namespace.v1.GetSnapshotResponse 3 name=cursor type=string label=singular oneof=-
+field datasynx.namespace.v1.GetVersionsRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.GetVersionsRequest 2 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.GetVersionsRequest 3 name=page_size type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.GetVersionsRequest 4 name=page_token type=string label=singular oneof=-
+field datasynx.namespace.v1.GetVersionsResponse 1 name=versions type=datasynx.namespace.v1.Version label=repeated oneof=-
+field datasynx.namespace.v1.GetVersionsResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.namespace.v1.ListChangesRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.ListChangesRequest 2 name=cursor type=string label=singular oneof=-
+field datasynx.namespace.v1.ListChangesRequest 3 name=limit type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.ListChangesRequest 4 name=include_small_file_tickets type=bool label=singular oneof=-
+field datasynx.namespace.v1.ListChangesResponse 1 name=changes type=datasynx.namespace.v1.Node label=repeated oneof=-
+field datasynx.namespace.v1.ListChangesResponse 2 name=cursor type=string label=singular oneof=-
+field datasynx.namespace.v1.ListChangesResponse 3 name=has_more type=bool label=singular oneof=-
+field datasynx.namespace.v1.ListChangesResponse 4 name=reset_required type=bool label=singular oneof=-
+field datasynx.namespace.v1.ListChangesResponse 5 name=small_file_downloads type=datasynx.transfer.v1.DownloadRange label=repeated oneof=-
+field datasynx.namespace.v1.ListTrashRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.ListTrashRequest 2 name=page_size type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.ListTrashRequest 3 name=page_token type=string label=singular oneof=-
+field datasynx.namespace.v1.ListTrashResponse 1 name=nodes type=datasynx.namespace.v1.Node label=repeated oneof=-
+field datasynx.namespace.v1.ListTrashResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.namespace.v1.MoveNode 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.MoveNode 2 name=base_seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.MoveNode 3 name=new_parent_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.MoveNode 4 name=enc_name type=bytes label=singular oneof=-
+field datasynx.namespace.v1.MoveNode 5 name=name_index type=bytes label=singular oneof=-
+field datasynx.namespace.v1.MoveNode 6 name=wrapped_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NamespaceScope 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 1 name=version_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 10 name=upload_id type=bytes label=singular oneof=chunks
+field datasynx.namespace.v1.NewVersion 11 name=from_version_id type=bytes label=singular oneof=chunks
+field datasynx.namespace.v1.NewVersion 12 name=chunk_count type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 13 name=chunk_set_digest type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 2 name=base_version_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 3 name=size_bytes type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 4 name=manifest_hash type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 5 name=manifest_root type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 6 name=manifest_pages type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 7 name=version_mac type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 8 name=author_sig type=bytes label=singular oneof=-
+field datasynx.namespace.v1.NewVersion 9 name=key_generation type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.Node 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Node 10 name=deleted_unix_seconds type=int64 label=singular oneof=-
+field datasynx.namespace.v1.Node 11 name=mount_share_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Node 2 name=parent_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Node 3 name=kind type=datasynx.namespace.v1.NodeKind label=singular oneof=-
+field datasynx.namespace.v1.Node 4 name=enc_name type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Node 5 name=name_index type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Node 6 name=wrapped_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Node 7 name=key_generation type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.Node 8 name=seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.Node 9 name=current_version type=datasynx.namespace.v1.Version label=singular oneof=-
+field datasynx.namespace.v1.Operation 1 name=create_folder type=datasynx.namespace.v1.CreateFolder label=singular oneof=op
+field datasynx.namespace.v1.Operation 2 name=create_file type=datasynx.namespace.v1.CreateFile label=singular oneof=op
+field datasynx.namespace.v1.Operation 3 name=update_file type=datasynx.namespace.v1.UpdateFile label=singular oneof=op
+field datasynx.namespace.v1.Operation 4 name=move type=datasynx.namespace.v1.MoveNode label=singular oneof=op
+field datasynx.namespace.v1.Operation 5 name=delete type=datasynx.namespace.v1.DeleteNode label=singular oneof=op
+field datasynx.namespace.v1.Operation 6 name=undelete type=datasynx.namespace.v1.Undelete label=singular oneof=op
+field datasynx.namespace.v1.Operation 7 name=rekey type=datasynx.namespace.v1.RekeyNode label=singular oneof=op
+field datasynx.namespace.v1.Operation 8 name=create_mount type=datasynx.namespace.v1.CreateMount label=singular oneof=op
+field datasynx.namespace.v1.PurgeFromTrashRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.PurgeFromTrashRequest 2 name=node_ids type=bytes label=repeated oneof=-
+field datasynx.namespace.v1.PurgeFromTrashResponse 1 name=seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.RekeyNode 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.RekeyNode 2 name=base_seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.RekeyNode 3 name=new_generation type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.RekeyNode 4 name=wrapped_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.RekeyNode 5 name=children type=datasynx.namespace.v1.RewrappedChild label=repeated oneof=-
+field datasynx.namespace.v1.RewrappedChild 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.RewrappedChild 2 name=wrapped_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.RewrappedChild 3 name=enc_name type=bytes label=singular oneof=-
+field datasynx.namespace.v1.RewrappedChild 4 name=name_index type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Undelete 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Undelete 2 name=base_seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.Undelete 3 name=new_parent_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Undelete 4 name=enc_name type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Undelete 5 name=name_index type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Undelete 6 name=wrapped_key type=bytes label=singular oneof=-
+field datasynx.namespace.v1.UpdateFile 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.UpdateFile 2 name=base_seq type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.UpdateFile 3 name=new_version type=datasynx.namespace.v1.NewVersion label=singular oneof=-
+field datasynx.namespace.v1.Version 1 name=version_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 10 name=version_mac type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 11 name=author_account_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 12 name=author_sig type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 13 name=device_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 14 name=key_generation type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.Version 15 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.namespace.v1.Version 16 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.namespace.v1.Version 2 name=node_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 3 name=base_version_id type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 4 name=size_bytes type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.Version 5 name=stored_bytes type=uint64 label=singular oneof=-
+field datasynx.namespace.v1.Version 6 name=manifest_hash type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 7 name=manifest_root type=bytes label=singular oneof=-
+field datasynx.namespace.v1.Version 8 name=manifest_root_bytes type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.Version 9 name=manifest_pages type=uint32 label=singular oneof=-
+field datasynx.namespace.v1.WatchChangesRequest 1 name=scopes type=datasynx.namespace.v1.WatchedScope label=repeated oneof=-
+field datasynx.namespace.v1.WatchedScope 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.namespace.v1.WatchedScope 2 name=cursor type=string label=singular oneof=-
+field datasynx.sharing.v1.AcceptShareRequest 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.AcceptShareRequest 2 name=mount_node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.AcceptShareRequest 3 name=parent_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.AcceptShareRequest 4 name=enc_name type=bytes label=singular oneof=-
+field datasynx.sharing.v1.AcceptShareRequest 5 name=name_index type=bytes label=singular oneof=-
+field datasynx.sharing.v1.AcceptShareResponse 1 name=seq type=uint64 label=singular oneof=-
+field datasynx.sharing.v1.CompletePendingShareRequest 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.CompletePendingShareRequest 2 name=grant type=datasynx.sharing.v1.SealedGrant label=singular oneof=-
+field datasynx.sharing.v1.CompletePendingShareResponse 1 name=share type=datasynx.sharing.v1.Share label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 2 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 3 name=node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 4 name=wrapped_node_key type=bytes label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 5 name=auth_hash type=bytes label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 6 name=password type=datasynx.sharing.v1.LinkPassword label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 7 name=download_only type=bool label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 8 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkRequest 9 name=sealed_metadata type=bytes label=singular oneof=-
+field datasynx.sharing.v1.CreateLinkResponse 1 name=link type=datasynx.sharing.v1.Link label=singular oneof=-
+field datasynx.sharing.v1.CreateSharesRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.sharing.v1.CreateSharesRequest 2 name=node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.CreateSharesRequest 3 name=shares type=datasynx.sharing.v1.NewShare label=repeated oneof=-
+field datasynx.sharing.v1.CreateSharesResponse 1 name=shares type=datasynx.sharing.v1.Share label=repeated oneof=-
+field datasynx.sharing.v1.DeclineShareRequest 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.GetIdentityHistoryRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.GetIdentityHistoryResponse 1 name=identities type=datasynx.sharing.v1.PublicIdentity label=repeated oneof=-
+field datasynx.sharing.v1.GetLinkAccessLogRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.GetLinkAccessLogRequest 2 name=page_size type=uint32 label=singular oneof=-
+field datasynx.sharing.v1.GetLinkAccessLogRequest 3 name=page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.GetLinkAccessLogResponse 1 name=entries type=datasynx.sharing.v1.LinkAccess label=repeated oneof=-
+field datasynx.sharing.v1.GetLinkAccessLogResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.GetLinkDownloadTicketsRequest 1 name=link_session type=string label=singular oneof=-
+field datasynx.sharing.v1.GetLinkDownloadTicketsRequest 2 name=version_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.GetLinkDownloadTicketsRequest 3 name=chunk_ids type=bytes label=repeated oneof=-
+field datasynx.sharing.v1.GetLinkDownloadTicketsRequest 4 name=manifest_pages type=uint32 label=repeated oneof=-
+field datasynx.sharing.v1.GetLinkDownloadTicketsResponse 1 name=ranges type=datasynx.transfer.v1.DownloadRange label=repeated oneof=-
+field datasynx.sharing.v1.GetLinkDownloadTicketsResponse 2 name=manifest_page_tickets type=datasynx.transfer.v1.ManifestPageTicket label=repeated oneof=-
+field datasynx.sharing.v1.GetLinkDownloadTicketsResponse 3 name=manifest_root type=bytes label=singular oneof=-
+field datasynx.sharing.v1.GetLinkInfoRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.GetLinkInfoResponse 1 name=password type=datasynx.sharing.v1.LinkPassword label=singular oneof=-
+field datasynx.sharing.v1.GetPublicIdentityRequest 1 name=account_id type=bytes label=singular oneof=who
+field datasynx.sharing.v1.GetPublicIdentityRequest 2 name=email type=string label=singular oneof=who
+field datasynx.sharing.v1.GetPublicIdentityResponse 1 name=identity type=datasynx.sharing.v1.PublicIdentity label=singular oneof=-
+field datasynx.sharing.v1.GetPublicIdentityResponse 2 name=email type=string label=singular oneof=-
+field datasynx.sharing.v1.Invite 1 name=email type=string label=singular oneof=-
+field datasynx.sharing.v1.Invite 2 name=role type=datasynx.sharing.v1.ShareRole label=singular oneof=-
+field datasynx.sharing.v1.Invite 3 name=can_reshare type=bool label=singular oneof=-
+field datasynx.sharing.v1.Invite 4 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.Link 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Link 10 name=opens type=uint64 label=singular oneof=-
+field datasynx.sharing.v1.Link 11 name=sealed_metadata type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Link 2 name=node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Link 3 name=owner_account_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Link 4 name=password_protected type=bool label=singular oneof=-
+field datasynx.sharing.v1.Link 5 name=download_only type=bool label=singular oneof=-
+field datasynx.sharing.v1.Link 6 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.Link 7 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.Link 8 name=revoked_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.Link 9 name=taken_down_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.LinkAccess 1 name=at_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.LinkAccess 2 name=ip_prefix type=string label=singular oneof=-
+field datasynx.sharing.v1.LinkAccess 3 name=user_agent_class type=string label=singular oneof=-
+field datasynx.sharing.v1.LinkAccess 4 name=bytes type=uint64 label=singular oneof=-
+field datasynx.sharing.v1.LinkPassword 1 name=salt type=bytes label=singular oneof=-
+field datasynx.sharing.v1.LinkPassword 2 name=memory_kib type=uint32 label=singular oneof=-
+field datasynx.sharing.v1.LinkPassword 3 name=iterations type=uint32 label=singular oneof=-
+field datasynx.sharing.v1.LinkPassword 4 name=parallelism type=uint32 label=singular oneof=-
+field datasynx.sharing.v1.ListLinkFolderRequest 1 name=link_session type=string label=singular oneof=-
+field datasynx.sharing.v1.ListLinkFolderRequest 2 name=folder_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.ListLinkFolderRequest 3 name=page_size type=uint32 label=singular oneof=-
+field datasynx.sharing.v1.ListLinkFolderRequest 4 name=page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.ListLinkFolderResponse 1 name=nodes type=datasynx.namespace.v1.Node label=repeated oneof=-
+field datasynx.sharing.v1.ListLinkFolderResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.ListLinksRequest 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.ListLinksRequest 2 name=page_size type=uint32 label=singular oneof=-
+field datasynx.sharing.v1.ListLinksRequest 3 name=page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.ListLinksResponse 1 name=links type=datasynx.sharing.v1.Link label=repeated oneof=-
+field datasynx.sharing.v1.ListLinksResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.ListSharesRequest 1 name=direction type=datasynx.sharing.v1.ShareDirection label=singular oneof=-
+field datasynx.sharing.v1.ListSharesRequest 2 name=node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.ListSharesRequest 3 name=page_size type=uint32 label=singular oneof=-
+field datasynx.sharing.v1.ListSharesRequest 4 name=page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.ListSharesResponse 1 name=shares type=datasynx.sharing.v1.Share label=repeated oneof=-
+field datasynx.sharing.v1.ListSharesResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.NewLinkSecret 1 name=wrapped_node_key type=bytes label=singular oneof=-
+field datasynx.sharing.v1.NewLinkSecret 2 name=auth_hash type=bytes label=singular oneof=-
+field datasynx.sharing.v1.NewLinkSecret 3 name=password type=datasynx.sharing.v1.LinkPassword label=singular oneof=-
+field datasynx.sharing.v1.NewLinkSecret 4 name=sealed_metadata type=bytes label=singular oneof=-
+field datasynx.sharing.v1.NewShare 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.NewShare 2 name=grant type=datasynx.sharing.v1.SealedGrant label=singular oneof=recipient
+field datasynx.sharing.v1.NewShare 3 name=invite type=datasynx.sharing.v1.Invite label=singular oneof=recipient
+field datasynx.sharing.v1.OpenLinkRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.OpenLinkRequest 2 name=link_auth type=bytes label=singular oneof=-
+field datasynx.sharing.v1.OpenLinkResponse 1 name=link_session type=string label=singular oneof=-
+field datasynx.sharing.v1.OpenLinkResponse 2 name=link_session_expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.OpenLinkResponse 3 name=wrapped_node_key type=bytes label=singular oneof=-
+field datasynx.sharing.v1.OpenLinkResponse 4 name=sealed_metadata type=bytes label=singular oneof=-
+field datasynx.sharing.v1.OpenLinkResponse 5 name=download_only type=bool label=singular oneof=-
+field datasynx.sharing.v1.OpenLinkResponse 6 name=node type=datasynx.namespace.v1.Node label=singular oneof=-
+field datasynx.sharing.v1.PublicIdentity 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.PublicIdentity 2 name=x25519_public type=bytes label=singular oneof=-
+field datasynx.sharing.v1.PublicIdentity 3 name=ed25519_public type=bytes label=singular oneof=-
+field datasynx.sharing.v1.PublicIdentity 4 name=fingerprint type=bytes label=singular oneof=-
+field datasynx.sharing.v1.PublicIdentity 5 name=valid_from_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.RevokeLinkRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.RevokeShareRequest 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.SealedGrant 1 name=grant type=bytes label=singular oneof=-
+field datasynx.sharing.v1.SealedGrant 2 name=signature type=bytes label=singular oneof=-
+field datasynx.sharing.v1.SealedGrant 3 name=sealed_node_key type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 10 name=status type=datasynx.sharing.v1.ShareStatus label=singular oneof=-
+field datasynx.sharing.v1.Share 11 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.Share 12 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.Share 13 name=grant type=datasynx.sharing.v1.SealedGrant label=singular oneof=-
+field datasynx.sharing.v1.Share 14 name=mount_node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 2 name=node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 3 name=owner_account_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 4 name=owner_email type=string label=singular oneof=-
+field datasynx.sharing.v1.Share 5 name=granter_account_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 6 name=recipient_account_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 7 name=recipient_email type=string label=singular oneof=-
+field datasynx.sharing.v1.Share 8 name=role type=datasynx.sharing.v1.ShareRole label=singular oneof=-
+field datasynx.sharing.v1.Share 9 name=can_reshare type=bool label=singular oneof=-
+field datasynx.sharing.v1.UpdateLinkRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.UpdateLinkRequest 2 name=expires_unix_seconds type=int64 label=optional oneof=-
+field datasynx.sharing.v1.UpdateLinkRequest 3 name=download_only type=bool label=optional oneof=-
+field datasynx.sharing.v1.UpdateLinkRequest 4 name=new_secret type=datasynx.sharing.v1.NewLinkSecret label=singular oneof=-
+field datasynx.sharing.v1.UpdateLinkResponse 1 name=link type=datasynx.sharing.v1.Link label=singular oneof=-
+field datasynx.sharing.v1.UpdateShareRequest 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.UpdateShareRequest 2 name=grant type=datasynx.sharing.v1.SealedGrant label=singular oneof=change
+field datasynx.sharing.v1.UpdateShareRequest 3 name=invite type=datasynx.sharing.v1.Invite label=singular oneof=change
+field datasynx.sharing.v1.UpdateShareResponse 1 name=share type=datasynx.sharing.v1.Share label=singular oneof=-
+field datasynx.transfer.v1.BeginUploadRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.transfer.v1.BeginUploadRequest 2 name=node_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.BeginUploadRequest 3 name=version_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.BeginUploadResponse 1 name=upload_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.BeginUploadResponse 2 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.transfer.v1.BeginUploadResponse 3 name=max_pack_bytes type=uint64 label=singular oneof=-
+field datasynx.transfer.v1.Checksum 1 name=sha256 type=bytes label=singular oneof=-
+field datasynx.transfer.v1.Checksum 2 name=md5 type=bytes label=singular oneof=-
+field datasynx.transfer.v1.ConfirmPackRequest 1 name=upload_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.ConfirmPackRequest 2 name=pack_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.ConfirmPackRequest 3 name=entries type=datasynx.transfer.v1.PackEntry label=repeated oneof=-
+field datasynx.transfer.v1.ConfirmPackRequest 4 name=index_hash type=bytes label=singular oneof=-
+field datasynx.transfer.v1.DownloadRange 1 name=version_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.DownloadRange 2 name=ticket type=datasynx.transfer.v1.Ticket label=singular oneof=-
+field datasynx.transfer.v1.DownloadRange 3 name=length type=uint64 label=singular oneof=-
+field datasynx.transfer.v1.DownloadRange 4 name=chunks type=datasynx.transfer.v1.RangeChunk label=repeated oneof=-
+field datasynx.transfer.v1.GetDownloadTicketsRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.transfer.v1.GetDownloadTicketsRequest 2 name=version_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.GetDownloadTicketsRequest 3 name=chunk_ids type=bytes label=repeated oneof=-
+field datasynx.transfer.v1.GetDownloadTicketsResponse 1 name=ranges type=datasynx.transfer.v1.DownloadRange label=repeated oneof=-
+field datasynx.transfer.v1.GetManifestPageTicketsRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
+field datasynx.transfer.v1.GetManifestPageTicketsRequest 2 name=version_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.GetManifestPageTicketsRequest 3 name=indexes type=uint32 label=repeated oneof=-
+field datasynx.transfer.v1.GetManifestPageTicketsResponse 1 name=tickets type=datasynx.transfer.v1.ManifestPageTicket label=repeated oneof=-
+field datasynx.transfer.v1.ManifestPagePlan 1 name=index type=uint32 label=singular oneof=-
+field datasynx.transfer.v1.ManifestPagePlan 2 name=length type=uint64 label=singular oneof=-
+field datasynx.transfer.v1.ManifestPagePlan 3 name=checksum type=datasynx.transfer.v1.Checksum label=singular oneof=-
+field datasynx.transfer.v1.ManifestPageTicket 1 name=index type=uint32 label=singular oneof=-
+field datasynx.transfer.v1.ManifestPageTicket 2 name=ticket type=datasynx.transfer.v1.Ticket label=singular oneof=-
+field datasynx.transfer.v1.PackEntry 1 name=chunk_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.PackEntry 2 name=offset type=uint64 label=singular oneof=-
+field datasynx.transfer.v1.PackEntry 3 name=length type=uint32 label=singular oneof=-
+field datasynx.transfer.v1.PackPlan 1 name=pack_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.PackPlan 2 name=length type=uint64 label=singular oneof=-
+field datasynx.transfer.v1.PackPlan 3 name=checksum type=datasynx.transfer.v1.Checksum label=singular oneof=-
+field datasynx.transfer.v1.PackPlan 4 name=chunk_ids type=bytes label=repeated oneof=-
+field datasynx.transfer.v1.PackTicket 1 name=pack_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.PackTicket 2 name=ticket type=datasynx.transfer.v1.Ticket label=singular oneof=-
+field datasynx.transfer.v1.PrepareUploadRequest 1 name=upload_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.PrepareUploadRequest 2 name=chunk_ids type=bytes label=repeated oneof=-
+field datasynx.transfer.v1.PrepareUploadRequest 3 name=packs type=datasynx.transfer.v1.PackPlan label=repeated oneof=-
+field datasynx.transfer.v1.PrepareUploadRequest 4 name=manifest_pages type=datasynx.transfer.v1.ManifestPagePlan label=repeated oneof=-
+field datasynx.transfer.v1.PrepareUploadResponse 1 name=missing_chunk_ids type=bytes label=repeated oneof=-
+field datasynx.transfer.v1.PrepareUploadResponse 2 name=pack_tickets type=datasynx.transfer.v1.PackTicket label=repeated oneof=-
+field datasynx.transfer.v1.PrepareUploadResponse 3 name=manifest_page_tickets type=datasynx.transfer.v1.ManifestPageTicket label=repeated oneof=-
+field datasynx.transfer.v1.RangeChunk 1 name=chunk_id type=bytes label=singular oneof=-
+field datasynx.transfer.v1.RangeChunk 2 name=offset type=uint64 label=singular oneof=-
+field datasynx.transfer.v1.RangeChunk 3 name=length type=uint32 label=singular oneof=-
+field datasynx.transfer.v1.Ticket 1 name=method type=string label=singular oneof=-
+field datasynx.transfer.v1.Ticket 2 name=url type=string label=singular oneof=-
+field datasynx.transfer.v1.Ticket 3 name=headers type=datasynx.transfer.v1.Ticket.HeadersEntry label=repeated oneof=-
+field datasynx.transfer.v1.Ticket 4 name=expires_unix_seconds type=int64 label=singular oneof=-
+field datasynx.transfer.v1.Ticket.HeadersEntry 1 name=key type=string label=singular oneof=-
+field datasynx.transfer.v1.Ticket.HeadersEntry 2 name=value type=string label=singular oneof=-
+message datasynx.account.v1.AccountKeyMaterial
+message datasynx.account.v1.ApproveDeviceRequest
+message datasynx.account.v1.ApproveDeviceResponse
+message datasynx.account.v1.BeginTotpEnrollmentRequest
+message datasynx.account.v1.BeginTotpEnrollmentResponse
+message datasynx.account.v1.ChangePasswordRequest
+message datasynx.account.v1.ChangePasswordResponse
+message datasynx.account.v1.CompleteMfaRequest
+message datasynx.account.v1.CompleteRecoveryRequest
+message datasynx.account.v1.CompleteRecoveryResponse
+message datasynx.account.v1.ConfirmTotpEnrollmentRequest
+message datasynx.account.v1.ConfirmTotpEnrollmentResponse
+message datasynx.account.v1.DeleteAccountRequest
+message datasynx.account.v1.DeleteAccountResponse
+message datasynx.account.v1.DenyDeviceRequest
+message datasynx.account.v1.DenyDeviceResponse
+message datasynx.account.v1.Device
+message datasynx.account.v1.DeviceRegistration
+message datasynx.account.v1.DisableMfaRequest
+message datasynx.account.v1.DisableMfaResponse
+message datasynx.account.v1.GetAccountRequest
+message datasynx.account.v1.GetAccountResponse
+message datasynx.account.v1.GetDeviceApprovalRequest
+message datasynx.account.v1.GetDeviceApprovalResponse
+message datasynx.account.v1.GetUsageRequest
+message datasynx.account.v1.GetUsageResponse
+message datasynx.account.v1.KdfParameters
+message datasynx.account.v1.ListDevicesRequest
+message datasynx.account.v1.ListDevicesResponse
+message datasynx.account.v1.ListPendingApprovalsRequest
+message datasynx.account.v1.ListPendingApprovalsResponse
+message datasynx.account.v1.ListSecurityEventsRequest
+message datasynx.account.v1.ListSecurityEventsResponse
+message datasynx.account.v1.LoginRequest
+message datasynx.account.v1.LoginResponse
+message datasynx.account.v1.LogoutRequest
+message datasynx.account.v1.LogoutResponse
+message datasynx.account.v1.NewPassword
+message datasynx.account.v1.PendingApproval
+message datasynx.account.v1.PreLoginRequest
+message datasynx.account.v1.PreLoginResponse
+message datasynx.account.v1.RefreshRequest
+message datasynx.account.v1.RefreshResponse
+message datasynx.account.v1.RegenerateBackupCodesRequest
+message datasynx.account.v1.RegenerateBackupCodesResponse
+message datasynx.account.v1.RegisterRequest
+message datasynx.account.v1.RegisterResponse
+message datasynx.account.v1.RenameDeviceRequest
+message datasynx.account.v1.RenameDeviceResponse
+message datasynx.account.v1.RequestDeviceApprovalRequest
+message datasynx.account.v1.RequestDeviceApprovalResponse
+message datasynx.account.v1.ResendVerificationRequest
+message datasynx.account.v1.ResendVerificationResponse
+message datasynx.account.v1.RevokeDeviceRequest
+message datasynx.account.v1.RevokeDeviceResponse
+message datasynx.account.v1.SecondFactor
+message datasynx.account.v1.SecurityEvent
+message datasynx.account.v1.Session
+message datasynx.account.v1.StartRecoveryRequest
+message datasynx.account.v1.StartRecoveryResponse
+message datasynx.account.v1.VerifyEmailRequest
+message datasynx.account.v1.VerifyEmailResponse
+message datasynx.admin.v1.AddStoreRequest
+message datasynx.admin.v1.AdminAuditEntry
+message datasynx.admin.v1.AdminInfo
+message datasynx.admin.v1.AdminRequest
+message datasynx.admin.v1.ConfirmSetupRequest
+message datasynx.admin.v1.CreateAdminRequest
+message datasynx.admin.v1.DeleteTierRequest
+message datasynx.admin.v1.Empty
+message datasynx.admin.v1.ExportChunk
+message datasynx.admin.v1.ExportUsageRequest
+message datasynx.admin.v1.FeatureFlag
+message datasynx.admin.v1.ListAdminAuditRequest
+message datasynx.admin.v1.ListAdminAuditResponse
+message datasynx.admin.v1.ListAdminsResponse
+message datasynx.admin.v1.ListFeatureFlagsResponse
+message datasynx.admin.v1.ListStorageProfilesResponse
+message datasynx.admin.v1.ListStoresResponse
+message datasynx.admin.v1.ListTiersResponse
+message datasynx.admin.v1.LoginRequest
+message datasynx.admin.v1.ProbeResponse
+message datasynx.admin.v1.ProbeStep
+message datasynx.admin.v1.SearchUsersRequest
+message datasynx.admin.v1.SearchUsersResponse
+message datasynx.admin.v1.SessionResponse
+message datasynx.admin.v1.SetAdminRoleRequest
+message datasynx.admin.v1.SetFeatureFlagRequest
+message datasynx.admin.v1.SetQuotaOverrideRequest
+message datasynx.admin.v1.SetStoreDisabledRequest
+message datasynx.admin.v1.SetTierStorageProfileRequest
+message datasynx.admin.v1.SetUserStorageProfileRequest
+message datasynx.admin.v1.SetUserTierRequest
+message datasynx.admin.v1.SetupRequest
+message datasynx.admin.v1.SetupResponse
+message datasynx.admin.v1.SetupTokenResponse
+message datasynx.admin.v1.StorageProfile
+message datasynx.admin.v1.StorageProfileRequest
+message datasynx.admin.v1.Store
+message datasynx.admin.v1.StoreChangeResponse
+message datasynx.admin.v1.StoreRequest
+message datasynx.admin.v1.SuspendUserRequest
+message datasynx.admin.v1.TakedownLinkRequest
+message datasynx.admin.v1.Tier
+message datasynx.admin.v1.UpdateStoreRequest
+message datasynx.admin.v1.UsageDay
+message datasynx.admin.v1.UserDetails
+message datasynx.admin.v1.UserRequest
+message datasynx.admin.v1.UserSummary
+message datasynx.admin.v1.UserUsageRequest
+message datasynx.admin.v1.UserUsageResponse
+message datasynx.namespace.v1.ChangeSignal
+message datasynx.namespace.v1.CommitRequest
+message datasynx.namespace.v1.CommitResponse
+message datasynx.namespace.v1.Committed
+message datasynx.namespace.v1.Conflict
+message datasynx.namespace.v1.Conflicted
+message datasynx.namespace.v1.CreateFile
+message datasynx.namespace.v1.CreateFolder
+message datasynx.namespace.v1.CreateMount
+message datasynx.namespace.v1.DeleteNode
+message datasynx.namespace.v1.GetManifestRequest
+message datasynx.namespace.v1.GetManifestResponse
+message datasynx.namespace.v1.GetSnapshotRequest
+message datasynx.namespace.v1.GetSnapshotResponse
+message datasynx.namespace.v1.GetVersionsRequest
+message datasynx.namespace.v1.GetVersionsResponse
+message datasynx.namespace.v1.ListChangesRequest
+message datasynx.namespace.v1.ListChangesResponse
+message datasynx.namespace.v1.ListTrashRequest
+message datasynx.namespace.v1.ListTrashResponse
+message datasynx.namespace.v1.MoveNode
+message datasynx.namespace.v1.NamespaceScope
+message datasynx.namespace.v1.NewVersion
+message datasynx.namespace.v1.Node
+message datasynx.namespace.v1.Operation
+message datasynx.namespace.v1.PurgeFromTrashRequest
+message datasynx.namespace.v1.PurgeFromTrashResponse
+message datasynx.namespace.v1.RekeyNode
+message datasynx.namespace.v1.RewrappedChild
+message datasynx.namespace.v1.Undelete
+message datasynx.namespace.v1.UpdateFile
+message datasynx.namespace.v1.Version
+message datasynx.namespace.v1.WatchChangesRequest
+message datasynx.namespace.v1.WatchedScope
+message datasynx.sharing.v1.AcceptShareRequest
+message datasynx.sharing.v1.AcceptShareResponse
+message datasynx.sharing.v1.CompletePendingShareRequest
+message datasynx.sharing.v1.CompletePendingShareResponse
+message datasynx.sharing.v1.CreateLinkRequest
+message datasynx.sharing.v1.CreateLinkResponse
+message datasynx.sharing.v1.CreateSharesRequest
+message datasynx.sharing.v1.CreateSharesResponse
+message datasynx.sharing.v1.DeclineShareRequest
+message datasynx.sharing.v1.DeclineShareResponse
+message datasynx.sharing.v1.GetIdentityHistoryRequest
+message datasynx.sharing.v1.GetIdentityHistoryResponse
+message datasynx.sharing.v1.GetLinkAccessLogRequest
+message datasynx.sharing.v1.GetLinkAccessLogResponse
+message datasynx.sharing.v1.GetLinkDownloadTicketsRequest
+message datasynx.sharing.v1.GetLinkDownloadTicketsResponse
+message datasynx.sharing.v1.GetLinkInfoRequest
+message datasynx.sharing.v1.GetLinkInfoResponse
+message datasynx.sharing.v1.GetPublicIdentityRequest
+message datasynx.sharing.v1.GetPublicIdentityResponse
+message datasynx.sharing.v1.Invite
+message datasynx.sharing.v1.Link
+message datasynx.sharing.v1.LinkAccess
+message datasynx.sharing.v1.LinkPassword
+message datasynx.sharing.v1.ListLinkFolderRequest
+message datasynx.sharing.v1.ListLinkFolderResponse
+message datasynx.sharing.v1.ListLinksRequest
+message datasynx.sharing.v1.ListLinksResponse
+message datasynx.sharing.v1.ListSharesRequest
+message datasynx.sharing.v1.ListSharesResponse
+message datasynx.sharing.v1.NewLinkSecret
+message datasynx.sharing.v1.NewShare
+message datasynx.sharing.v1.OpenLinkRequest
+message datasynx.sharing.v1.OpenLinkResponse
+message datasynx.sharing.v1.PublicIdentity
+message datasynx.sharing.v1.RevokeLinkRequest
+message datasynx.sharing.v1.RevokeLinkResponse
+message datasynx.sharing.v1.RevokeShareRequest
+message datasynx.sharing.v1.RevokeShareResponse
+message datasynx.sharing.v1.SealedGrant
+message datasynx.sharing.v1.Share
+message datasynx.sharing.v1.UpdateLinkRequest
+message datasynx.sharing.v1.UpdateLinkResponse
+message datasynx.sharing.v1.UpdateShareRequest
+message datasynx.sharing.v1.UpdateShareResponse
+message datasynx.transfer.v1.BeginUploadRequest
+message datasynx.transfer.v1.BeginUploadResponse
+message datasynx.transfer.v1.Checksum
+message datasynx.transfer.v1.ConfirmPackRequest
+message datasynx.transfer.v1.ConfirmPackResponse
+message datasynx.transfer.v1.DownloadRange
+message datasynx.transfer.v1.GetDownloadTicketsRequest
+message datasynx.transfer.v1.GetDownloadTicketsResponse
+message datasynx.transfer.v1.GetManifestPageTicketsRequest
+message datasynx.transfer.v1.GetManifestPageTicketsResponse
+message datasynx.transfer.v1.ManifestPagePlan
+message datasynx.transfer.v1.ManifestPageTicket
+message datasynx.transfer.v1.PackEntry
+message datasynx.transfer.v1.PackPlan
+message datasynx.transfer.v1.PackTicket
+message datasynx.transfer.v1.PrepareUploadRequest
+message datasynx.transfer.v1.PrepareUploadResponse
+message datasynx.transfer.v1.RangeChunk
+message datasynx.transfer.v1.Ticket
+message datasynx.transfer.v1.Ticket.HeadersEntry
+package datasynx.account.v1 csharp=DataSynx.Protocol.Account.V1
+package datasynx.admin.v1 csharp=DataSynx.Protocol.Admin.V1
+package datasynx.namespace.v1 csharp=DataSynx.Protocol.Namespace.V1
+package datasynx.sharing.v1 csharp=DataSynx.Protocol.Sharing.V1
+package datasynx.transfer.v1 csharp=DataSynx.Protocol.Transfer.V1
+rpc datasynx.account.v1.AccountService.BeginTotpEnrollment in=datasynx.account.v1.BeginTotpEnrollmentRequest out=datasynx.account.v1.BeginTotpEnrollmentResponse stream=none
+rpc datasynx.account.v1.AccountService.ChangePassword in=datasynx.account.v1.ChangePasswordRequest out=datasynx.account.v1.ChangePasswordResponse stream=none
+rpc datasynx.account.v1.AccountService.CompleteMfa in=datasynx.account.v1.CompleteMfaRequest out=datasynx.account.v1.LoginResponse stream=none
+rpc datasynx.account.v1.AccountService.CompleteRecovery in=datasynx.account.v1.CompleteRecoveryRequest out=datasynx.account.v1.CompleteRecoveryResponse stream=none
+rpc datasynx.account.v1.AccountService.ConfirmTotpEnrollment in=datasynx.account.v1.ConfirmTotpEnrollmentRequest out=datasynx.account.v1.ConfirmTotpEnrollmentResponse stream=none
+rpc datasynx.account.v1.AccountService.DeleteAccount in=datasynx.account.v1.DeleteAccountRequest out=datasynx.account.v1.DeleteAccountResponse stream=none
+rpc datasynx.account.v1.AccountService.DisableMfa in=datasynx.account.v1.DisableMfaRequest out=datasynx.account.v1.DisableMfaResponse stream=none
+rpc datasynx.account.v1.AccountService.GetAccount in=datasynx.account.v1.GetAccountRequest out=datasynx.account.v1.GetAccountResponse stream=none
+rpc datasynx.account.v1.AccountService.ListSecurityEvents in=datasynx.account.v1.ListSecurityEventsRequest out=datasynx.account.v1.ListSecurityEventsResponse stream=none
+rpc datasynx.account.v1.AccountService.Login in=datasynx.account.v1.LoginRequest out=datasynx.account.v1.LoginResponse stream=none
+rpc datasynx.account.v1.AccountService.Logout in=datasynx.account.v1.LogoutRequest out=datasynx.account.v1.LogoutResponse stream=none
+rpc datasynx.account.v1.AccountService.PreLogin in=datasynx.account.v1.PreLoginRequest out=datasynx.account.v1.PreLoginResponse stream=none
+rpc datasynx.account.v1.AccountService.Refresh in=datasynx.account.v1.RefreshRequest out=datasynx.account.v1.RefreshResponse stream=none
+rpc datasynx.account.v1.AccountService.RegenerateBackupCodes in=datasynx.account.v1.RegenerateBackupCodesRequest out=datasynx.account.v1.RegenerateBackupCodesResponse stream=none
+rpc datasynx.account.v1.AccountService.Register in=datasynx.account.v1.RegisterRequest out=datasynx.account.v1.RegisterResponse stream=none
+rpc datasynx.account.v1.AccountService.ResendVerification in=datasynx.account.v1.ResendVerificationRequest out=datasynx.account.v1.ResendVerificationResponse stream=none
+rpc datasynx.account.v1.AccountService.StartRecovery in=datasynx.account.v1.StartRecoveryRequest out=datasynx.account.v1.StartRecoveryResponse stream=none
+rpc datasynx.account.v1.AccountService.VerifyEmail in=datasynx.account.v1.VerifyEmailRequest out=datasynx.account.v1.VerifyEmailResponse stream=none
+rpc datasynx.account.v1.DeviceService.ApproveDevice in=datasynx.account.v1.ApproveDeviceRequest out=datasynx.account.v1.ApproveDeviceResponse stream=none
+rpc datasynx.account.v1.DeviceService.DenyDevice in=datasynx.account.v1.DenyDeviceRequest out=datasynx.account.v1.DenyDeviceResponse stream=none
+rpc datasynx.account.v1.DeviceService.GetDeviceApproval in=datasynx.account.v1.GetDeviceApprovalRequest out=datasynx.account.v1.GetDeviceApprovalResponse stream=none
+rpc datasynx.account.v1.DeviceService.ListDevices in=datasynx.account.v1.ListDevicesRequest out=datasynx.account.v1.ListDevicesResponse stream=none
+rpc datasynx.account.v1.DeviceService.ListPendingApprovals in=datasynx.account.v1.ListPendingApprovalsRequest out=datasynx.account.v1.ListPendingApprovalsResponse stream=none
+rpc datasynx.account.v1.DeviceService.RenameDevice in=datasynx.account.v1.RenameDeviceRequest out=datasynx.account.v1.RenameDeviceResponse stream=none
+rpc datasynx.account.v1.DeviceService.RequestDeviceApproval in=datasynx.account.v1.RequestDeviceApprovalRequest out=datasynx.account.v1.RequestDeviceApprovalResponse stream=none
+rpc datasynx.account.v1.DeviceService.RevokeDevice in=datasynx.account.v1.RevokeDeviceRequest out=datasynx.account.v1.RevokeDeviceResponse stream=none
+rpc datasynx.account.v1.QuotaService.GetUsage in=datasynx.account.v1.GetUsageRequest out=datasynx.account.v1.GetUsageResponse stream=none
+rpc datasynx.admin.v1.AdminService.AddStore in=datasynx.admin.v1.AddStoreRequest out=datasynx.admin.v1.StoreChangeResponse stream=none
+rpc datasynx.admin.v1.AdminService.ConfirmSetup in=datasynx.admin.v1.ConfirmSetupRequest out=datasynx.admin.v1.SessionResponse stream=none
+rpc datasynx.admin.v1.AdminService.CreateAdmin in=datasynx.admin.v1.CreateAdminRequest out=datasynx.admin.v1.SetupTokenResponse stream=none
+rpc datasynx.admin.v1.AdminService.DeleteStorageProfile in=datasynx.admin.v1.StorageProfileRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.DeleteTier in=datasynx.admin.v1.DeleteTierRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.DisableAdmin in=datasynx.admin.v1.AdminRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.ExportUsage in=datasynx.admin.v1.ExportUsageRequest out=datasynx.admin.v1.ExportChunk stream=server
+rpc datasynx.admin.v1.AdminService.GetUser in=datasynx.admin.v1.UserRequest out=datasynx.admin.v1.UserDetails stream=none
+rpc datasynx.admin.v1.AdminService.GetUserUsage in=datasynx.admin.v1.UserUsageRequest out=datasynx.admin.v1.UserUsageResponse stream=none
+rpc datasynx.admin.v1.AdminService.ListAdminAudit in=datasynx.admin.v1.ListAdminAuditRequest out=datasynx.admin.v1.ListAdminAuditResponse stream=none
+rpc datasynx.admin.v1.AdminService.ListAdmins in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListAdminsResponse stream=none
+rpc datasynx.admin.v1.AdminService.ListFeatureFlags in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListFeatureFlagsResponse stream=none
+rpc datasynx.admin.v1.AdminService.ListStorageProfiles in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListStorageProfilesResponse stream=none
+rpc datasynx.admin.v1.AdminService.ListStores in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListStoresResponse stream=none
+rpc datasynx.admin.v1.AdminService.ListTiers in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListTiersResponse stream=none
+rpc datasynx.admin.v1.AdminService.Login in=datasynx.admin.v1.LoginRequest out=datasynx.admin.v1.SessionResponse stream=none
+rpc datasynx.admin.v1.AdminService.Logout in=datasynx.admin.v1.Empty out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.ProbeStore in=datasynx.admin.v1.StoreRequest out=datasynx.admin.v1.ProbeResponse stream=none
+rpc datasynx.admin.v1.AdminService.ResetAdmin in=datasynx.admin.v1.AdminRequest out=datasynx.admin.v1.SetupTokenResponse stream=none
+rpc datasynx.admin.v1.AdminService.SearchUsers in=datasynx.admin.v1.SearchUsersRequest out=datasynx.admin.v1.SearchUsersResponse stream=none
+rpc datasynx.admin.v1.AdminService.SetAdminRole in=datasynx.admin.v1.SetAdminRoleRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.SetFeatureFlag in=datasynx.admin.v1.SetFeatureFlagRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.SetQuotaOverride in=datasynx.admin.v1.SetQuotaOverrideRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.SetStoreDisabled in=datasynx.admin.v1.SetStoreDisabledRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.SetTierStorageProfile in=datasynx.admin.v1.SetTierStorageProfileRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.SetUserStorageProfile in=datasynx.admin.v1.SetUserStorageProfileRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.SetUserTier in=datasynx.admin.v1.SetUserTierRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.Setup in=datasynx.admin.v1.SetupRequest out=datasynx.admin.v1.SetupResponse stream=none
+rpc datasynx.admin.v1.AdminService.SuspendUser in=datasynx.admin.v1.SuspendUserRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.TakedownLink in=datasynx.admin.v1.TakedownLinkRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.UnsuspendUser in=datasynx.admin.v1.UserRequest out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.UpdateStore in=datasynx.admin.v1.UpdateStoreRequest out=datasynx.admin.v1.StoreChangeResponse stream=none
+rpc datasynx.admin.v1.AdminService.UpsertStorageProfile in=datasynx.admin.v1.StorageProfile out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.UpsertTier in=datasynx.admin.v1.Tier out=datasynx.admin.v1.Empty stream=none
+rpc datasynx.admin.v1.AdminService.WhoAmI in=datasynx.admin.v1.Empty out=datasynx.admin.v1.AdminInfo stream=none
+rpc datasynx.namespace.v1.NamespaceService.Commit in=datasynx.namespace.v1.CommitRequest out=datasynx.namespace.v1.CommitResponse stream=none
+rpc datasynx.namespace.v1.NamespaceService.GetManifest in=datasynx.namespace.v1.GetManifestRequest out=datasynx.namespace.v1.GetManifestResponse stream=none
+rpc datasynx.namespace.v1.NamespaceService.GetSnapshot in=datasynx.namespace.v1.GetSnapshotRequest out=datasynx.namespace.v1.GetSnapshotResponse stream=none
+rpc datasynx.namespace.v1.NamespaceService.GetVersions in=datasynx.namespace.v1.GetVersionsRequest out=datasynx.namespace.v1.GetVersionsResponse stream=none
+rpc datasynx.namespace.v1.NamespaceService.ListChanges in=datasynx.namespace.v1.ListChangesRequest out=datasynx.namespace.v1.ListChangesResponse stream=none
+rpc datasynx.namespace.v1.NamespaceService.ListTrash in=datasynx.namespace.v1.ListTrashRequest out=datasynx.namespace.v1.ListTrashResponse stream=none
+rpc datasynx.namespace.v1.NamespaceService.PurgeFromTrash in=datasynx.namespace.v1.PurgeFromTrashRequest out=datasynx.namespace.v1.PurgeFromTrashResponse stream=none
+rpc datasynx.namespace.v1.NamespaceService.WatchChanges in=datasynx.namespace.v1.WatchChangesRequest out=datasynx.namespace.v1.ChangeSignal stream=server
+rpc datasynx.sharing.v1.KeyDirectoryService.GetIdentityHistory in=datasynx.sharing.v1.GetIdentityHistoryRequest out=datasynx.sharing.v1.GetIdentityHistoryResponse stream=none
+rpc datasynx.sharing.v1.KeyDirectoryService.GetPublicIdentity in=datasynx.sharing.v1.GetPublicIdentityRequest out=datasynx.sharing.v1.GetPublicIdentityResponse stream=none
+rpc datasynx.sharing.v1.LinkService.CreateLink in=datasynx.sharing.v1.CreateLinkRequest out=datasynx.sharing.v1.CreateLinkResponse stream=none
+rpc datasynx.sharing.v1.LinkService.GetLinkAccessLog in=datasynx.sharing.v1.GetLinkAccessLogRequest out=datasynx.sharing.v1.GetLinkAccessLogResponse stream=none
+rpc datasynx.sharing.v1.LinkService.GetLinkDownloadTickets in=datasynx.sharing.v1.GetLinkDownloadTicketsRequest out=datasynx.sharing.v1.GetLinkDownloadTicketsResponse stream=none
+rpc datasynx.sharing.v1.LinkService.GetLinkInfo in=datasynx.sharing.v1.GetLinkInfoRequest out=datasynx.sharing.v1.GetLinkInfoResponse stream=none
+rpc datasynx.sharing.v1.LinkService.ListLinkFolder in=datasynx.sharing.v1.ListLinkFolderRequest out=datasynx.sharing.v1.ListLinkFolderResponse stream=none
+rpc datasynx.sharing.v1.LinkService.ListLinks in=datasynx.sharing.v1.ListLinksRequest out=datasynx.sharing.v1.ListLinksResponse stream=none
+rpc datasynx.sharing.v1.LinkService.OpenLink in=datasynx.sharing.v1.OpenLinkRequest out=datasynx.sharing.v1.OpenLinkResponse stream=none
+rpc datasynx.sharing.v1.LinkService.RevokeLink in=datasynx.sharing.v1.RevokeLinkRequest out=datasynx.sharing.v1.RevokeLinkResponse stream=none
+rpc datasynx.sharing.v1.LinkService.UpdateLink in=datasynx.sharing.v1.UpdateLinkRequest out=datasynx.sharing.v1.UpdateLinkResponse stream=none
+rpc datasynx.sharing.v1.SharingService.AcceptShare in=datasynx.sharing.v1.AcceptShareRequest out=datasynx.sharing.v1.AcceptShareResponse stream=none
+rpc datasynx.sharing.v1.SharingService.CompletePendingShare in=datasynx.sharing.v1.CompletePendingShareRequest out=datasynx.sharing.v1.CompletePendingShareResponse stream=none
+rpc datasynx.sharing.v1.SharingService.CreateShares in=datasynx.sharing.v1.CreateSharesRequest out=datasynx.sharing.v1.CreateSharesResponse stream=none
+rpc datasynx.sharing.v1.SharingService.DeclineShare in=datasynx.sharing.v1.DeclineShareRequest out=datasynx.sharing.v1.DeclineShareResponse stream=none
+rpc datasynx.sharing.v1.SharingService.ListShares in=datasynx.sharing.v1.ListSharesRequest out=datasynx.sharing.v1.ListSharesResponse stream=none
+rpc datasynx.sharing.v1.SharingService.RevokeShare in=datasynx.sharing.v1.RevokeShareRequest out=datasynx.sharing.v1.RevokeShareResponse stream=none
+rpc datasynx.sharing.v1.SharingService.UpdateShare in=datasynx.sharing.v1.UpdateShareRequest out=datasynx.sharing.v1.UpdateShareResponse stream=none
+rpc datasynx.transfer.v1.TransferService.BeginUpload in=datasynx.transfer.v1.BeginUploadRequest out=datasynx.transfer.v1.BeginUploadResponse stream=none
+rpc datasynx.transfer.v1.TransferService.ConfirmPack in=datasynx.transfer.v1.ConfirmPackRequest out=datasynx.transfer.v1.ConfirmPackResponse stream=none
+rpc datasynx.transfer.v1.TransferService.GetDownloadTickets in=datasynx.transfer.v1.GetDownloadTicketsRequest out=datasynx.transfer.v1.GetDownloadTicketsResponse stream=none
+rpc datasynx.transfer.v1.TransferService.GetManifestPageTickets in=datasynx.transfer.v1.GetManifestPageTicketsRequest out=datasynx.transfer.v1.GetManifestPageTicketsResponse stream=none
+rpc datasynx.transfer.v1.TransferService.PrepareUpload in=datasynx.transfer.v1.PrepareUploadRequest out=datasynx.transfer.v1.PrepareUploadResponse stream=none
+service datasynx.account.v1.AccountService
+service datasynx.account.v1.DeviceService
+service datasynx.account.v1.QuotaService
+service datasynx.admin.v1.AdminService
+service datasynx.namespace.v1.NamespaceService
+service datasynx.sharing.v1.KeyDirectoryService
+service datasynx.sharing.v1.LinkService
+service datasynx.sharing.v1.SharingService
+service datasynx.transfer.v1.TransferService
+value datasynx.account.v1.ApprovalState 0 name=APPROVAL_STATE_UNSPECIFIED
+value datasynx.account.v1.ApprovalState 1 name=APPROVAL_STATE_PENDING
+value datasynx.account.v1.ApprovalState 2 name=APPROVAL_STATE_APPROVED
+value datasynx.account.v1.ApprovalState 3 name=APPROVAL_STATE_DENIED
+value datasynx.account.v1.ApprovalState 4 name=APPROVAL_STATE_EXPIRED
+value datasynx.account.v1.DevicePlatform 0 name=DEVICE_PLATFORM_UNSPECIFIED
+value datasynx.account.v1.DevicePlatform 1 name=DEVICE_PLATFORM_MACOS
+value datasynx.account.v1.DevicePlatform 2 name=DEVICE_PLATFORM_WINDOWS
+value datasynx.account.v1.DevicePlatform 3 name=DEVICE_PLATFORM_WEB
+value datasynx.account.v1.DevicePlatform 4 name=DEVICE_PLATFORM_CLI
+value datasynx.account.v1.QuotaBasis 0 name=QUOTA_BASIS_UNSPECIFIED
+value datasynx.account.v1.QuotaBasis 1 name=QUOTA_BASIS_LOGICAL
+value datasynx.account.v1.QuotaBasis 2 name=QUOTA_BASIS_PHYSICAL
+value datasynx.account.v1.SecurityEventType 0 name=SECURITY_EVENT_TYPE_UNSPECIFIED
+value datasynx.account.v1.SecurityEventType 1 name=SECURITY_EVENT_TYPE_ACCOUNT_REGISTERED
+value datasynx.account.v1.SecurityEventType 10 name=SECURITY_EVENT_TYPE_BACKUP_CODES_REGENERATED
+value datasynx.account.v1.SecurityEventType 11 name=SECURITY_EVENT_TYPE_MFA_FAILED
+value datasynx.account.v1.SecurityEventType 12 name=SECURITY_EVENT_TYPE_PASSWORD_CHANGED
+value datasynx.account.v1.SecurityEventType 13 name=SECURITY_EVENT_TYPE_ACCOUNT_RECOVERED
+value datasynx.account.v1.SecurityEventType 14 name=SECURITY_EVENT_TYPE_RECOVERY_FAILED
+value datasynx.account.v1.SecurityEventType 15 name=SECURITY_EVENT_TYPE_DEVICE_REVOKED
+value datasynx.account.v1.SecurityEventType 16 name=SECURITY_EVENT_TYPE_DEVICE_APPROVED
+value datasynx.account.v1.SecurityEventType 17 name=SECURITY_EVENT_TYPE_DEVICE_APPROVAL_DENIED
+value datasynx.account.v1.SecurityEventType 18 name=SECURITY_EVENT_TYPE_DEVICE_RENAMED
+value datasynx.account.v1.SecurityEventType 19 name=SECURITY_EVENT_TYPE_ACCOUNT_SUSPENDED
+value datasynx.account.v1.SecurityEventType 2 name=SECURITY_EVENT_TYPE_EMAIL_VERIFIED
+value datasynx.account.v1.SecurityEventType 20 name=SECURITY_EVENT_TYPE_ACCOUNT_UNSUSPENDED
+value datasynx.account.v1.SecurityEventType 3 name=SECURITY_EVENT_TYPE_SIGNED_IN
+value datasynx.account.v1.SecurityEventType 4 name=SECURITY_EVENT_TYPE_DEVICE_ADDED
+value datasynx.account.v1.SecurityEventType 5 name=SECURITY_EVENT_TYPE_REFRESH_TOKEN_REUSED
+value datasynx.account.v1.SecurityEventType 6 name=SECURITY_EVENT_TYPE_SIGNED_OUT
+value datasynx.account.v1.SecurityEventType 7 name=SECURITY_EVENT_TYPE_MFA_ENABLED
+value datasynx.account.v1.SecurityEventType 8 name=SECURITY_EVENT_TYPE_MFA_DISABLED
+value datasynx.account.v1.SecurityEventType 9 name=SECURITY_EVENT_TYPE_BACKUP_CODE_USED
+value datasynx.admin.v1.Role 0 name=ROLE_UNSPECIFIED
+value datasynx.admin.v1.Role 1 name=ROLE_OWNER
+value datasynx.admin.v1.Role 2 name=ROLE_OPERATOR
+value datasynx.admin.v1.Role 3 name=ROLE_SUPPORT
+value datasynx.admin.v1.StoreProvider 0 name=STORE_PROVIDER_UNSPECIFIED
+value datasynx.admin.v1.StoreProvider 1 name=STORE_PROVIDER_S3
+value datasynx.admin.v1.StoreProvider 2 name=STORE_PROVIDER_AZURE_BLOB
+value datasynx.admin.v1.StoreProvider 3 name=STORE_PROVIDER_GCS
+value datasynx.admin.v1.StoreProvider 4 name=STORE_PROVIDER_FILE_SYSTEM
+value datasynx.namespace.v1.ConflictReason 0 name=CONFLICT_REASON_UNSPECIFIED
+value datasynx.namespace.v1.ConflictReason 1 name=CONFLICT_REASON_CHANGED
+value datasynx.namespace.v1.ConflictReason 2 name=CONFLICT_REASON_NAME_TAKEN
+value datasynx.namespace.v1.ConflictReason 3 name=CONFLICT_REASON_PARENT_MISSING
+value datasynx.namespace.v1.ConflictReason 4 name=CONFLICT_REASON_NODE_MISSING
+value datasynx.namespace.v1.ConflictReason 5 name=CONFLICT_REASON_ALREADY_EXISTS
+value datasynx.namespace.v1.ConflictReason 6 name=CONFLICT_REASON_CYCLE
+value datasynx.namespace.v1.ConflictReason 7 name=CONFLICT_REASON_UPLOAD_INCOMPLETE
+value datasynx.namespace.v1.ConflictReason 8 name=CONFLICT_REASON_QUOTA_EXCEEDED
+value datasynx.namespace.v1.NodeKind 0 name=NODE_KIND_UNSPECIFIED
+value datasynx.namespace.v1.NodeKind 1 name=NODE_KIND_FOLDER
+value datasynx.namespace.v1.NodeKind 2 name=NODE_KIND_FILE
+value datasynx.namespace.v1.NodeKind 3 name=NODE_KIND_MOUNT
+value datasynx.sharing.v1.ShareDirection 0 name=SHARE_DIRECTION_UNSPECIFIED
+value datasynx.sharing.v1.ShareDirection 1 name=SHARE_DIRECTION_OWNED
+value datasynx.sharing.v1.ShareDirection 2 name=SHARE_DIRECTION_RECEIVED
+value datasynx.sharing.v1.ShareRole 0 name=SHARE_ROLE_UNSPECIFIED
+value datasynx.sharing.v1.ShareRole 1 name=SHARE_ROLE_VIEWER
+value datasynx.sharing.v1.ShareRole 2 name=SHARE_ROLE_EDITOR
+value datasynx.sharing.v1.ShareStatus 0 name=SHARE_STATUS_UNSPECIFIED
+value datasynx.sharing.v1.ShareStatus 1 name=SHARE_STATUS_INVITED
+value datasynx.sharing.v1.ShareStatus 2 name=SHARE_STATUS_PENDING
+value datasynx.sharing.v1.ShareStatus 3 name=SHARE_STATUS_ACTIVE
+value datasynx.sharing.v1.ShareStatus 4 name=SHARE_STATUS_DECLINED
+value datasynx.sharing.v1.ShareStatus 5 name=SHARE_STATUS_REVOKED
+value datasynx.sharing.v1.ShareStatus 6 name=SHARE_STATUS_EXPIRED

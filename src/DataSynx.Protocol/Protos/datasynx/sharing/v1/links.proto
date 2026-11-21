@@ -1,0 +1,185 @@
+// DataSynx public links, v1 (server-and-ops.md §1, encryption.md §6.2). The link secret S lives only in the URL
+// fragment and never reaches the server: the server stores SHA-256(LinkAuth) and the node key wrapped under LinkKEK,
+// and can open neither. Implemented by F-6.7; the browser viewer is F-7.2.
+syntax = "proto3";
+
+package datasynx.sharing.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Sharing.V1";
+
+import "datasynx/namespace/v1/namespace.proto";
+import "datasynx/namespace/v1/scope.proto";
+import "datasynx/transfer/v1/transfer.proto";
+
+// Managing links needs an access token. Opening one is anonymous (no account), rate-limited per IP and per link, and
+// works only while the link is live (not expired, revoked or taken down). Request fields that carry link secrets are
+// never logged.
+service LinkService {
+  rpc CreateLink(CreateLinkRequest) returns (CreateLinkResponse);
+  rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
+
+  // Changes expiry or download-only. A new password means a new link secret: the client sends the new wrapped key,
+  // verifier and password parameters together.
+  rpc UpdateLink(UpdateLinkRequest) returns (UpdateLinkResponse);
+
+  // Ends a link at once.
+  rpc RevokeLink(RevokeLinkRequest) returns (RevokeLinkResponse);
+
+  // When the link was opened, from roughly where, and how much was downloaded. Never content.
+  rpc GetLinkAccessLog(GetLinkAccessLogRequest) returns (GetLinkAccessLogResponse);
+
+  // Anonymous. What a viewer needs before it can derive LinkAuth: whether a password is required and, if so, the
+  // Argon2id salt and parameters. Unknown and dead links look the same (NOT_FOUND).
+  rpc GetLinkInfo(GetLinkInfoRequest) returns (GetLinkInfoResponse);
+
+  // Anonymous. Presents LinkAuth; returns the wrapped node key, the link's sealed metadata, the linked node and a
+  // short-lived link session for the calls below. Wrong LinkAuth and a dead link look the same (NOT_FOUND).
+  rpc OpenLink(OpenLinkRequest) returns (OpenLinkResponse);
+
+  // Anonymous, with a link session. A folder's children within the linked subtree, a page at a time. Folder links are
+  // live: they show current contents.
+  rpc ListLinkFolder(ListLinkFolderRequest) returns (ListLinkFolderResponse);
+
+  // Anonymous, with a link session. Download tickets (and the manifest) for a current version of a file in the linked
+  // subtree. Download-only links allow this too: the option only stops the viewer previewing in the browser.
+  rpc GetLinkDownloadTickets(GetLinkDownloadTicketsRequest) returns (GetLinkDownloadTicketsResponse);
+}
+
+// Argon2id parameters for a link password (encryption.md §6.2; floor 64 MiB × 2).
+message LinkPassword {
+  bytes salt = 1;              // 16 bytes
+  uint32 memory_kib = 2;
+  uint32 iterations = 3;
+  uint32 parallelism = 4;
+}
+
+message Link {
+  bytes link_id = 1;
+  bytes node_id = 2;
+  bytes owner_account_id = 3;
+  bool password_protected = 4;
+  bool download_only = 5;
+  int64 created_unix_seconds = 6;
+  int64 expires_unix_seconds = 7;       // 0 = never
+  int64 revoked_unix_seconds = 8;       // 0 if not
+  int64 taken_down_unix_seconds = 9;    // 0 unless an admin took it down
+  uint64 opens = 10;                    // how many times it has been opened
+  bytes sealed_metadata = 11;           // the owner's own copy of the link's sealed metadata (e.g. to show its name)
+}
+
+message CreateLinkRequest {
+  datasynx.namespace.v1.NamespaceScope scope = 1;   // a mount if resharing through a link is allowed
+  bytes link_id = 2;                 // 16 bytes, client-chosen: the HKDF context for every link key
+  bytes node_id = 3;
+  bytes wrapped_node_key = 4;        // key-wrap v1 (61 bytes), purpose 8 NodeByLink, under LinkKEK
+  bytes auth_hash = 5;               // SHA-256(LinkAuth) (32 bytes)
+  LinkPassword password = 6;         // set when the link has a password
+  bool download_only = 7;
+  int64 expires_unix_seconds = 8;    // 0 = never
+  bytes sealed_metadata = 9;         // the linked node's name and kind, sealed by the client under a link-derived key (≤ 1 KiB; format: F-6.7)
+}
+
+message CreateLinkResponse {
+  Link link = 1;
+}
+
+message ListLinksRequest {
+  bytes node_id = 1;      // optional: only links to this node
+  uint32 page_size = 2;   // 1–500; default 100
+  string page_token = 3;
+}
+
+message ListLinksResponse {
+  repeated Link links = 1;
+  string next_page_token = 2;
+}
+
+message UpdateLinkRequest {
+  bytes link_id = 1;
+  optional int64 expires_unix_seconds = 2;   // 0 = never
+  optional bool download_only = 3;
+  NewLinkSecret new_secret = 4;              // set to change (or add, or remove) the password
+}
+
+message NewLinkSecret {
+  bytes wrapped_node_key = 1;
+  bytes auth_hash = 2;
+  LinkPassword password = 3;   // unset: no password
+  bytes sealed_metadata = 4;
+}
+
+message UpdateLinkResponse {
+  Link link = 1;
+}
+
+message RevokeLinkRequest {
+  bytes link_id = 1;
+}
+
+message RevokeLinkResponse {}
+
+message GetLinkAccessLogRequest {
+  bytes link_id = 1;
+  uint32 page_size = 2;   // 1–500; default 100
+  string page_token = 3;
+}
+
+message LinkAccess {
+  int64 at_unix_seconds = 1;
+  string ip_prefix = 2;           // /24 or /48 network, never the full address
+  string user_agent_class = 3;    // e.g. "browser", "desktop app"
+  uint64 bytes = 4;               // bytes downloaded through tickets issued in this access
+}
+
+message GetLinkAccessLogResponse {
+  repeated LinkAccess entries = 1;
+  string next_page_token = 2;
+}
+
+message GetLinkInfoRequest {
+  bytes link_id = 1;
+}
+
+message GetLinkInfoResponse {
+  LinkPassword password = 1;   // unset: no password
+}
+
+message OpenLinkRequest {
+  bytes link_id = 1;
+  bytes link_auth = 2;   // LinkAuth (32 bytes), derived from the URL fragment
+}
+
+message OpenLinkResponse {
+  string link_session = 1;                       // bearer for the anonymous calls below
+  int64 link_session_expires_unix_seconds = 2;
+  bytes wrapped_node_key = 3;
+  bytes sealed_metadata = 4;
+  bool download_only = 5;
+  datasynx.namespace.v1.Node node = 6;           // the linked node, with parent_id, enc_name and wrapped_key empty
+                                                 // (outside the link); its name is in sealed_metadata
+}
+
+message ListLinkFolderRequest {
+  string link_session = 1;
+  bytes folder_id = 2;     // the linked folder or a folder below it
+  uint32 page_size = 3;    // 1–1000; default 200
+  string page_token = 4;
+}
+
+message ListLinkFolderResponse {
+  repeated datasynx.namespace.v1.Node nodes = 1;
+  string next_page_token = 2;
+}
+
+message GetLinkDownloadTicketsRequest {
+  string link_session = 1;
+  bytes version_id = 2;           // a current version of a file in the linked subtree
+  repeated bytes chunk_ids = 3;   // ≤ 10000; empty for none (e.g. only manifest pages)
+  repeated uint32 manifest_pages = 4;
+}
+
+message GetLinkDownloadTicketsResponse {
+  repeated datasynx.transfer.v1.DownloadRange ranges = 1;
+  repeated datasynx.transfer.v1.ManifestPageTicket manifest_page_tickets = 2;
+  bytes manifest_root = 3;        // the sealed root manifest, if not inline in the version
+}

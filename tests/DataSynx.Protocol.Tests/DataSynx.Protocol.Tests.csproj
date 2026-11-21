@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Protocol/DataSynx.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="protocol-lock.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/architecture/server-and-ops.md" Link="server-and-ops.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

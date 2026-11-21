@@ -1,0 +1,47 @@
+// DataSynx key directory, v1 (server-and-ops.md §1, encryption.md §6.1). Public identity keys, so an owner can seal a
+// share to a recipient. Clients pin a key on first use and warn when it changes; fingerprints
+// (SHA-256("dsx/identity-fp/v1\0" ‖ X25519 ‖ Ed25519)) back safety numbers. Implemented by F-6.1.
+syntax = "proto3";
+
+package datasynx.sharing.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Sharing.V1";
+
+// Every call needs an access token and is rate-limited per account. Identity keys are published at registration
+// (AccountService.Register); this service only reads them.
+service KeyDirectoryService {
+  // An account's current public identity keys, by account ID or email address. An address with no account is NOT_FOUND:
+  // the caller can still share with it as a pending invite (SharingService).
+  rpc GetPublicIdentity(GetPublicIdentityRequest) returns (GetPublicIdentityResponse);
+
+  // Every identity key the account has had, oldest first, so a client can explain a key change.
+  rpc GetIdentityHistory(GetIdentityHistoryRequest) returns (GetIdentityHistoryResponse);
+}
+
+message PublicIdentity {
+  bytes account_id = 1;
+  bytes x25519_public = 2;        // 32 bytes: receives sealed node keys
+  bytes ed25519_public = 3;       // 32 bytes: signs share grants and versions
+  bytes fingerprint = 4;          // 32 bytes, as above
+  int64 valid_from_unix_seconds = 5;
+}
+
+message GetPublicIdentityRequest {
+  oneof who {
+    bytes account_id = 1;
+    string email = 2;
+  }
+}
+
+message GetPublicIdentityResponse {
+  PublicIdentity identity = 1;
+  string email = 2;   // the account's address (normalised), so the user sees who they're sharing with
+}
+
+message GetIdentityHistoryRequest {
+  bytes account_id = 1;
+}
+
+message GetIdentityHistoryResponse {
+  repeated PublicIdentity identities = 1;
+}

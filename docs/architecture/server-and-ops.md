@@ -4,16 +4,26 @@
 
 | Service | RPCs |
 |---|---|
-| `AccountService` | `PreLogin(email) → kdfParams, salt` (returns stable fake params for unknown emails to prevent enumeration) · `Register` · `VerifyEmail` · `Login(email, authKey, deviceInfo) → mfaChallenge \| session` · `CompleteMfa` · `Refresh` · `Logout` · `ChangePassword(newVerifier, newWrappedAmk)` · `RecoverWithRecoveryKey` · `GetAccount` · `DeleteAccount` |
-| `DeviceService` | `ListDevices` · `RenameDevice` · `RevokeDevice` · `RequestDeviceApproval` / `ApproveDevice` (AMK wrapped to the new device's X25519 key) |
-| `MfaService` | `BeginTotpEnrollment` · `ConfirmTotp` · `DisableTotp` · `RegenerateBackupCodes` |
-| `NamespaceService` | `GetSnapshot(cursor?) → paged` · `ListChanges(cursor, limit) → changes + newCursor (+ inline download tickets for small files)` · `WatchChanges(cursor) → stream of "changed" signals` · `Commit(ops[]) → results` · `GetVersions(nodeId)` · `RestoreVersion` · `ListTrash` · `Restore` · `PurgeFromTrash` |
-| `TransferService` | `PrepareUpload(chunkIds[], packPlan) → missing chunkIds + pack upload tickets` · `ConfirmPack(packId, footerSummary, checksum)` · `GetDownloadTickets(chunkIds[] \| packRanges[])` · `GetManifestPage` |
+| `AccountService` | `Register` · `VerifyEmail` · `ResendVerification` · `PreLogin` (stable fake parameters for unknown addresses, so no enumeration) · `Login` → MFA challenge or session · `CompleteMfa` · `Refresh` · `Logout` · `GetAccount` · `BeginTotpEnrollment` · `ConfirmTotpEnrollment` · `DisableMfa` · `RegenerateBackupCodes` · `ChangePassword` · `StartRecovery` / `CompleteRecovery` (with the recovery key) · `ListSecurityEvents` · `DeleteAccount` |
+| `DeviceService` | `ListDevices` · `RenameDevice` · `RevokeDevice` · `RequestDeviceApproval` · `ListPendingApprovals` · `ApproveDevice` (AMK sealed to the new device's X25519 key) · `DenyDevice` · `GetDeviceApproval` |
 | `QuotaService` | `GetUsage` |
-| `KeyDirectoryService` | `GetPublicIdentity(accountId \| email)` · `PublishIdentity` · `GetIdentityHistory` (for key-change warnings) |
-| `SharingService` | `CreateShare(nodeId, recipients[], permission, canReshare, expiry, sealedGrants[])` · `ListShares(owned \| received)` · `AcceptShare` · `DeclineShare` · `UpdateShare` · `RevokeShare` · `CompletePendingShare` (after an invitee signs up) |
-| `LinkService` | `CreateLink(nodeId, wrappedNodeKey, authVerifier, options)` · `ListLinks` · `UpdateLink` · `RevokeLink` · `GetLinkAccessLog` · `OpenLink(linkId, linkAuth) → wrapped node key + subtree + tickets` (anonymous, rate-limited) |
-| `AdminService` | Stores (`Add`/`Update`/`Disable`/`Probe`) · Profiles · Tiers & quotas · Users (`Search`/`Suspend`/`OverrideQuota`/`GetUsage`) · Feature flags · `ExportUsage` · `TakedownLink` · Health. Admin principals only, MFA required, fully audited. |
+| `NamespaceService` | `GetSnapshot` (paged, one consistent position) · `ListChanges` (from a cursor, optionally with download tickets for small files) · `WatchChanges` (stream of "changed" signals) · `Commit` (atomic operations: create, update, move, delete, undelete, re-key, mount; restoring a version or a deleted node is a commit) · `GetVersions` · `GetManifest` · `ListTrash` · `PurgeFromTrash` |
+| `TransferService` | `BeginUpload` (a session per new version) · `PrepareUpload` (missing chunks and pack tickets in one call) · `ConfirmPack` · `GetDownloadTickets` (coalesced pack ranges) · `GetManifestPageTickets` |
+| `KeyDirectoryService` | `GetPublicIdentity` (by account ID or email) · `GetIdentityHistory` (for key-change warnings). Keys are published at registration. |
+| `SharingService` | `CreateShares` (sealed grants, or invites for addresses without an account) · `ListShares` (owned or received) · `AcceptShare` · `DeclineShare` · `UpdateShare` · `RevokeShare` · `CompletePendingShare` (after an invitee signs up) |
+| `LinkService` | `CreateLink` · `ListLinks` · `UpdateLink` · `RevokeLink` · `GetLinkAccessLog`; anonymous and rate-limited: `GetLinkInfo` · `OpenLink` (LinkAuth → wrapped node key and a link session) · `ListLinkFolder` · `GetLinkDownloadTickets` |
+| `AdminService` | Stores (`AddStore`, `UpdateStore`, `ProbeStore`, `SetStoreDisabled`) · profiles (`UpsertStorageProfile`, `SetTierStorageProfile`, `SetUserStorageProfile`) · tiers and quotas (`UpsertTier`, `SetQuotaOverride`) · users (`SearchUsers`, `SuspendUser`, `GetUserUsage`) · `SetFeatureFlag` · `ExportUsage` · `TakedownLink` · admins and the audit trail (`CreateAdmin`, `ListAdminAudit`). Admin principals only, MFA required, fully audited. |
+
+The contracts are the `.proto` files in `src/DataSynx.Protocol/Protos` (packages `datasynx.account.v1`, `datasynx.admin.v1`, `datasynx.namespace.v1`, `datasynx.transfer.v1`, `datasynx.sharing.v1`). A test keeps this table in step with them. Services whose items aren't built yet answer `UNIMPLEMENTED`.
+
+**Versioning (F-4.1, D-47).**
+- Every package carries its major version (`.v1`). Within a version, changes are **additive only**: new services, RPCs, messages, fields, enum values. Fields and values are never renumbered, retyped, renamed or moved in or out of a `oneof`; a removed one has its number reserved.
+- Peers ignore what they don't know, so an older client works with a newer server and the reverse. Clients must treat an unknown enum value as "unspecified", and servers must give new fields a default that means the old behaviour.
+- A breaking change means a new package (`.v2`) served beside the old one until clients have moved.
+- **Enforced by test:** `tests/DataSynx.Protocol.Tests/protocol-lock.txt` records every service, RPC, message, field, enum value and reserved number. A test compares the compiled contracts with it on every run, rejects breaking changes, and asks for the lock to be regenerated (`DSX_UPDATE_PROTOCOL_LOCK=1`) after additive ones, so each contract change is a reviewable diff. In CI a second check compares the lock with the previous commit's, so a breaking change can't slip in by regenerating the lock.
+- **Before the first release only,** a breaking change to a contract that no shipped client uses can be accepted deliberately: `DSX_ACCEPT_BREAKING_PROTOCOL="D-nn: reason"` appends a `# break:` line to the lock, and the decision is recorded. After the first release this is never done.
+- **Style** (also tested): packages `datasynx.<area>.v<N>` in matching folders, C# namespaces `DataSynx.Protocol.<Area>.V<N>`, PascalCase types and RPCs, lower_snake_case fields, enum values prefixed with the enum's name and `<ENUM>_UNSPECIFIED = 0`.
+- **Conventions:** byte fields carry raw bytes; IDs are 16-byte big-endian UUIDs; times are Unix seconds (`*_unix_seconds`, 0 = none); pages use `page_size` / `page_token` / `next_page_token`; expected outcomes (a commit conflict, a failed probe) are in the reply, and errors use gRPC status codes.
 
 REST/JSON is exposed only for health checks, email-verification and invite links, the server-proxied file-system blob endpoint, and (via gRPC-Web) the browser link viewer and admin console.
 

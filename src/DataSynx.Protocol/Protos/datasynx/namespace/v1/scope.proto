@@ -1,0 +1,13 @@
+// Which namespace a call is about (server-and-ops.md §1). Shared by the namespace and transfer APIs.
+syntax = "proto3";
+
+package datasynx.namespace.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Namespace.V1";
+
+// The caller's own namespace, or the subtree of another account reached through a share the caller has accepted
+// (a mount, sync-and-transfer.md §1.10). Calls through a share are authorised against that share's grant on every call
+// (F-6.3): a revoked or expired share fails with PERMISSION_DENIED, and a Viewer can read but never commit or upload.
+message NamespaceScope {
+  bytes share_id = 1;   // empty: the caller's own namespace; otherwise a share (16 bytes) the caller has accepted
+}

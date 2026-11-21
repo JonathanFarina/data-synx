@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Versioned gRPC/Protobuf contracts: client-server API and the agent's local IPC API. Generates both client stubs
-       (agent) and server bases (API). Breaking-change policy and checks: F-4.1. -->
+  <!-- Versioned gRPC/Protobuf contracts: the client-server API (and, from Phase 5, the agent's local IPC API). Generates
+       both client stubs (agent) and server bases (API). Additive changes only within a version; every change is checked
+       against tests/DataSynx.Protocol.Tests/protocol-lock.txt (D-47). -->
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Net.Client" />

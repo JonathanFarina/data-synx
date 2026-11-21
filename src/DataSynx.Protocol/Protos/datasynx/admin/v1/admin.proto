@@ -44,6 +44,9 @@ service AdminService {
   rpc SetTierStorageProfile(SetTierStorageProfileRequest) returns (Empty);
   rpc SetUserStorageProfile(SetUserStorageProfileRequest) returns (Empty);
 
+  // Public links (F-6.7): takes a link down (abuse, legal). It stops working at once and its owner can't revive it.
+  rpc TakedownLink(TakedownLinkRequest) returns (Empty);
+
   // --- Owner ---
   rpc CreateAdmin(CreateAdminRequest) returns (SetupTokenResponse);
   rpc ListAdmins(Empty) returns (ListAdminsResponse);
@@ -358,3 +361,7 @@ message SetUserStorageProfileRequest {
   string profile_id = 2;   // empty: clear (the tier's or the default profile applies)
 }
 
+message TakedownLinkRequest {
+  bytes link_id = 1;
+  string reason = 2;   // recorded in the admin audit trail and shown to the link's owner
+}
