@@ -118,6 +118,16 @@ public static class NamespaceReader
         return new ChangeBatch(nodes, nodes.Count > 0 ? nodes[^1].Seq : afterSeq, more);
     }
 
+    /// <summary>A version's sealed root manifest, or null if the account has no such version.</summary>
+    public static async Task<byte[]?> ManifestRootAsync(NpgsqlDataSource db, Guid accountId, Guid versionId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        await using var cmd = db.CreateCommand("SELECT manifest_root FROM versions WHERE account_id = @a AND version_id = @v");
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.AddWithValue("v", versionId);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as byte[];
+    }
+
     /// <summary>The current state of the given nodes, in the order asked for (inside a transaction; missing IDs skipped).</summary>
     internal static async Task<List<NodeRecord>> NodesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid accountId, IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
     {

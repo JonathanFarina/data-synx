@@ -614,10 +614,9 @@ public static class NamespaceCommitter
                 throw new CommitRefusedException("author_sig doesn't verify with the account's identity key.");
             }
 
-            if (v.UploadId is not null)
+            if (v.UploadId is { } upload)
             {
-                // Upload sessions arrive with the transfer service (F-4.4); until then no upload can be complete.
-                return CommitConflictReason.UploadIncomplete;
+                return await CheckUploadAsync(nodeId, v, upload).ConfigureAwait(false);
             }
 
             if (v.ManifestPages != 0)
@@ -635,6 +634,70 @@ public static class NamespaceCommitter
             }
 
             return r.GetInt64(0) == v.ChunkCount && ((byte[])r[1]).AsSpan().SequenceEqual(v.ChunkSetDigest) ? null : CommitConflictReason.UploadIncomplete;
+        }
+
+        /// <summary>
+        /// A version whose content came through an upload session (F-4.4): the session is this version's, still open, and
+        /// declared exactly the chunk set the version declares; every one of those chunks is stored, and every manifest page
+        /// is uploaded and confirmed by the store.
+        /// </summary>
+        private async Task<CommitConflictReason?> CheckUploadAsync(Guid nodeId, NewVersionSpec v, Guid upload)
+        {
+            await using (var session = Command("SELECT node_id = @n AND version_id = @v, committed_at IS NULL AND expires_at > @now FROM upload_sessions WHERE account_id = @a AND upload_id = @u FOR UPDATE"))
+            {
+                session.Parameters.AddWithValue("n", nodeId);
+                session.Parameters.AddWithValue("v", v.VersionId);
+                session.Parameters.AddWithValue("now", now);
+                session.Parameters.AddWithValue("u", upload);
+                await using var r = await session.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                if (!await r.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    return CommitConflictReason.UploadIncomplete;
+                }
+
+                if (!r.GetBoolean(0))
+                {
+                    throw new CommitRefusedException("The upload session belongs to another version.");
+                }
+
+                if (!r.GetBoolean(1))
+                {
+                    return CommitConflictReason.UploadIncomplete; // committed or expired
+                }
+            }
+
+            var declared = new List<byte[]>();
+            await using (var chunks = Command("SELECT chunk_id FROM upload_session_chunks WHERE account_id = @a AND upload_id = @u"))
+            {
+                chunks.Parameters.AddWithValue("u", upload);
+                await using var r = await chunks.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await r.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    declared.Add((byte[])r[0]);
+                }
+            }
+
+            if (declared.Count != v.ChunkCount || !ChunkSetDigest(declared).AsSpan().SequenceEqual(v.ChunkSetDigest))
+            {
+                return CommitConflictReason.UploadIncomplete;
+            }
+
+            await using (var unstored = Command("SELECT EXISTS (SELECT 1 FROM upload_session_chunks s WHERE s.account_id = @a AND s.upload_id = @u AND NOT EXISTS (SELECT 1 FROM chunks k WHERE k.account_id = @a AND k.chunk_id = s.chunk_id))"))
+            {
+                unstored.Parameters.AddWithValue("u", upload);
+                if (await unstored.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
+                {
+                    return CommitConflictReason.UploadIncomplete;
+                }
+            }
+
+            await using var pages = Command("SELECT count(*), count(*) FILTER (WHERE verified_at IS NOT NULL AND upload_id = @u), coalesce(max(page_index), -1) FROM manifest_pages WHERE account_id = @a AND version_id = @v");
+            pages.Parameters.AddWithValue("u", upload);
+            pages.Parameters.AddWithValue("v", v.VersionId);
+            await using var p = await pages.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await p.ReadAsync(ct).ConfigureAwait(false);
+            var (count, verified, max) = (p.GetInt64(0), p.GetInt64(1), p.GetInt32(2));
+            return count == v.ManifestPages && verified == count && max == count - 1 ? null : CommitConflictReason.UploadIncomplete;
         }
 
         private async Task InsertVersionAsync(Guid nodeId, NewVersionSpec v)
@@ -662,11 +725,45 @@ public static class NamespaceCommitter
                 await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
-            // A restore or copy references the same chunks as its source (no new bytes stored).
-            await using var chunks = Command("INSERT INTO version_chunks (account_id, version_id, chunk_id) SELECT account_id, @v, chunk_id FROM version_chunks WHERE account_id = @a AND version_id = @src");
-            chunks.Parameters.AddWithValue("v", v.VersionId);
-            chunks.Parameters.AddWithValue("src", v.FromVersionId!.Value);
-            await chunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            // The version's chunk set: from its upload session, or (a restore or copy) the same chunks as its source.
+            await using (var chunks = v.UploadId is not null
+                ? Command("INSERT INTO version_chunks (account_id, version_id, chunk_id) SELECT account_id, @v, chunk_id FROM upload_session_chunks WHERE account_id = @a AND upload_id = @src")
+                : Command("INSERT INTO version_chunks (account_id, version_id, chunk_id) SELECT account_id, @v, chunk_id FROM version_chunks WHERE account_id = @a AND version_id = @src"))
+            {
+                chunks.Parameters.AddWithValue("v", v.VersionId);
+                chunks.Parameters.AddWithValue("src", v.UploadId ?? v.FromVersionId!.Value);
+                await chunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            // Reference counts change in the same transaction. Chunks no version referenced before are the bytes this
+            // version adds to storage.
+            await using (var added = Command("""
+                SELECT coalesce(sum(k.length) FILTER (WHERE k.refcount = 0), 0)::bigint FROM chunks k
+                JOIN version_chunks vc ON vc.account_id = k.account_id AND vc.chunk_id = k.chunk_id
+                WHERE vc.account_id = @a AND vc.version_id = @v
+                """))
+            {
+                added.Parameters.AddWithValue("v", v.VersionId);
+                var bytes = (long)(await added.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+                await using var stored = Command("UPDATE versions SET stored_bytes = @b WHERE account_id = @a AND version_id = @v");
+                stored.Parameters.AddWithValue("b", bytes);
+                stored.Parameters.AddWithValue("v", v.VersionId);
+                await stored.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await using (var refs = Command("UPDATE chunks k SET refcount = k.refcount + 1 FROM version_chunks vc WHERE vc.account_id = @a AND vc.version_id = @v AND k.account_id = @a AND k.chunk_id = vc.chunk_id"))
+            {
+                refs.Parameters.AddWithValue("v", v.VersionId);
+                await refs.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            if (v.UploadId is { } done)
+            {
+                await using var close = Command("UPDATE upload_sessions SET committed_at = @now WHERE account_id = @a AND upload_id = @u");
+                close.Parameters.AddWithValue("now", now);
+                close.Parameters.AddWithValue("u", done);
+                await close.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
         }
 
         // ---- Helpers ----

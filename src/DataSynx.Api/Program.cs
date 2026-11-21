@@ -84,6 +84,7 @@ builder.Services.AddSingleton<Mfa>();
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<AccountKeyChanges>();
 builder.Services.AddSingleton<DeviceManagement>();
+builder.Services.AddSingleton<DataSynx.Api.Transfers.TransferCoordinator>();
 builder.Services.AddDataSynxUsageMetering(builder.Configuration.GetSection("Usage"), runSnapshots: false);
 
 // Admins (F-3.10): separate principals, sessions, roles and audit trail.
@@ -117,6 +118,7 @@ app.MapGrpcService<AccountGrpcService>();
 app.MapGrpcService<DeviceGrpcService>();
 app.MapGrpcService<QuotaGrpcService>();
 app.MapGrpcService<DataSynx.Api.Nodes.NamespaceGrpcService>();
+app.MapGrpcService<DataSynx.Api.Transfers.TransferGrpcService>();
 app.MapGrpcService<AdminGrpcService>();
 
 await app.RunAsync().ConfigureAwait(false);

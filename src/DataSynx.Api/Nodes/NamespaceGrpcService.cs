@@ -1,5 +1,7 @@
 using System.Globalization;
 using DataSynx.Api.Accounts;
+using DataSynx.Api.Transfers;
+using DataSynx.Data.Transfers;
 using DataSynx.Core.Crypto;
 using DataSynx.Data.Nodes;
 using DataSynx.Protocol.Namespace.V1;
@@ -16,7 +18,7 @@ namespace DataSynx.Api.Nodes;
 /// with F-6.3.
 /// </summary>
 [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
-public sealed class NamespaceGrpcService(NpgsqlDataSource db, TimeProvider time) : NamespaceService.NamespaceServiceBase
+public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinator transfers, TimeProvider time) : NamespaceService.NamespaceServiceBase
 {
     private const int MaxOperations = 1000;
     private const int MaxManifestRootBytes = 2 * 1024 * 1024;
@@ -78,8 +80,27 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TimeProvider time)
         var response = new ListChangesResponse { Cursor = Cursor(batch.Position), HasMore = batch.HasMore };
         response.Changes.AddRange(batch.Nodes.Select(ToProto));
 
-        // include_small_file_tickets: inline download tickets arrive with the transfer service (F-4.4). A reply without
-        // them is valid: the client fetches tickets itself.
+        // Small files come with their download tickets, so the device can fetch them without another round trip
+        // (sync-and-transfer.md §2.3).
+        if (request.IncludeSmallFileTickets)
+        {
+            foreach (var node in batch.Nodes.Where(n => n is { Kind: 2, DeletedAt: null, CurrentVersion.SizeBytes: <= SmallFileBytes }).Take(MaxSmallFiles))
+            {
+                var chunks = await TransferLedger.VersionChunksAsync(db, account, node.CurrentVersion!.VersionId, context.CancellationToken).ConfigureAwait(false);
+                if (chunks.Count > 0)
+                {
+                    try
+                    {
+                        response.SmallFileDownloads.AddRange(await transfers.PlanDownloadsAsync(account, node.CurrentVersion.VersionId, chunks, context.CancellationToken).ConfigureAwait(false));
+                    }
+                    catch (Storage.Registry.StoreUnavailableException)
+                    {
+                        // Optional: the client asks for tickets itself when its store is back.
+                    }
+                }
+            }
+        }
+
         return response;
     }
 
@@ -100,6 +121,20 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TimeProvider time)
         }
 
         var ops = request.Operations.Select((op, i) => ToOp(op, i)).ToList();
+
+        // Manifest pages of uploaded versions are confirmed with the store first (the commit itself never calls out).
+        foreach (var v in ops.Select(o => o switch { CreateFileOp c => c.Version, UpdateFileOp u => u.Version, _ => null }).OfType<NewVersionSpec>().Where(v => v is { UploadId: not null, ManifestPages: > 0 }))
+        {
+            try
+            {
+                await transfers.VerifyPagesAsync(account, v.VersionId, context.CancellationToken).ConfigureAwait(false);
+            }
+            catch (Storage.Registry.StoreUnavailableException)
+            {
+                throw new RpcException(new Status(StatusCode.Unavailable, "Storage is unavailable right now; try again later."));
+            }
+        }
+
         try
         {
             var (outcome, replay) = await NamespaceCommitter.CommitAsync(
@@ -211,6 +246,21 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TimeProvider time)
         b.Length == 16 && new Guid(b.Span, bigEndian: true) is var g && g != Guid.Empty ? g : throw Invalid($"Operation {i}: {field} must be a 16-byte ID.");
 
     private static RpcException Invalid(string message) => new(new Status(StatusCode.InvalidArgument, message));
+
+    /// <inheritdoc />
+    public override async Task<GetManifestResponse> GetManifest(GetManifestRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = OwnNamespace(request.Scope, context);
+        var root = await NamespaceReader.ManifestRootAsync(db, account, Uuid(request.VersionId, 0, "version_id"), context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.NotFound, "No such version."));
+        return new GetManifestResponse { ManifestRoot = ByteString.CopyFrom(root) };
+    }
+
+    /// <summary>Files up to this size come with download tickets in the change feed, when asked.</summary>
+    internal const long SmallFileBytes = 256 * 1024;
+
+    private const int MaxSmallFiles = 200;
 
     private static Guid OwnNamespace(NamespaceScope? scope, ServerCallContext context)
     {
