@@ -425,3 +425,18 @@ Newest entry at the bottom. Template:
 - Numbers built in code (rather than parsed) were refused as "not a whole number".
 - The listener loaded before subscribing, so a change in between waited a minute; it now listens first.
 **Next:** F-4.1 Protocol v1 contracts (deps ticked), starting Phase 4. A11 (Azure) and A12 (GCS) are still Jon's, for F-2.4 and F-2.5.
+
+## 2026-11-21 — Session 27 (F-4.1)
+**Done:**
+- **F-4.1 ✅** (95779ff; CI run 44921943726 green on all OSes).
+  - Contracts for every service in server-and-ops.md §1. New: `NamespaceService` (snapshot, change feed, watch stream, atomic commit with conflicts in the reply, versions, manifests, trash) and `TransferService` (upload sessions, missing chunks plus pack tickets in one call, pack confirmation, coalesced download ranges, manifest pages), both reachable through a share via `NamespaceScope`. Also `KeyDirectoryService`, `SharingService` (sealed grants, invites, mounts) and `LinkService` (management, plus anonymous open with a short-lived link session), and `AccountService.DeleteAccount` and `AdminService.TakedownLink`.
+  - Versioning policy in server-and-ops.md §1 and D-47: additive only within a version; a break means `.v2`, or, before the first release only, a recorded `# break:` line.
+  - The check: `protocol-lock.txt` lists every wire fact; a test rejects breaking differences and requires the lock to be regenerated after additive ones. A CI step compares the lock with the previous push's, so regenerating can't hide a break. Style rules and the docs' API table are tested too.
+- Proven by hand: a real type change failed the test, the update refused, accepting recorded a break line, and the CI baseline check failed once that line was removed.
+- Mutation-checked: 14 of 14 caught (reserved-number guard, range containment, reserved-range ends, optional presence, synthetic oneofs, RPC shape, C# namespace, field change, reserved shrinking, enum zero rule, path rule, streaming kind).
+- I wrote the checker rather than adopting `buf`, to avoid another tool on every machine (D-47).
+- The CI baseline step skipped on this push, since there was no lock before it; it runs from the next push on.
+**Problems found and fixed:**
+- Packages spread over several files produced duplicate facts; they're listed once now.
+- The first full check failed because the local test database and emulators had been stopped part-way through, not because of code. The check now starts them in the same job.
+**Next:** F-4.2 namespace model and change feed (deps F-3.1 ✓, F-4.1 ✓).
