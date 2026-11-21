@@ -99,7 +99,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-2.6 Server secret & master-key provider (cloud-agnostic)** · deps: F-0.6 · ✅ 2026-11-07 · 2054d02 (CI run 42352939392 green on Linux, macOS, Windows)
   - `IServerKeyProvider` with file/env/Kubernetes-secret implementations (the portable default). External KMS adapters are F-2.10.
   - Envelope encryption for store credentials, auth pepper and token-signing keys. Key rotation tested.
-- [ ] **F-2.7 Admin-managed store registry & storage profiles** · deps: F-2.2, F-2.6, F-3.10
+- [x] **F-2.7 Admin-managed store registry & storage profiles** · deps: F-2.2, F-2.6, F-3.10
   - Admins add, edit and disable stores (provider, endpoint, bucket, region, credentials) at runtime. Credentials are encrypted at rest (F-2.6). A connectivity and permission probe runs on save. Changes hot-reload without restart.
   - Profiles map stores to tiers or accounts, with a default profile.
   - The admin API calls for stores and profiles (`AdminService`, operator+, audited like every admin call) arrive here, moved from F-3.10 because the registry doesn't exist before this item.

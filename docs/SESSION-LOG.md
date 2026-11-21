@@ -407,3 +407,21 @@ Newest entry at the bottom. Template:
 - `Admin:AllowedNetworks` first covered only calls with a session; it now covers sign-in and setup.
 **Phase 3:** every item is done except F-3.9 (needs F-4.7 and F-6.6).
 **Next:** F-2.7, the admin-managed store registry and storage profiles (its deps F-2.2, F-2.6 and F-3.10 are all ticked now).
+
+## 2026-11-21 — Session 26 (F-2.7)
+**Done:**
+- **F-2.7 ✅** (2dcd569; CI run 44913345644 green on all OSes).
+  - Stores in the database: strict snake_case settings per provider (unknown keys, wrong types and secrets in the settings refused, errors never echo a value), credentials as one master-key envelope.
+  - A probe before every save (write, head, read, list, tickets, delete; 20 s per step; always cleaned up), with SHA-256 checksum discovery for S3-compatible stores.
+  - Hot reload in every instance: a trigger sends `NOTIFY dsx_storage_changed`, a listener reloads (plus every 60 s), only changed versions are rebuilt, and replaced instances are disposed after 3 minutes. A store that fails to load fails alone and is retried on every reload.
+  - Disable, never delete; storage profiles with account → tier → default resolution and a single default.
+  - Ten operator+ admin calls, audited; `GetUser` shows the profile that applies and why. D-46, runbook `stores-and-profiles.md`.
+- The provider-independence criterion is proven one layer down: the full conformance suite runs against stores created through the admin path and resolved by profile for a real account, on SeaweedFS, Azurite, fake-gcs-server and the file system. The client E2E per provider moves to F-4.4 / Phase 5 (plan text updated), since no upload path exists yet. Workers adopt the registry in F-4.7.
+- Mutation-checked: 25 of 27 caught. Of the other two, one is equivalent (a provider check followed by a type cast that does the same job). The other is the listen-before-load order, a start-up race that tests can't hit deterministically. Three more survived at first and their tests were strengthened: secret-in-settings (the unknown-key error had masked it), the probe's list check (now a listing with a decoy object) and the smallest number accepted.
+**Problems found and fixed:**
+- Credentials that no longer decrypt broke the whole admin store listing; the store is now listed with a `load_error`, and new credentials repair it without reading the old ones.
+- A store that failed to load stayed broken until its definition changed. It is now retried on every reload.
+- A file-system store with an unusable directory threw out of the probe instead of failing an `open` step, and could have stopped the whole registry loading.
+- Numbers built in code (rather than parsed) were refused as "not a whole number".
+- The listener loaded before subscribing, so a change in between waited a minute; it now listens first.
+**Next:** F-4.1 Protocol v1 contracts (deps ticked), starting Phase 4. A11 (Azure) and A12 (GCS) are still Jon's, for F-2.4 and F-2.5.
