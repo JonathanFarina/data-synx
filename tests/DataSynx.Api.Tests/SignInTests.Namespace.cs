@@ -148,6 +148,6 @@ public sealed partial class SignInTests
         Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.ListChangesAsync(new ListChangesRequest(), cancellationToken: Ct).ResponseAsync));
 
         // Calls that later items build answer UNIMPLEMENTED (to a signed-in caller).
-        Assert.Equal(StatusCode.Unimplemented, await Status(() => Namespace.CommitAsync(new CommitRequest(), auth, cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.Unimplemented, await Status(() => Namespace.GetVersionsAsync(new GetVersionsRequest(), auth, cancellationToken: Ct).ResponseAsync));
     }
 }

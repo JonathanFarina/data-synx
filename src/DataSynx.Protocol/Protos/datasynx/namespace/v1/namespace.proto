@@ -195,7 +195,8 @@ message NewVersion {
   uint32 key_generation = 9;
   oneof chunks {
     bytes upload_id = 10;       // TransferService.BeginUpload; the session's chunk set becomes the version's
-    bytes from_version_id = 11; // reuse that version's chunks and manifest pages
+    bytes from_version_id = 11; // reuse that version's chunks (a restore or copy); manifest pages are sealed to their
+                                // version, so a paged manifest always comes through an upload session
   }
   uint64 chunk_count = 12;      // distinct chunks the version references
   bytes chunk_set_digest = 13;  // BLAKE3 of the version's distinct chunk IDs, sorted bytewise and concatenated (32 bytes)

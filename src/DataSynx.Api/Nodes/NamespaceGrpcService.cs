@@ -1,5 +1,6 @@
 using System.Globalization;
 using DataSynx.Api.Accounts;
+using DataSynx.Core.Crypto;
 using DataSynx.Data.Nodes;
 using DataSynx.Protocol.Namespace.V1;
 using Google.Protobuf;
@@ -10,12 +11,16 @@ using Npgsql;
 namespace DataSynx.Api.Nodes;
 
 /// <summary>
-/// gRPC <c>NamespaceService</c>: reading the tree (F-4.2). Commit is F-4.3, the watch stream F-4.5, versions and trash
-/// F-4.6; until then those calls answer UNIMPLEMENTED. Calls through a share (a non-empty scope) arrive with F-6.3.
+/// gRPC <c>NamespaceService</c>: reading the tree (F-4.2) and committing changes (F-4.3). The watch stream is F-4.5 and
+/// versions and trash F-4.6; until then those calls answer UNIMPLEMENTED. Calls through a share (a non-empty scope) arrive
+/// with F-6.3.
 /// </summary>
 [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
-public sealed class NamespaceGrpcService(NpgsqlDataSource db) : NamespaceService.NamespaceServiceBase
+public sealed class NamespaceGrpcService(NpgsqlDataSource db, TimeProvider time) : NamespaceService.NamespaceServiceBase
 {
+    private const int MaxOperations = 1000;
+    private const int MaxManifestRootBytes = 2 * 1024 * 1024;
+
     private const int DefaultPage = 1000;
     private const int MaxPage = 5000;
 
@@ -77,6 +82,135 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db) : NamespaceService
         // them is valid: the client fetches tickets itself.
         return response;
     }
+
+    /// <inheritdoc />
+    public override async Task<CommitResponse> Commit(CommitRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = OwnNamespace(request.Scope, context);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        if (request.IdempotencyKey.Length != 16)
+        {
+            throw Invalid("idempotency_key must be 16 bytes.");
+        }
+
+        if (request.Operations.Count is 0 or > MaxOperations)
+        {
+            throw Invalid($"A commit has 1–{MaxOperations} operations.");
+        }
+
+        var ops = request.Operations.Select((op, i) => ToOp(op, i)).ToList();
+        try
+        {
+            var (outcome, replay) = await NamespaceCommitter.CommitAsync(
+                db, account, claims.DeviceId, request.IdempotencyKey.ToByteArray(), Sha256.Hash(request.ToByteArray()).AsSpan().ToArray(), ops,
+                o => ToProto(o).ToByteArray(), time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false);
+            return replay is not null ? CommitResponse.Parser.ParseFrom(replay) : ToProto(outcome!);
+        }
+        catch (CommitRefusedException e)
+        {
+            throw Invalid(e.Message);
+        }
+    }
+
+    private static CommitResponse ToProto(CommitOutcome o)
+    {
+        if (o.Conflict is { } c)
+        {
+            var conflict = new Conflict { OperationIndex = (uint)c.OperationIndex, Reason = (ConflictReason)(int)c.Reason };
+            if (c.Current is { } current)
+            {
+                conflict.Current = ToProto(current);
+            }
+
+            var conflicted = new Conflicted();
+            conflicted.Conflicts.Add(conflict);
+            return new CommitResponse { Conflicted = conflicted };
+        }
+
+        var committed = new Committed { Seq = (ulong)o.Seq };
+        committed.Nodes.AddRange(o.Nodes.Select(ToProto));
+        return new CommitResponse { Committed = committed };
+    }
+
+    // ---- Request validation: shapes and lengths (the committer checks meaning) ----
+
+    private static CommitOp ToOp(Operation op, int i) => op.OpCase switch
+    {
+        Operation.OpOneofCase.CreateFolder => new CreateFolderOp(NodeId(op.CreateFolder.NodeId, i), Place(op.CreateFolder.ParentId, op.CreateFolder.EncName, op.CreateFolder.NameIndex, op.CreateFolder.WrappedKey, i)),
+        Operation.OpOneofCase.CreateFile => new CreateFileOp(NodeId(op.CreateFile.NodeId, i), Place(op.CreateFile.ParentId, op.CreateFile.EncName, op.CreateFile.NameIndex, op.CreateFile.WrappedKey, i), Version(op.CreateFile.NewVersion, i)),
+        Operation.OpOneofCase.UpdateFile => new UpdateFileOp(NodeId(op.UpdateFile.NodeId, i), BaseSeq(op.UpdateFile.BaseSeq), Version(op.UpdateFile.NewVersion, i)),
+        Operation.OpOneofCase.Move => new MoveOp(NodeId(op.Move.NodeId, i), BaseSeq(op.Move.BaseSeq), Place(op.Move.NewParentId, op.Move.EncName, op.Move.NameIndex, op.Move.WrappedKey, i)),
+        Operation.OpOneofCase.Delete => new DeleteOp(NodeId(op.Delete.NodeId, i), BaseSeq(op.Delete.BaseSeq)),
+        Operation.OpOneofCase.Undelete => new UndeleteOp(
+            NodeId(op.Undelete.NodeId, i),
+            BaseSeq(op.Undelete.BaseSeq),
+            op.Undelete.NewParentId.IsEmpty && op.Undelete.EncName.IsEmpty && op.Undelete.NameIndex.IsEmpty && op.Undelete.WrappedKey.IsEmpty
+                ? null
+                : Place(op.Undelete.NewParentId, op.Undelete.EncName, op.Undelete.NameIndex, op.Undelete.WrappedKey, i)),
+        Operation.OpOneofCase.Rekey => new RekeyOp(
+            NodeId(op.Rekey.NodeId, i),
+            BaseSeq(op.Rekey.BaseSeq),
+            op.Rekey.NewGeneration is >= 1 and <= 255 ? (short)op.Rekey.NewGeneration : throw Invalid($"Operation {i}: new_generation must be 1–255."),
+            WrappedKey(op.Rekey.WrappedKey, i),
+            [.. op.Rekey.Children.Select(ch => new Data.Nodes.RewrappedChild(NodeId(ch.NodeId, i), ch.WrappedKey.IsEmpty ? [] : WrappedKey(ch.WrappedKey, i), EncName(ch.EncName, i), NameIndex(ch.NameIndex, i)))]),
+        Operation.OpOneofCase.CreateMount => throw new RpcException(new Status(StatusCode.Unimplemented, "Mounts arrive with sharing (F-6.3).")),
+        _ => throw Invalid($"Operation {i} is empty."),
+    };
+
+    private static NewVersionSpec Version(NewVersion? v, int i)
+    {
+        if (v is null)
+        {
+            throw Invalid($"Operation {i}: new_version is required.");
+        }
+
+        var (upload, from) = v.ChunksCase switch
+        {
+            NewVersion.ChunksOneofCase.UploadId => ((Guid?)Uuid(v.UploadId, i, "upload_id"), (Guid?)null),
+            NewVersion.ChunksOneofCase.FromVersionId => (null, Uuid(v.FromVersionId, i, "from_version_id")),
+            _ => throw Invalid($"Operation {i}: new_version needs upload_id or from_version_id."),
+        };
+        return new NewVersionSpec(
+            Uuid(v.VersionId, i, "version_id"),
+            v.BaseVersionId.IsEmpty ? null : Uuid(v.BaseVersionId, i, "base_version_id"),
+            v.SizeBytes <= long.MaxValue ? (long)v.SizeBytes : throw Invalid($"Operation {i}: size_bytes is too large."),
+            Exactly(v.ManifestHash, 32, i, "manifest_hash"),
+            v.ManifestRoot.Length is >= 1 and <= MaxManifestRootBytes ? v.ManifestRoot.ToByteArray() : throw Invalid($"Operation {i}: manifest_root must be 1 byte to 2 MiB."),
+            v.ManifestPages <= int.MaxValue ? (int)v.ManifestPages : throw Invalid($"Operation {i}: manifest_pages is too large."),
+            Exactly(v.VersionMac, 32, i, "version_mac"),
+            Exactly(v.AuthorSig, 64, i, "author_sig"),
+            v.KeyGeneration <= 255 ? (short)v.KeyGeneration : throw Invalid($"Operation {i}: key_generation must be 0–255."),
+            upload,
+            from,
+            v.ChunkCount <= long.MaxValue ? (long)v.ChunkCount : throw Invalid($"Operation {i}: chunk_count is too large."),
+            Exactly(v.ChunkSetDigest, 32, i, "chunk_set_digest"));
+    }
+
+    private static Placement Place(ByteString parent, ByteString encName, ByteString nameIndex, ByteString wrappedKey, int i) =>
+        new(Uuid(parent, i, "parent_id"), EncName(encName, i), NameIndex(nameIndex, i), WrappedKey(wrappedKey, i));
+
+    private static Guid NodeId(ByteString b, int i) => Uuid(b, i, "node_id");
+
+    private static long BaseSeq(ulong seq) => seq <= long.MaxValue ? (long)seq : throw Invalid("base_seq is too large.");
+
+    /// <summary>EncryptedName v1: version 1, nonce, a multiple of 32 bytes of ciphertext (1–8 blocks), tag (encryption.md §4.4).</summary>
+    private static byte[] EncName(ByteString b, int i) =>
+        b.Length is >= 61 and <= 285 && (b.Length - 29) % 32 == 0 && b[0] == 1 ? b.ToByteArray() : throw Invalid($"Operation {i}: enc_name isn't an EncryptedName v1.");
+
+    private static byte[] NameIndex(ByteString b, int i) => Exactly(b, 32, i, "name_index");
+
+    /// <summary>Key-wrap v1: version 1 and 61 bytes (encryption.md §4.6).</summary>
+    private static byte[] WrappedKey(ByteString b, int i) =>
+        b.Length == 61 && b[0] == 1 ? b.ToByteArray() : throw Invalid($"Operation {i}: wrapped_key isn't a key-wrap v1 record.");
+
+    private static byte[] Exactly(ByteString b, int length, int i, string field) =>
+        b.Length == length ? b.ToByteArray() : throw Invalid($"Operation {i}: {field} must be {length} bytes.");
+
+    private static Guid Uuid(ByteString b, int i, string field) =>
+        b.Length == 16 && new Guid(b.Span, bigEndian: true) is var g && g != Guid.Empty ? g : throw Invalid($"Operation {i}: {field} must be a 16-byte ID.");
+
+    private static RpcException Invalid(string message) => new(new Status(StatusCode.InvalidArgument, message));
 
     private static Guid OwnNamespace(NamespaceScope? scope, ServerCallContext context)
     {

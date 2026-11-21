@@ -160,8 +160,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Status (Session 28):* built and tested: migration 0011 (journal heads, nodes, versions, journal; a root and head for every account, new and existing), gap-free in-order positions (`NamespaceJournal`), state-based change feed and paged snapshots (`NamespaceReader`), and `NamespaceService.GetSnapshot` / `ListChanges` with opaque cursors and `reset_required`. Inline small-file tickets in `ListChanges` come with F-4.4, and calls through a share with F-6.3.
 - [ ] **F-4.3 Commit protocol** · deps: F-4.2, F-1.9
   - Atomic multi-op, base-version conflicts, name uniqueness, idempotency keys, moves with key re-wrap. 50-way concurrency test.
+  - *Status (Session 29):* built and tested: `NamespaceCommitter` and `NamespaceService.Commit` with every operation except mounts (F-6.3), conflicts in the reply, per-account serialisation, version signature and manifest-hash checks, restores and copies via existing chunk sets (`version_chunks`), idempotency keys, and 50-way races (same name, same base, same retry). New content through upload sessions is wired in by F-4.4; quotas at commit by F-4.8.
 - [ ] **F-4.4 Upload/download coordination** · deps: F-4.2, F-2.7
   - `PrepareUpload` (missing chunks + tickets in one call), `ConfirmPack`, `GetDownloadTickets`, chunk pins, transactional refcounts. `PrepareUpload` refuses accounts whose email isn't verified (`Registration.MayUploadAsync`, F-3.2), proven by a test.
+  - From F-4.3: `Commit` accepts versions whose chunks came through an upload session (`upload_id`): the session must hold every declared chunk and manifest page and match the declared count and digest; its chunk set becomes the version's (`version_chunks`).
   - From F-4.2: `ListChanges` returns download tickets for small files when asked (`include_small_file_tickets`), and `NamespaceService.GetManifest` serves roots too large to send inline.
   - From F-2.7: tickets come from the account's write store (`StoreRegistry.ResolveWriteStoreAsync`), each pack records its store in `pack_locations`, and reads use the recorded store. The upload/download path is proven against each provider (SeaweedFS, Azurite, fake-gcs-server, file system) by switching the account's profile, with no code change.
 - [ ] **F-4.5 Change notifications** · deps: F-4.2
@@ -170,8 +172,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - 30-day default retention, configurable per tier.
 - [ ] **F-4.7 GC, compaction & upload janitor** · deps: F-4.4
   - Workers use the store registry (F-2.7) and listen for its changes like the API.
+  - The janitor also removes idempotency keys older than 7 days (`commit_requests`, F-4.3).
   - Randomised GC-vs-upload race test: no live chunk is ever lost.
 - [ ] **F-4.8 Quota accounting** · deps: F-4.3, F-3.8
+  - From F-4.3: `Commit` refuses versions over the tier's largest-file limit and commits that would take the owner over quota (`QUOTA_EXCEEDED`).
 - [ ] **F-4.9 Scrub worker** · deps: F-4.4
 - [ ] **F-4.10 Encrypted namespace export for DR** · deps: F-4.3
 

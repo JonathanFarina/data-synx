@@ -118,6 +118,16 @@ public static class NamespaceReader
         return new ChangeBatch(nodes, nodes.Count > 0 ? nodes[^1].Seq : afterSeq, more);
     }
 
+    /// <summary>The current state of the given nodes, in the order asked for (inside a transaction; missing IDs skipped).</summary>
+    internal static async Task<List<NodeRecord>> NodesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid accountId, IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand($"SELECT {Columns} WHERE n.account_id = @a AND n.node_id = ANY(@ids)", connection, transaction);
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.AddWithValue("ids", ids.Distinct().ToArray());
+        var byId = (await ReadAsync(cmd, cancellationToken).ConfigureAwait(false)).ToDictionary(n => n.NodeId);
+        return [.. ids.Distinct().Where(byId.ContainsKey).Select(id => byId[id])];
+    }
+
     private static async Task<List<NodeRecord>> ReadAsync(NpgsqlCommand cmd, CancellationToken ct)
     {
         var list = new List<NodeRecord>();

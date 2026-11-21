@@ -3,6 +3,7 @@ table admin_audit
 table admin_sessions
 table admins
 table audit_log
+table commit_requests
 table device_approvals
 table devices
 table email_outbox
@@ -26,6 +27,7 @@ table stores
 table tiers
 table usage_current
 table usage_daily
+table version_chunks
 table versions
 column accounts.id uuid not null
 column accounts.email text not null
@@ -92,6 +94,11 @@ column audit_log.event smallint not null
 column audit_log.ip_prefix cidr
 column audit_log.details jsonb
 column audit_log.at timestamp with time zone not null default now()
+column commit_requests.account_id uuid not null
+column commit_requests.idempotency_key bytea not null
+column commit_requests.request_hash bytea not null
+column commit_requests.response bytea not null
+column commit_requests.created_at timestamp with time zone not null default now()
 column device_approvals.id uuid not null
 column device_approvals.poll_token_hash bytea not null
 column device_approvals.account_id uuid
@@ -262,6 +269,9 @@ column usage_daily.physical_bytes bigint
 column usage_daily.tier_id text
 column usage_daily.quota_bytes bigint
 column usage_daily.snapshot_at timestamp with time zone
+column version_chunks.account_id uuid not null
+column version_chunks.version_id uuid not null
+column version_chunks.chunk_id bytea not null
 column versions.account_id uuid not null
 column versions.version_id uuid not null
 column versions.node_id uuid not null
@@ -278,6 +288,8 @@ column versions.device_id uuid
 column versions.key_generation smallint not null default 0
 column versions.created_at timestamp with time zone not null default now()
 column versions.expires_at timestamp with time zone
+column versions.chunk_count bigint not null default 0
+column versions.chunk_set_digest bytea not null default '\xaf1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262'::bytea
 constraint accounts.accounts_auth_pepper_id_check CHECK (char_length(auth_pepper_id) >= 1 AND char_length(auth_pepper_id) <= 64)
 constraint accounts.accounts_auth_pepper_id_not_null NOT NULL auth_pepper_id
 constraint accounts.accounts_auth_verifier_check CHECK (octet_length(auth_verifier) = 32)
@@ -368,6 +380,15 @@ constraint audit_log.audit_log_event_check CHECK (event >= 1 AND event <= 1000)
 constraint audit_log.audit_log_event_not_null NOT NULL event
 constraint audit_log.audit_log_id_not_null NOT NULL id
 constraint audit_log.audit_log_pkey PRIMARY KEY (id)
+constraint commit_requests.commit_requests_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint commit_requests.commit_requests_account_id_not_null NOT NULL account_id
+constraint commit_requests.commit_requests_created_at_not_null NOT NULL created_at
+constraint commit_requests.commit_requests_idempotency_key_check CHECK (octet_length(idempotency_key) = 16)
+constraint commit_requests.commit_requests_idempotency_key_not_null NOT NULL idempotency_key
+constraint commit_requests.commit_requests_pkey PRIMARY KEY (account_id, idempotency_key)
+constraint commit_requests.commit_requests_request_hash_check CHECK (octet_length(request_hash) = 32)
+constraint commit_requests.commit_requests_request_hash_not_null NOT NULL request_hash
+constraint commit_requests.commit_requests_response_not_null NOT NULL response
 constraint device_approvals.device_approvals_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint device_approvals.device_approvals_check CHECK (expires_at > created_at)
 constraint device_approvals.device_approvals_created_at_not_null NOT NULL created_at
@@ -618,11 +639,21 @@ constraint usage_daily.usage_daily_pkey PRIMARY KEY (account_id, day)
 constraint usage_daily.usage_daily_snapshot_complete CHECK ((snapshot_at IS NULL) = (logical_bytes IS NULL) AND (snapshot_at IS NULL) = (physical_bytes IS NULL))
 constraint usage_daily.usage_daily_upload_bytes_check CHECK (upload_bytes >= 0)
 constraint usage_daily.usage_daily_upload_bytes_not_null NOT NULL upload_bytes
+constraint version_chunks.version_chunks_account_id_not_null NOT NULL account_id
+constraint version_chunks.version_chunks_account_id_version_id_fkey FOREIGN KEY (account_id, version_id) REFERENCES versions(account_id, version_id) ON DELETE CASCADE
+constraint version_chunks.version_chunks_chunk_id_check CHECK (octet_length(chunk_id) = 32)
+constraint version_chunks.version_chunks_chunk_id_not_null NOT NULL chunk_id
+constraint version_chunks.version_chunks_pkey PRIMARY KEY (account_id, version_id, chunk_id)
+constraint version_chunks.version_chunks_version_id_not_null NOT NULL version_id
 constraint versions.versions_account_id_node_id_fkey FOREIGN KEY (account_id, node_id) REFERENCES nodes(account_id, node_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
 constraint versions.versions_account_id_not_null NOT NULL account_id
 constraint versions.versions_author_account_id_not_null NOT NULL author_account_id
 constraint versions.versions_author_sig_check CHECK (octet_length(author_sig) = 64)
 constraint versions.versions_author_sig_not_null NOT NULL author_sig
+constraint versions.versions_chunk_count_check CHECK (chunk_count >= 0)
+constraint versions.versions_chunk_count_not_null NOT NULL chunk_count
+constraint versions.versions_chunk_set_digest_check CHECK (octet_length(chunk_set_digest) = 32)
+constraint versions.versions_chunk_set_digest_not_null NOT NULL chunk_set_digest
 constraint versions.versions_created_at_not_null NOT NULL created_at
 constraint versions.versions_key_generation_check CHECK (key_generation >= 0 AND key_generation <= 255)
 constraint versions.versions_key_generation_not_null NOT NULL key_generation
@@ -656,6 +687,8 @@ index CREATE UNIQUE INDEX admins_setup_token_hash_key ON public.admins USING btr
 index CREATE INDEX audit_log_account_at_idx ON public.audit_log USING btree (account_id, at DESC)
 index CREATE INDEX audit_log_account_idx ON public.audit_log USING btree (account_id, id DESC)
 index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
+index CREATE INDEX commit_requests_age ON public.commit_requests USING btree (created_at)
+index CREATE UNIQUE INDEX commit_requests_pkey ON public.commit_requests USING btree (account_id, idempotency_key)
 index CREATE INDEX device_approvals_account_pending ON public.device_approvals USING btree (account_id) WHERE (status = 1)
 index CREATE UNIQUE INDEX device_approvals_open_device ON public.device_approvals USING btree (device_id) WHERE (status = ANY (ARRAY[1, 2]))
 index CREATE UNIQUE INDEX device_approvals_pkey ON public.device_approvals USING btree (id)
@@ -698,5 +731,6 @@ index CREATE UNIQUE INDEX tiers_pkey ON public.tiers USING btree (id)
 index CREATE UNIQUE INDEX usage_current_pkey ON public.usage_current USING btree (account_id)
 index CREATE INDEX usage_daily_day_idx ON public.usage_daily USING btree (day)
 index CREATE UNIQUE INDEX usage_daily_pkey ON public.usage_daily USING btree (account_id, day)
+index CREATE UNIQUE INDEX version_chunks_pkey ON public.version_chunks USING btree (account_id, version_id, chunk_id)
 index CREATE INDEX versions_by_node ON public.versions USING btree (account_id, node_id, created_at DESC)
 index CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (account_id, version_id)

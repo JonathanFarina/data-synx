@@ -133,7 +133,7 @@ jobs:
       - name: Start PostgreSQL for database tests (same pinned image as the dev stack)
         run: |
           docker run -d --name postgres -p 127.0.0.1:5432:5432 \
-            -e POSTGRES_USER=datasynx -e POSTGRES_PASSWORD=datasynx-dev-only -e POSTGRES_DB=datasynx postgres:18.6
+            -e POSTGRES_USER=datasynx -e POSTGRES_PASSWORD=datasynx-dev-only -e POSTGRES_DB=datasynx postgres:18.6 -c max_connections=300
           for i in $(seq 1 60); do
             if docker exec postgres pg_isready -U datasynx -d datasynx -h 127.0.0.1 >/dev/null 2>&1; then echo "postgres ready"; exit 0; fi
             sleep 1

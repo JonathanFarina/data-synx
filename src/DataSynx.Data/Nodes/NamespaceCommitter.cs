@@ -1,0 +1,706 @@
+using DataSynx.Core.Crypto;
+using DataSynx.Core.Formats;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace DataSynx.Data.Nodes;
+
+/// <summary>A node's new place: parent, encrypted name, name index and key wrapped under the parent.</summary>
+public sealed record Placement(Guid ParentId, byte[] EncName, byte[] NameIndex, byte[] WrappedKey);
+
+/// <summary>The content of a new version (encryption.md §4.3, §4.5). Byte fields are opaque to the server.</summary>
+public sealed record NewVersionSpec(
+    Guid VersionId,
+    Guid? BaseVersionId,
+    long SizeBytes,
+    byte[] ManifestHash,
+    byte[] ManifestRoot,
+    int ManifestPages,
+    byte[] VersionMac,
+    byte[] AuthorSig,
+    short KeyGeneration,
+    Guid? UploadId,
+    Guid? FromVersionId,
+    long ChunkCount,
+    byte[] ChunkSetDigest);
+
+/// <summary>One operation of a commit.</summary>
+public abstract record CommitOp;
+
+/// <summary>A new folder.</summary>
+public sealed record CreateFolderOp(Guid NodeId, Placement Place) : CommitOp;
+
+/// <summary>A new file with its first version.</summary>
+public sealed record CreateFileOp(Guid NodeId, Placement Place, NewVersionSpec Version) : CommitOp;
+
+/// <summary>A new version of a file.</summary>
+public sealed record UpdateFileOp(Guid NodeId, long BaseSeq, NewVersionSpec Version) : CommitOp;
+
+/// <summary>Rename and/or move (key re-wrapped under the new parent, name re-encrypted).</summary>
+public sealed record MoveOp(Guid NodeId, long BaseSeq, Placement Place) : CommitOp;
+
+/// <summary>Move to trash, with the subtree.</summary>
+public sealed record DeleteOp(Guid NodeId, long BaseSeq) : CommitOp;
+
+/// <summary>Bring back from trash, to its old place or to <see cref="NewPlace"/>.</summary>
+public sealed record UndeleteOp(Guid NodeId, long BaseSeq, Placement? NewPlace) : CommitOp;
+
+/// <summary>A child's key and name under its parent's new key.</summary>
+public sealed record RewrappedChild(Guid NodeId, byte[] WrappedKey, byte[] EncName, byte[] NameIndex);
+
+/// <summary>A new node key (generation + 1), with every live direct child re-wrapped under it.</summary>
+public sealed record RekeyOp(Guid NodeId, long BaseSeq, short NewGeneration, byte[] WrappedKey, IReadOnlyList<RewrappedChild> Children) : CommitOp;
+
+/// <summary>Why an operation can't be applied to the current state (numbers match the protocol's ConflictReason).</summary>
+public enum CommitConflictReason
+{
+    /// <summary>The node changed since the base the client gave.</summary>
+    Changed = 1,
+
+    /// <summary>The folder already has a live child with this name.</summary>
+    NameTaken = 2,
+
+    /// <summary>The parent doesn't exist, is in trash or isn't a folder.</summary>
+    ParentMissing = 3,
+
+    /// <summary>No such node (or, for undelete, not at the top of something in trash).</summary>
+    NodeMissing = 4,
+
+    /// <summary>A node or version with this ID already exists.</summary>
+    AlreadyExists = 5,
+
+    /// <summary>The move would put a folder inside itself.</summary>
+    Cycle = 6,
+
+    /// <summary>The version's chunks or manifest pages aren't all uploaded, or don't match what it declares.</summary>
+    UploadIncomplete = 7,
+}
+
+/// <summary>An operation that conflicts, with the node's current state if there is one.</summary>
+public sealed record CommitConflict(int OperationIndex, CommitConflictReason Reason, NodeRecord? Current);
+
+/// <summary>A request the client should never have sent (not a conflict with someone else's change). Safe to show.</summary>
+public sealed class CommitRefusedException(string message) : Exception(message);
+
+/// <summary>The result of a commit: either applied (position and touched nodes) or not (the first conflict).</summary>
+public sealed record CommitOutcome(long Seq, IReadOnlyList<NodeRecord> Nodes, CommitConflict? Conflict)
+{
+    /// <summary>Whether it was applied.</summary>
+    public bool Committed => Conflict is null;
+}
+
+/// <summary>
+/// The commit protocol (F-4.3, sync-and-transfer.md §1.3): a list of operations applied atomically, each checked against
+/// the state the client derived it from (its <c>base_seq</c>), so the server never silently picks a winner. Commits to
+/// one account run one at a time (they lock its journal head), which makes every check race-free; each operation takes
+/// the next journal position. An idempotency key makes a retry return the original reply instead of applying twice.
+/// </summary>
+public static class NamespaceCommitter
+{
+    /// <summary>Applies <paramref name="ops"/> for <paramref name="accountId"/>, or nothing.</summary>
+    /// <param name="db">The database.</param>
+    /// <param name="accountId">The namespace's owner, who is also the author of new versions.</param>
+    /// <param name="deviceId">The device committing.</param>
+    /// <param name="idempotencyKey">16 bytes the client chose for this logical commit.</param>
+    /// <param name="requestHash">A hash of the whole request: the same key with a different request is refused.</param>
+    /// <param name="ops">The operations, in order.</param>
+    /// <param name="serialize">Turns a successful outcome into the reply to keep for retries.</param>
+    /// <param name="now">The time to record.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The outcome, or, for a retry of an earlier successful commit, the reply kept from it.</returns>
+    /// <exception cref="CommitRefusedException">An invalid request (e.g. operating on the root, a forged signature).</exception>
+    public static async Task<(CommitOutcome? Outcome, byte[]? Replay)> CommitAsync(
+        NpgsqlDataSource db, Guid accountId, Guid deviceId, byte[] idempotencyKey, byte[] requestHash, IReadOnlyList<CommitOp> ops,
+        Func<CommitOutcome, byte[]> serialize, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(ops);
+        ArgumentNullException.ThrowIfNull(serialize);
+        await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var run = new Run(c, tx, accountId, deviceId, now, cancellationToken);
+
+        // One commit per account at a time: everything below sees a stable namespace.
+        await using (var lockHead = run.Command("SELECT seq FROM namespace_heads WHERE account_id = @a FOR UPDATE"))
+        {
+            if (await lockHead.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not long)
+            {
+                throw new CommitRefusedException("No namespace.");
+            }
+        }
+
+        await using (var earlier = run.Command("SELECT request_hash, response FROM commit_requests WHERE account_id = @a AND idempotency_key = @k"))
+        {
+            earlier.Parameters.AddWithValue("k", idempotencyKey);
+            await using var r = await earlier.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return ((byte[])r[0]).AsSpan().SequenceEqual(requestHash)
+                    ? (null, (byte[])r[1])
+                    : throw new CommitRefusedException("This idempotency key was already used for a different request.");
+            }
+        }
+
+        var touched = new List<Guid>();
+        long seq = 0;
+        for (var i = 0; i < ops.Count; i++)
+        {
+            var (reason, conflictNode, positions) = ops[i] switch
+            {
+                CreateFolderOp op => await run.CreateFolderAsync(op).ConfigureAwait(false),
+                CreateFileOp op => await run.CreateFileAsync(op).ConfigureAwait(false),
+                UpdateFileOp op => await run.UpdateFileAsync(op).ConfigureAwait(false),
+                MoveOp op => await run.MoveAsync(op).ConfigureAwait(false),
+                DeleteOp op => await run.DeleteAsync(op).ConfigureAwait(false),
+                UndeleteOp op => await run.UndeleteAsync(op).ConfigureAwait(false),
+                RekeyOp op => await run.RekeyAsync(op).ConfigureAwait(false),
+                _ => throw new CommitRefusedException("Unknown operation."),
+            };
+            if (reason is { } why)
+            {
+                var current = conflictNode is { } id ? (await NamespaceReader.NodesAsync(c, tx, accountId, [id], cancellationToken).ConfigureAwait(false)).FirstOrDefault() : null;
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return (new CommitOutcome(0, [], new CommitConflict(i, why, current)), null);
+            }
+
+            foreach (var (node, position) in positions)
+            {
+                touched.Add(node);
+                seq = position;
+            }
+        }
+
+        var nodes = await NamespaceReader.NodesAsync(c, tx, accountId, touched, cancellationToken).ConfigureAwait(false);
+        var outcome = new CommitOutcome(seq, nodes, null);
+        await using (var keep = run.Command("INSERT INTO commit_requests (account_id, idempotency_key, request_hash, response, created_at) VALUES (@a, @k, @h, @r, @now)"))
+        {
+            keep.Parameters.AddWithValue("k", idempotencyKey);
+            keep.Parameters.AddWithValue("h", requestHash);
+            keep.Parameters.AddWithValue("r", serialize(outcome));
+            keep.Parameters.AddWithValue("now", now);
+            await keep.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return (outcome, null);
+    }
+
+    /// <summary>The digest a version declares for its chunk set: BLAKE3 of its distinct chunk IDs, sorted bytewise, concatenated.</summary>
+    public static byte[] ChunkSetDigest(IEnumerable<byte[]> chunkIds)
+    {
+        ArgumentNullException.ThrowIfNull(chunkIds);
+        using var hasher = Blake3Hasher.Create();
+        foreach (var id in chunkIds.Select(Convert.ToHexString).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(Convert.FromHexString))
+        {
+            hasher.Append(id);
+        }
+
+        return hasher.GetHash().AsSpan().ToArray();
+    }
+
+    private readonly record struct NodeRow(Guid NodeId, Guid? ParentId, short Kind, short KeyGeneration, long Seq, bool Deleted, Guid? TrashedBy, Guid? CurrentVersionId);
+
+    /// <summary>One commit's transaction and the operations' SQL.</summary>
+    private sealed class Run(NpgsqlConnection c, NpgsqlTransaction tx, Guid account, Guid device, DateTimeOffset now, CancellationToken ct)
+    {
+        public NpgsqlCommand Command(string sql)
+        {
+            var cmd = new NpgsqlCommand(sql, c, tx);
+            cmd.Parameters.AddWithValue("a", account);
+            return cmd;
+        }
+
+        private static (CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>) Conflict(CommitConflictReason reason, Guid? node = null) => (reason, node, []);
+
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> CreateFolderAsync(CreateFolderOp op)
+        {
+            if (await CheckNewNodeAsync(op.NodeId, op.Place).ConfigureAwait(false) is { } conflict)
+            {
+                return conflict;
+            }
+
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Create, op.NodeId)).ConfigureAwait(false);
+            await using var cmd = Command("INSERT INTO nodes (account_id, node_id, parent_id, kind, enc_name, name_index, wrapped_key, seq, created_at) VALUES (@a, @n, @p, 1, @name, @idx, @key, @seq, @now)");
+            AddPlace(cmd, op.NodeId, op.Place, seq);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return (null, null, [(op.NodeId, seq)]);
+        }
+
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> CreateFileAsync(CreateFileOp op)
+        {
+            if (await CheckNewNodeAsync(op.NodeId, op.Place).ConfigureAwait(false) is { } conflict)
+            {
+                return conflict;
+            }
+
+            if (op.Version.BaseVersionId is not null || op.Version.KeyGeneration != 0)
+            {
+                throw new CommitRefusedException("A new file's first version has no base version and key generation 0.");
+            }
+
+            if (await CheckVersionAsync(op.NodeId, op.Version).ConfigureAwait(false) is { } bad)
+            {
+                return Conflict(bad);
+            }
+
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Create, op.NodeId, op.Version.VersionId)).ConfigureAwait(false);
+            await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false);
+            await using var cmd = Command("INSERT INTO nodes (account_id, node_id, parent_id, kind, enc_name, name_index, wrapped_key, current_version_id, seq, created_at) VALUES (@a, @n, @p, 2, @name, @idx, @key, @v, @seq, @now)");
+            AddPlace(cmd, op.NodeId, op.Place, seq);
+            cmd.Parameters.AddWithValue("v", op.Version.VersionId);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return (null, null, [(op.NodeId, seq)]);
+        }
+
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> UpdateFileAsync(UpdateFileOp op)
+        {
+            var node = await NodeAsync(op.NodeId).ConfigureAwait(false);
+            if (node is not { Deleted: false } n || n.Kind != 2)
+            {
+                return Conflict(CommitConflictReason.NodeMissing, node?.NodeId);
+            }
+
+            if (n.Seq != op.BaseSeq || op.Version.BaseVersionId != n.CurrentVersionId || op.Version.KeyGeneration != n.KeyGeneration)
+            {
+                return Conflict(CommitConflictReason.Changed, n.NodeId);
+            }
+
+            if (await CheckVersionAsync(op.NodeId, op.Version).ConfigureAwait(false) is { } bad)
+            {
+                return Conflict(bad, n.NodeId);
+            }
+
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Update, op.NodeId, op.Version.VersionId)).ConfigureAwait(false);
+            await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false);
+
+            // The superseded version stays in history for the tier's retention period (D-25, D-44).
+            await using (var expire = Command("""
+                UPDATE versions SET expires_at = @now + make_interval(days => (SELECT t.version_retention_days FROM accounts x JOIN tiers t ON t.id = x.tier_id WHERE x.id = @a))
+                WHERE account_id = @a AND version_id = @old
+                """))
+            {
+                expire.Parameters.AddWithValue("now", now);
+                expire.Parameters.AddWithValue("old", n.CurrentVersionId!.Value);
+                await expire.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await using var cmd = Command("UPDATE nodes SET current_version_id = @v, seq = @seq WHERE account_id = @a AND node_id = @n");
+            cmd.Parameters.AddWithValue("v", op.Version.VersionId);
+            cmd.Parameters.AddWithValue("seq", seq);
+            cmd.Parameters.AddWithValue("n", op.NodeId);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return (null, null, [(op.NodeId, seq)]);
+        }
+
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> MoveAsync(MoveOp op)
+        {
+            var node = await NodeAsync(op.NodeId).ConfigureAwait(false);
+            if (node is not { Deleted: false } n)
+            {
+                return Conflict(CommitConflictReason.NodeMissing, node?.NodeId);
+            }
+
+            RefuseRoot(n, "moved or renamed");
+            if (n.Seq != op.BaseSeq)
+            {
+                return Conflict(CommitConflictReason.Changed, n.NodeId);
+            }
+
+            if (await CheckPlaceAsync(op.Place, op.NodeId).ConfigureAwait(false) is { } conflict)
+            {
+                return conflict;
+            }
+
+            if (n.Kind != 2 && await IsInSubtreeAsync(op.Place.ParentId, op.NodeId).ConfigureAwait(false))
+            {
+                return Conflict(CommitConflictReason.Cycle, n.NodeId);
+            }
+
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Move, op.NodeId)).ConfigureAwait(false);
+            await using var cmd = Command("UPDATE nodes SET parent_id = @p, enc_name = @name, name_index = @idx, wrapped_key = @key, seq = @seq WHERE account_id = @a AND node_id = @n");
+            AddPlace(cmd, op.NodeId, op.Place, seq);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return (null, null, [(op.NodeId, seq)]);
+        }
+
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> DeleteAsync(DeleteOp op)
+        {
+            var node = await NodeAsync(op.NodeId).ConfigureAwait(false);
+            if (node is not { Deleted: false } n)
+            {
+                return Conflict(CommitConflictReason.NodeMissing, node?.NodeId);
+            }
+
+            RefuseRoot(n, "deleted");
+            if (n.Seq != op.BaseSeq)
+            {
+                return Conflict(CommitConflictReason.Changed, n.NodeId);
+            }
+
+            // The subtree goes to trash with it; only the node itself gets a new position (its change covers the rest).
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Delete, op.NodeId)).ConfigureAwait(false);
+            await using var cmd = Command("""
+                WITH RECURSIVE sub AS (
+                    SELECT node_id FROM nodes WHERE account_id = @a AND node_id = @n
+                    UNION ALL
+                    SELECT c.node_id FROM nodes c JOIN sub ON c.parent_id = sub.node_id WHERE c.account_id = @a AND c.deleted_at IS NULL)
+                UPDATE nodes SET deleted_at = @now, trashed_by = @n, seq = CASE WHEN node_id = @n THEN @seq ELSE seq END
+                WHERE account_id = @a AND node_id IN (SELECT node_id FROM sub)
+                """);
+            cmd.Parameters.AddWithValue("n", op.NodeId);
+            cmd.Parameters.AddWithValue("now", now);
+            cmd.Parameters.AddWithValue("seq", seq);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return (null, null, [(op.NodeId, seq)]);
+        }
+
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> UndeleteAsync(UndeleteOp op)
+        {
+            var node = await NodeAsync(op.NodeId).ConfigureAwait(false);
+            if (node is not { Deleted: true } n || n.TrashedBy != n.NodeId)
+            {
+                // Not in trash, or in trash only because an ancestor is: restore that ancestor instead.
+                return Conflict(CommitConflictReason.NodeMissing, node?.NodeId);
+            }
+
+            if (n.Seq != op.BaseSeq)
+            {
+                return Conflict(CommitConflictReason.Changed, n.NodeId);
+            }
+
+            // Check first (the node and its subtree are still in trash, so they never collide with themselves).
+            if (op.NewPlace is { } place)
+            {
+                if (await CheckPlaceAsync(place, op.NodeId).ConfigureAwait(false) is { } conflict)
+                {
+                    return conflict;
+                }
+
+                if (n.Kind != 2 && await IsInSubtreeAsync(place.ParentId, op.NodeId).ConfigureAwait(false))
+                {
+                    return Conflict(CommitConflictReason.Cycle, n.NodeId);
+                }
+            }
+            else
+            {
+                await using var old = Command("SELECT name_index FROM nodes WHERE account_id = @a AND node_id = @n");
+                old.Parameters.AddWithValue("n", op.NodeId);
+                var nameIndex = (byte[])(await old.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+                if (await ParentProblemAsync(n.ParentId!.Value).ConfigureAwait(false) is { } missing)
+                {
+                    return Conflict(missing, n.NodeId);
+                }
+
+                if (await NameTakenAsync(n.ParentId!.Value, nameIndex, op.NodeId).ConfigureAwait(false) is { } sibling)
+                {
+                    return Conflict(CommitConflictReason.NameTaken, sibling);
+                }
+            }
+
+            // Then move it (while still in trash, outside the name index) and bring the subtree back.
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Undelete, op.NodeId)).ConfigureAwait(false);
+            await using (var cmd = op.NewPlace is null
+                ? Command("UPDATE nodes SET seq = @seq WHERE account_id = @a AND node_id = @n")
+                : Command("UPDATE nodes SET parent_id = @p, enc_name = @name, name_index = @idx, wrapped_key = @key, seq = @seq WHERE account_id = @a AND node_id = @n"))
+            {
+                if (op.NewPlace is { } p)
+                {
+                    AddPlace(cmd, op.NodeId, p, seq);
+                }
+                else
+                {
+                    cmd.Parameters.AddWithValue("n", op.NodeId);
+                    cmd.Parameters.AddWithValue("seq", seq);
+                }
+
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await using (var restore = Command("UPDATE nodes SET deleted_at = NULL, trashed_by = NULL WHERE account_id = @a AND trashed_by = @n"))
+            {
+                restore.Parameters.AddWithValue("n", op.NodeId);
+                await restore.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            return (null, null, [(op.NodeId, seq)]);
+        }
+
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> RekeyAsync(RekeyOp op)
+        {
+            var node = await NodeAsync(op.NodeId).ConfigureAwait(false);
+            if (node is not { Deleted: false } n)
+            {
+                return Conflict(CommitConflictReason.NodeMissing, node?.NodeId);
+            }
+
+            RefuseRoot(n, "re-keyed (change the account's keys instead)");
+            if (n.Kind == 3)
+            {
+                throw new CommitRefusedException("A mount is re-keyed by its owner, not here.");
+            }
+
+            if (n.Seq != op.BaseSeq)
+            {
+                return Conflict(CommitConflictReason.Changed, n.NodeId);
+            }
+
+            if (op.NewGeneration != n.KeyGeneration + 1)
+            {
+                throw new CommitRefusedException("The new key generation must be the current one plus one (at most 255).");
+            }
+
+            // Every live direct child must be re-wrapped, exactly once; a different set means the folder changed.
+            var live = new Dictionary<Guid, short>();
+            await using (var children = Command("SELECT node_id, kind FROM nodes WHERE account_id = @a AND parent_id = @n AND deleted_at IS NULL"))
+            {
+                children.Parameters.AddWithValue("n", op.NodeId);
+                await using var r = await children.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await r.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    live[r.GetGuid(0)] = r.GetInt16(1);
+                }
+            }
+
+            if (op.Children.Count != live.Count || !op.Children.Select(ch => ch.NodeId).ToHashSet().SetEquals(live.Keys))
+            {
+                return Conflict(CommitConflictReason.Changed, n.NodeId);
+            }
+
+            // Mounts have no wrapped key (theirs comes from the share); every other child needs its new one.
+            if (op.Children.Any(ch => (live[ch.NodeId] == 3) != (ch.WrappedKey.Length == 0)))
+            {
+                throw new CommitRefusedException("Every re-wrapped child except a mount needs its new wrapped key (and a mount none).");
+            }
+
+            var positions = new List<(Guid, long)>();
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Rekey, op.NodeId)).ConfigureAwait(false);
+            positions.Add((op.NodeId, seq));
+            await using (var cmd = Command("UPDATE nodes SET wrapped_key = @key, key_generation = @g, seq = @seq WHERE account_id = @a AND node_id = @n"))
+            {
+                cmd.Parameters.AddWithValue("key", op.WrappedKey);
+                cmd.Parameters.AddWithValue("g", op.NewGeneration);
+                cmd.Parameters.AddWithValue("seq", seq);
+                cmd.Parameters.AddWithValue("n", op.NodeId);
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            // Children get new names (the folder's NameKey changed) and keys; free their name indexes first, so swapping
+            // names between siblings can't trip the uniqueness index half-way.
+            await using (var free = Command("UPDATE nodes SET deleted_at = @now, trashed_by = node_id WHERE account_id = @a AND parent_id = @n AND deleted_at IS NULL"))
+            {
+                free.Parameters.AddWithValue("n", op.NodeId);
+                free.Parameters.AddWithValue("now", now);
+                await free.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            foreach (var child in op.Children)
+            {
+                var childSeq = await JournalAsync(new JournalEntry(JournalOp.Rekey, child.NodeId)).ConfigureAwait(false);
+                positions.Add((child.NodeId, childSeq));
+                await using var cmd = Command("UPDATE nodes SET wrapped_key = CASE WHEN kind = 3 THEN NULL ELSE @key END, enc_name = @name, name_index = @idx, deleted_at = NULL, trashed_by = NULL, seq = @seq WHERE account_id = @a AND node_id = @n");
+                cmd.Parameters.AddWithValue("key", child.WrappedKey);
+                cmd.Parameters.AddWithValue("name", child.EncName);
+                cmd.Parameters.AddWithValue("idx", child.NameIndex);
+                cmd.Parameters.AddWithValue("seq", childSeq);
+                cmd.Parameters.AddWithValue("n", child.NodeId);
+                try
+                {
+                    await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+                catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+                {
+                    throw new CommitRefusedException("Two children were given the same name index.");
+                }
+            }
+
+            return (null, null, positions);
+        }
+
+        // ---- Checks ----
+
+        private async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)?> CheckNewNodeAsync(Guid nodeId, Placement place)
+        {
+            await using (var exists = Command("SELECT EXISTS (SELECT 1 FROM nodes WHERE account_id = @a AND node_id = @n)"))
+            {
+                exists.Parameters.AddWithValue("n", nodeId);
+                if (await exists.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
+                {
+                    return Conflict(CommitConflictReason.AlreadyExists, nodeId);
+                }
+            }
+
+            return await CheckPlaceAsync(place, nodeId).ConfigureAwait(false);
+        }
+
+        private async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)?> CheckPlaceAsync(Placement place, Guid self)
+        {
+            if (place.ParentId == self)
+            {
+                return Conflict(CommitConflictReason.Cycle, self);
+            }
+
+            if (await ParentProblemAsync(place.ParentId).ConfigureAwait(false) is { } missing)
+            {
+                return Conflict(missing, place.ParentId);
+            }
+
+            return await NameTakenAsync(place.ParentId, place.NameIndex, self).ConfigureAwait(false) is { } sibling
+                ? Conflict(CommitConflictReason.NameTaken, sibling)
+                : null;
+        }
+
+        private async Task<CommitConflictReason?> ParentProblemAsync(Guid parentId)
+        {
+            await using var cmd = Command("SELECT kind = 1 AND deleted_at IS NULL FROM nodes WHERE account_id = @a AND node_id = @p");
+            cmd.Parameters.AddWithValue("p", parentId);
+            return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true ? null : CommitConflictReason.ParentMissing;
+        }
+
+        /// <summary>The live sibling already using this name, if any.</summary>
+        private async Task<Guid?> NameTakenAsync(Guid parentId, byte[] nameIndex, Guid self)
+        {
+            await using var cmd = Command("SELECT node_id FROM nodes WHERE account_id = @a AND parent_id = @p AND name_index = @idx AND deleted_at IS NULL AND node_id <> @self");
+            cmd.Parameters.AddWithValue("p", parentId);
+            cmd.Parameters.AddWithValue("idx", nameIndex);
+            cmd.Parameters.AddWithValue("self", self);
+            return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) as Guid?;
+        }
+
+        /// <summary>Whether <paramref name="candidate"/> is <paramref name="ancestor"/> or below it.</summary>
+        private async Task<bool> IsInSubtreeAsync(Guid candidate, Guid ancestor)
+        {
+            await using var cmd = Command("""
+                WITH RECURSIVE up AS (
+                    SELECT node_id, parent_id FROM nodes WHERE account_id = @a AND node_id = @c
+                    UNION ALL
+                    SELECT p.node_id, p.parent_id FROM nodes p JOIN up ON p.node_id = up.parent_id WHERE p.account_id = @a)
+                SELECT EXISTS (SELECT 1 FROM up WHERE node_id = @anc)
+                """);
+            cmd.Parameters.AddWithValue("c", candidate);
+            cmd.Parameters.AddWithValue("anc", ancestor);
+            return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
+        }
+
+        private async Task<CommitConflictReason?> CheckVersionAsync(Guid nodeId, NewVersionSpec v)
+        {
+            await using (var exists = Command("SELECT EXISTS (SELECT 1 FROM versions WHERE account_id = @a AND version_id = @v)"))
+            {
+                exists.Parameters.AddWithValue("v", v.VersionId);
+                if (await exists.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
+                {
+                    return CommitConflictReason.AlreadyExists;
+                }
+            }
+
+            // Integrity (encryption.md §4.5): the manifest hash is the sealed root's, and the author (the caller) signed
+            // exactly these fields. Clients check the MAC; the server can check this much without keys.
+            if (!Blake3Hashing.Hash(v.ManifestRoot).AsSpan().SequenceEqual(v.ManifestHash))
+            {
+                throw new CommitRefusedException("manifest_hash isn't the BLAKE3 of manifest_root.");
+            }
+
+            byte[] authorKey;
+            await using (var key = Command("SELECT identity_ed25519_pub FROM accounts WHERE id = @a"))
+            {
+                authorKey = (byte[])(await key.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+            }
+
+            try
+            {
+                VersionIntegrity.VerifySignature(authorKey, new VersionFields(nodeId, v.VersionId, new Hash256(v.ManifestHash), v.BaseVersionId, account), v.AuthorSig);
+            }
+            catch (InvalidDataException)
+            {
+                throw new CommitRefusedException("author_sig doesn't verify with the account's identity key.");
+            }
+
+            if (v.UploadId is not null)
+            {
+                // Upload sessions arrive with the transfer service (F-4.4); until then no upload can be complete.
+                return CommitConflictReason.UploadIncomplete;
+            }
+
+            if (v.ManifestPages != 0)
+            {
+                // Pages are sealed to their version ID, so a new version can't reuse another's: they come through an upload.
+                return CommitConflictReason.UploadIncomplete;
+            }
+
+            await using var source = Command("SELECT chunk_count, chunk_set_digest FROM versions WHERE account_id = @a AND version_id = @src");
+            source.Parameters.AddWithValue("src", v.FromVersionId!.Value);
+            await using var r = await source.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                return CommitConflictReason.UploadIncomplete;
+            }
+
+            return r.GetInt64(0) == v.ChunkCount && ((byte[])r[1]).AsSpan().SequenceEqual(v.ChunkSetDigest) ? null : CommitConflictReason.UploadIncomplete;
+        }
+
+        private async Task InsertVersionAsync(Guid nodeId, NewVersionSpec v)
+        {
+            await using (var cmd = Command("""
+                INSERT INTO versions (account_id, version_id, node_id, base_version_id, size_bytes, stored_bytes, manifest_hash, manifest_root, manifest_pages,
+                                      version_mac, author_account_id, author_sig, device_id, key_generation, created_at, chunk_count, chunk_set_digest)
+                VALUES (@a, @v, @n, @base, @size, 0, @hash, @root, @pages, @mac, @a, @sig, @d, @g, @now, @count, @digest)
+                """))
+            {
+                cmd.Parameters.AddWithValue("v", v.VersionId);
+                cmd.Parameters.AddWithValue("n", nodeId);
+                cmd.Parameters.Add(new NpgsqlParameter<Guid?>("base", v.BaseVersionId) { NpgsqlDbType = NpgsqlDbType.Uuid });
+                cmd.Parameters.AddWithValue("size", v.SizeBytes);
+                cmd.Parameters.AddWithValue("hash", v.ManifestHash);
+                cmd.Parameters.AddWithValue("root", v.ManifestRoot);
+                cmd.Parameters.AddWithValue("pages", v.ManifestPages);
+                cmd.Parameters.AddWithValue("mac", v.VersionMac);
+                cmd.Parameters.AddWithValue("sig", v.AuthorSig);
+                cmd.Parameters.AddWithValue("d", device);
+                cmd.Parameters.AddWithValue("g", v.KeyGeneration);
+                cmd.Parameters.AddWithValue("now", now);
+                cmd.Parameters.AddWithValue("count", v.ChunkCount);
+                cmd.Parameters.AddWithValue("digest", v.ChunkSetDigest);
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            // A restore or copy references the same chunks as its source (no new bytes stored).
+            await using var chunks = Command("INSERT INTO version_chunks (account_id, version_id, chunk_id) SELECT account_id, @v, chunk_id FROM version_chunks WHERE account_id = @a AND version_id = @src");
+            chunks.Parameters.AddWithValue("v", v.VersionId);
+            chunks.Parameters.AddWithValue("src", v.FromVersionId!.Value);
+            await chunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        // ---- Helpers ----
+
+        private async Task<NodeRow?> NodeAsync(Guid nodeId)
+        {
+            await using var cmd = Command("SELECT node_id, parent_id, kind, key_generation, seq, deleted_at IS NOT NULL, trashed_by, current_version_id FROM nodes WHERE account_id = @a AND node_id = @n");
+            cmd.Parameters.AddWithValue("n", nodeId);
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            return await r.ReadAsync(ct).ConfigureAwait(false)
+                ? new NodeRow(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetInt16(2), r.GetInt16(3), r.GetInt64(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetGuid(6), r.IsDBNull(7) ? null : r.GetGuid(7))
+                : null;
+        }
+
+        private static void RefuseRoot(NodeRow n, string what)
+        {
+            if (n.ParentId is null)
+            {
+                throw new CommitRefusedException($"The root folder can't be {what}.");
+            }
+        }
+
+        private async Task<long> JournalAsync(JournalEntry entry) =>
+            (await NamespaceJournal.AppendAsync(c, tx, account, device, [entry], now, ct).ConfigureAwait(false))[0];
+
+        private void AddPlace(NpgsqlCommand cmd, Guid nodeId, Placement place, long seq)
+        {
+            cmd.Parameters.AddWithValue("n", nodeId);
+            cmd.Parameters.AddWithValue("p", place.ParentId);
+            cmd.Parameters.AddWithValue("name", place.EncName);
+            cmd.Parameters.AddWithValue("idx", place.NameIndex);
+            cmd.Parameters.AddWithValue("key", place.WrappedKey);
+            cmd.Parameters.AddWithValue("seq", seq);
+            cmd.Parameters.AddWithValue("now", now);
+        }
+    }
+}
