@@ -27,8 +27,17 @@ public interface IDownloadApi
 /// <summary>Download pipeline settings.</summary>
 public sealed record DownloadOptions
 {
-    /// <summary>Ranges downloaded at once.</summary>
+    /// <summary>Ranges downloaded at once (with a <see cref="Scheduler"/>, as many as it may allow; it decides how many run).</summary>
     public int Workers { get; init; } = 4;
+
+    /// <summary>The transfer scheduler the GETs take their slots from, if any.</summary>
+    public Scheduling.TransferScheduler? Scheduler { get; init; }
+
+    /// <summary>The lane this pipeline's downloads run in.</summary>
+    public Scheduling.TransferLane Lane { get; init; } = Scheduling.TransferLane.Bulk;
+
+    /// <summary>The download bandwidth cap, if any.</summary>
+    public Scheduling.BandwidthLimiter? Limiter { get; init; }
 
     /// <summary>Chunk IDs per ticket request (the server takes up to 10,000).</summary>
     public int TicketBatch { get; init; } = 2_000;
@@ -92,10 +101,11 @@ public sealed class DownloadPipeline(IDownloadApi api, TicketExecutor executor, 
             using (var file = File.OpenHandle(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
             {
                 RandomAccess.SetLength(file, root.FileSize);
-                var ranges = Channel.CreateBounded<DownloadRange>(new BoundedChannelOptions(Math.Max(1, _options.Workers)) { SingleWriter = true });
+                var workerCount = _options.Scheduler is { } scheduler ? Math.Max(_options.Workers, scheduler.MaxConcurrency) : Math.Max(1, _options.Workers);
+                var ranges = Channel.CreateBounded<DownloadRange>(new BoundedChannelOptions(workerCount) { SingleWriter = true });
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 var producer = Stage(() => ProduceRangesAsync(versionBytes, scope, offsets.Keys.ToList(), ranges.Writer, cts.Token), cts, e => ranges.Writer.TryComplete(e));
-                var workers = Enumerable.Range(0, Math.Max(1, _options.Workers))
+                var workers = Enumerable.Range(0, workerCount)
                     .Select(_ => Stage(() => FetchRangesAsync(keys, ranges.Reader, offsets, file, cts.Token), cts)).ToList();
                 await Task.WhenAll([producer, .. workers]).ConfigureAwait(false);
                 downloaded = workers.Sum(w => w.Result);
@@ -172,14 +182,16 @@ public sealed class DownloadPipeline(IDownloadApi api, TicketExecutor executor, 
         using var decompressor = new ChunkDecompressor();
         await foreach (var range in input.ReadAllAsync(ct).ConfigureAwait(false))
         {
+            using var slot = _options.Scheduler is { } scheduler ? await scheduler.AcquireAsync(_options.Lane, ct).ConfigureAwait(false) : null;
             var download = await executor.OpenDownloadAsync(UploadPipeline.ToTicket(range.Ticket), ct).ConfigureAwait(false);
             await using (download.ConfigureAwait(false))
+            await using (var body = new Scheduling.ThrottledStream(download.Content, _options.Limiter, slot is null ? null : slot.Moved, leaveOpen: true))
             {
                 long at = 0;
                 foreach (var c in range.Chunks.OrderBy(c => c.Offset))
                 {
                     // Skip to the chunk, then read its envelope.
-                    await SkipAsync(download.Content, (long)c.Offset - at, envelope, ct).ConfigureAwait(false);
+                    await SkipAsync(body, (long)c.Offset - at, envelope, ct).ConfigureAwait(false);
                     var length = checked((int)c.Length);
                     if (length > PackFormat.MaxEnvelopeLength)
                     {
@@ -192,7 +204,7 @@ public sealed class DownloadPipeline(IDownloadApi api, TicketExecutor executor, 
                         payload = new byte[length];
                     }
 
-                    await download.Content.ReadExactlyAsync(envelope.AsMemory(0, length), ct).ConfigureAwait(false);
+                    await body.ReadExactlyAsync(envelope.AsMemory(0, length), ct).ConfigureAwait(false);
                     at = (long)c.Offset + length;
 
                     var id = new Hash256(c.ChunkId.Span);

@@ -1,0 +1,100 @@
+using System.Diagnostics;
+using DataSynx.Core.Formats;
+using DataSynx.Keys;
+using DataSynx.Transfer.Scheduling;
+using DataSynx.Transfer.Upload;
+
+namespace DataSynx.Transfer.Tests;
+
+/// <summary>
+/// The F-5.7 criteria on a shaped link (<see cref="LinkSimulator"/>): uploads reach at least 90% of the link's
+/// throughput, and small files sync as fast during a big transfer as without one. The link is scaled down from 1 Gbps
+/// so the run takes seconds, keeping its shape: one connection gets a fraction of the line, so only enough parallel
+/// connections fill it.
+/// </summary>
+[Collection(nameof(MemoryMeasured))] // timing-sensitive: runs alone
+public sealed class SchedulerLinkTests : IDisposable
+{
+    private const long Link = 64L * 1024 * 1024;          // bytes per second
+    private const long PerConnection = 8L * 1024 * 1024;  // one connection's share: 8 needed to fill the link
+    private static readonly TimeSpan RoundTrip = TimeSpan.FromMilliseconds(20);
+    private static readonly ManifestMetadata Meta = new(DateTimeOffset.UnixEpoch, 0);
+    private readonly NodeKey _node = NodeKey.Create(Guid.CreateVersion7(), NodeKind.File);
+    private readonly FileKeys _keys;
+
+    public SchedulerLinkTests() => _keys = _node.DeriveFileKeys();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        _keys.Dispose();
+        _node.Dispose();
+    }
+
+    private static SchedulerOptions Fast => new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    [Fact]
+    public async Task Uploads_reach_at_least_90_percent_of_the_link()
+    {
+        var service = new FakeTransferService { Discard = true };
+        var link = new LinkSimulator(service, Link, PerConnection, RoundTrip);
+        using var http = new HttpClient(link);
+        using var scheduler = new TransferScheduler(Fast);
+        using var pipeline = new UploadPipeline(service, new TicketExecutor(http), new UploadOptions { Scheduler = scheduler });
+        var length = Link * 12; // about 12 seconds of the link
+
+        var watch = Stopwatch.StartNew();
+        await pipeline.UploadAsync(new GeneratedStream(length), _keys, _node.NodeId, Guid.CreateVersion7(), Meta, cancellationToken: Ct);
+        var throughput = link.Bytes / watch.Elapsed.TotalSeconds;
+
+        Assert.True(throughput >= 0.9 * Link, $"{throughput / (1024 * 1024):F1} MiB/s of a {Link / (1024 * 1024)} MiB/s link (limit reached {scheduler.Limit}).");
+        Assert.True(scheduler.Limit > new SchedulerOptions().InitialConcurrency, $"The limit stayed at {scheduler.Limit}: it should have stepped up to fill the link.");
+    }
+
+    [Fact]
+    public async Task Small_files_sync_as_fast_during_a_big_transfer()
+    {
+        var service = new FakeTransferService { Discard = true };
+        var link = new LinkSimulator(service, Link, PerConnection, RoundTrip);
+        using var http = new HttpClient(link);
+        using var scheduler = new TransferScheduler(Fast);
+        var executor = new TicketExecutor(http);
+        using var small = new UploadPipeline(service, executor, new UploadOptions { Scheduler = scheduler, Lane = TransferLane.Interactive });
+
+        async Task<double> P95Async(int seed)
+        {
+            var times = new List<double>();
+            for (var i = 0; i < 20; i++)
+            {
+                var data = new byte[8 * 1024];
+                new Random(seed + i).NextBytes(data);
+                var watch = Stopwatch.StartNew();
+                await small.UploadAsync(new MemoryStream(data), _keys, _node.NodeId, Guid.CreateVersion7(), Meta, cancellationToken: Ct);
+                times.Add(watch.Elapsed.TotalMilliseconds);
+            }
+
+            times.Sort();
+            return times[18];
+        }
+
+        var idle = await P95Async(1000);
+
+        // Now a big upload fills the link (the "20 GB" transfer, scaled to the test's link).
+        using var big = new UploadPipeline(service, executor, new UploadOptions { Scheduler = scheduler });
+        using var stop = new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, Ct);
+        var bulk = big.UploadAsync(new GeneratedStream(Link * 1000), _keys, _node.NodeId, Guid.CreateVersion7(), Meta, cancellationToken: linked.Token);
+        var saturated = Stopwatch.StartNew();
+        while (scheduler.Active.Bulk < 6 && saturated.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        var busy = await P95Async(2000);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => bulk);
+
+        Assert.True(busy <= idle + 100, $"Small-file uploads: p95 {busy:F0} ms during the big transfer, {idle:F0} ms on an idle link.");
+    }
+}

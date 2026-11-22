@@ -73,6 +73,20 @@ public sealed class TicketExecutorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Each_sign_of_congestion_is_reported_and_a_refusal_isnt()
+    {
+        var congestion = 0;
+        var options = Fast with { OnCongestion = () => Interlocked.Increment(ref congestion) };
+        _server.ThenStatus(503).ThenStatus(429).ThenStatus(200);
+        await Executor(options: options).UploadAsync(Ticket("PUT"), new MemoryStream([1]), 1, Ct);
+        Assert.Equal(2, congestion);
+
+        _server.ThenStatus(403);
+        await Assert.ThrowsAsync<TransferException>(() => Executor(options: options).UploadAsync(Ticket("PUT"), new MemoryStream([1]), 1, Ct));
+        Assert.Equal(2, congestion);
+    }
+
+    [Fact]
     public async Task Upload_gives_up_after_max_attempts()
     {
         _server.Fallback = c =>

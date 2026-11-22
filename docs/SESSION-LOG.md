@@ -703,4 +703,20 @@ Newest entry at the bottom. Template:
     - a chunk left out of the tickets.
   - **The end-to-end test** now also downloads through the real API and swaps the file in.
 **Batch run 45058851152** (commit d72d9ff, F-5.3 to F-5.5) passed on Linux, macOS and Windows: F-5.3, F-5.4 and F-5.5 are ticked. F-5.6 goes in the next batch.
-**Next:** F-5.7 transfer scheduler (deps F-5.5 ✓, F-5.6 built).
+**Built (waiting for the next batch run, not ticked):**
+- **F-5.7 transfer scheduler** (`DataSynx.Transfer.Scheduling`).
+  - **`TransferScheduler`:**
+    - AIMD over bulk concurrency from 4 to 16: step up while there's demand; keep each step that raises throughput by more than 5%; otherwise step back and hold before probing again.
+    - Halves at once on congestion, reported by the new `TicketExecutorOptions.OnCongestion` (network errors, timeouts, 408/429/5xx, retried or not).
+    - Interactive slots bulk can never take, plus borrowing of idle bulk slots; interactive waiters are served first.
+    - Pause and resume.
+  - **`BandwidthLimiter` and `ThrottledStream`:** bandwidth caps.
+  - **Pipelines:** upload and download take one slot per pack or range and run up to the scheduler's maximum workers; packs are now 4 MiB, so 16 in flight stay inside the memory budget.
+  - **The criteria, on a simulated shaped link** (`LinkSimulator`: shared capacity, 20 ms RTT, a per-connection cap of an eighth of the link):
+    - uploads reach at least 90% of the link;
+    - 8 KiB interactive uploads keep their idle-link p95, within 100 ms, while a saturating bulk upload runs.
+    
+    The link is scaled from 1 Gbps so the runs take seconds; a real shaped line belongs in F-5.13.
+  - **Mutation-checked:** 17 of 18 caught. Three needed sharper tests first: reserved slots (acquires must complete at once, not hang), demand (the limit is now checked after every interval) and congestion reporting (an executor test). Not caught: the grant/cancel deadlock (below). Its race window is too narrow to hit on demand, so its stress test is best effort.
+**Problems found and fixed:** one test run hung, and the cause turned out to be a real deadlock. The scheduler granted a slot under its lock while disposing the waiter's cancellation registration, and `Dispose` waits for a cancellation callback that's already running, which was itself waiting for that lock. It now uses `Unregister()`.
+**Next:** a cross-platform batch run for F-5.6 and F-5.7 (D-49), then F-5.8 resume after crash or network loss.

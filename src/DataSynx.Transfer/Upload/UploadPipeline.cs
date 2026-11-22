@@ -17,13 +17,22 @@ namespace DataSynx.Transfer.Upload;
 public sealed record UploadOptions
 {
     /// <summary>The largest pack built (capped by what the store accepts). Also what's redone after an interruption.</summary>
-    public int PackBytes { get; init; } = 8 * 1024 * 1024;
+    public int PackBytes { get; init; } = 4 * 1024 * 1024;
 
     /// <summary>How much chunk data is gathered before asking the server which chunks it's missing.</summary>
     public int BatchBytes { get; init; } = 8 * 1024 * 1024;
 
-    /// <summary>Packs uploaded at once.</summary>
+    /// <summary>Packs uploaded at once (with a <see cref="Scheduler"/>, as many as it may allow; it decides how many run).</summary>
     public int Workers { get; init; } = 4;
+
+    /// <summary>The transfer scheduler the PUTs take their slots from (concurrency, lanes, pause), if any.</summary>
+    public Scheduling.TransferScheduler? Scheduler { get; init; }
+
+    /// <summary>The lane this pipeline's uploads run in.</summary>
+    public Scheduling.TransferLane Lane { get; init; } = Scheduling.TransferLane.Bulk;
+
+    /// <summary>The upload bandwidth cap, if any.</summary>
+    public Scheduling.BandwidthLimiter? Limiter { get; init; }
 
     /// <summary>Chunks compressed and encrypted at once.</summary>
     public int CpuWorkers { get; init; } = Math.Max(1, Environment.ProcessorCount);
@@ -90,6 +99,7 @@ public sealed class UploadPipeline : IDisposable
     private readonly int _maxChunk;
     private readonly int _batchBufferSize;
     private readonly int _cpuWorkers;
+    private readonly int _workers;
     private readonly ConcurrentBag<byte[]> _batches = [];
     private readonly SemaphoreSlim _batchSlots = new(3);
     private readonly ConcurrentBag<byte[]> _envelopeAreas = [];
@@ -104,7 +114,8 @@ public sealed class UploadPipeline : IDisposable
         _api = api ?? throw new ArgumentNullException(nameof(api));
         _executor = executor ?? throw new ArgumentNullException(nameof(executor));
         _options = options ?? new UploadOptions();
-        _packSlots = new SemaphoreSlim(Math.Max(1, _options.Workers) + 1);
+        _workers = _options.Scheduler is { } scheduler ? Math.Max(_options.Workers, scheduler.MaxConcurrency) : Math.Max(1, _options.Workers);
+        _packSlots = new SemaphoreSlim(_workers + 1);
         _maxChunk = (_options.Chunker ?? ChunkerParameters.Default).MaxSize;
         _batchBufferSize = _options.BatchBytes + _maxChunk;
         _cpuWorkers = Math.Clamp(_options.CpuWorkers, 1, 16);
@@ -147,7 +158,7 @@ public sealed class UploadPipeline : IDisposable
 
         var reader = Stage(() => ReadAsync(source, keys, manifest, batches.Writer, ct), cts, e => batches.Writer.TryComplete(e));
         var packer = Stage(() => PackAsync(uploadId, keys, packLimit, batches.Reader, packs.Writer, ct), cts, e => packs.Writer.TryComplete(e));
-        var uploaders = Enumerable.Range(0, Math.Max(1, _options.Workers)).Select(_ => Stage(() => UploadPacksAsync(uploadId, packs.Reader, stats, ct), cts)).ToList();
+        var uploaders = Enumerable.Range(0, _workers).Select(_ => Stage(() => UploadPacksAsync(uploadId, packs.Reader, stats, ct), cts)).ToList();
         var stages = new List<Task> { reader, packer };
         stages.AddRange(uploaders);
         try
@@ -372,6 +383,7 @@ public sealed class UploadPipeline : IDisposable
     {
         await foreach (var pack in input.ReadAllAsync(ct).ConfigureAwait(false))
         {
+            using var slot = _options.Scheduler is { } scheduler ? await scheduler.AcquireAsync(_options.Lane, ct).ConfigureAwait(false) : null;
             try
             {
                 var plan = new PackPlan
@@ -389,7 +401,11 @@ public sealed class UploadPipeline : IDisposable
                     continue; // everything in it arrived meanwhile (another device, or a retry)
                 }
 
-                await _executor.UploadAsync(ToTicket(answer.PackTickets[0].Ticket), pack.Bytes, pack.Bytes.Length, ct).ConfigureAwait(false);
+                await using (var body = new Scheduling.ThrottledStream(pack.Bytes, _options.Limiter, slot is null ? null : slot.Moved, leaveOpen: true))
+                {
+                    await _executor.UploadAsync(ToTicket(answer.PackTickets[0].Ticket), body, pack.Bytes.Length, ct).ConfigureAwait(false);
+                }
+
                 var confirm = new ConfirmPackRequest { UploadId = uploadId, PackId = plan.PackId, IndexHash = ByteString.CopyFrom(pack.IndexHash) };
                 confirm.Entries.AddRange(pack.Index.Entries.Select(e => new ProtoPackEntry { ChunkId = ByteString.CopyFrom(e.ChunkId.AsSpan()), Offset = (ulong)e.Offset, Length = (uint)e.Length }));
                 await _api.ConfirmPackAsync(confirm, ct).ConfigureAwait(false);

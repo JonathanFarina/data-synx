@@ -77,6 +77,12 @@ public sealed record TicketExecutorOptions
 
     /// <summary>A ticket this close to expiry isn't sent (clocks differ; the request takes time).</summary>
     public TimeSpan ExpirySafetyMargin { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Called on each sign of congestion (a network error, a timeout, a 408/429/5xx), retried or not: the transfer
+    /// scheduler halves its concurrency (<see cref="Scheduling.TransferScheduler.ReportCongestion"/>).
+    /// </summary>
+    public Action? OnCongestion { get; init; }
 }
 
 /// <summary>An open download. Dispose it to release the connection.</summary>
@@ -337,6 +343,11 @@ public sealed class TicketExecutor
             }
 
         Retry:
+            if (failure.Failure == TransferFailure.Transient)
+            {
+                _options.OnCongestion?.Invoke();
+            }
+
             if (failure.Failure != TransferFailure.Transient || attempt >= maxAttempts)
             {
                 throw failure;

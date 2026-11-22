@@ -123,6 +123,16 @@ flowchart LR
 - **Range coalescing** on download: neighbouring chunks in the same pack become one GET.
 - No double hop: bytes go **straight to the cloud**, never through DataSynx servers.
 
+- **As built (F-5.7, `DataSynx.Transfer.Scheduling`):**
+  - **`TransferScheduler`:**
+    - AIMD over bulk concurrency, measured once per interval (1 s): step up by one while there's demand; keep stepping while a step raises throughput by more than 5%; otherwise step back and hold ten intervals before probing again.
+    - Halving on congestion: `TicketExecutorOptions.OnCongestion` fires on network errors, timeouts and 408/429/5xx, retried or not.
+    - Interactive slots bulk can never take, plus borrowing of idle bulk slots; interactive waiters are served first.
+    - Pause and resume.
+  - **`BandwidthLimiter`:** a token bucket in GCRA form with a 100 ms burst, changeable at run time; it backs §2.5's caps.
+  - **Pipelines:** both take one slot per pack PUT or range GET and run up to the scheduler's maximum workers, with packs of 4 MiB so 16 in flight stay inside the memory budget.
+  - **Proven on a simulated shaped link:** shared capacity, a 20 ms round trip, and a per-connection cap of an eighth of the link, so only parallel connections fill it. Uploads reach at least 90% of the link, and 8 KiB interactive uploads keep their idle-link p95 (within 100 ms) while a bulk upload saturates it.
+
 ### 2.3 Minimising latency <a id="latency"></a>
 - **Priority lanes:** an *interactive* lane (small files, files the user just touched, metadata) has reserved slots that bulk transfers can never take. A document save doesn't queue behind a 200 GB upload.
 - **Fewer round trips:** "which chunks are missing?" and "give me upload tickets for them" are one call. The change feed includes download tickets for small files, so device B can fetch immediately.

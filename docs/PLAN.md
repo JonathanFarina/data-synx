@@ -240,6 +240,13 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.7 Transfer scheduler** · deps: F-5.5, F-5.6
   - At least 90% of available link throughput on a shaped 1 Gbps link. Small-file sync unaffected by a concurrent 20 GB transfer.
+  - *Status (Session 39):* built and proven on Linux:
+    - `TransferScheduler` (AIMD bulk concurrency 4–16 with a 5% step rule, halving on congestion via the executor's `OnCongestion`, interactive slots bulk can't take, borrowing, interactive-first dispatch, pause and resume);
+    - `BandwidthLimiter` and `ThrottledStream` (caps);
+    - both pipelines take one slot per transfer.
+    - On a simulated shaped link (shared capacity, 20 ms RTT, a per-connection cap of an eighth of the link): uploads reach at least 90% of the link, and small-file p95 stays within 100 ms of the idle link while a saturating bulk transfer runs.
+    - The link is scaled from 1 Gbps (64 MiB/s, 8 connections needed) and the bulk transfer is unbounded in the test, so the runs take seconds. A run on a real shaped 1 Gbps line belongs in the F-5.13 suite.
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.8 Resume after crash / network loss** · deps: F-5.7
 - [ ] **F-5.9 Conflicts & safety rails** · deps: F-5.4, F-5.6
 - [ ] **F-5.10 Cross-platform naming, ignore list, symlink policy** · deps: F-5.3
