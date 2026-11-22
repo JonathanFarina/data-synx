@@ -233,8 +233,8 @@ public sealed class LocalScanner(SyncStateDb state, string root, IReadOnlyCollec
         }
     }
 
-    /// <summary>A UTC time as milliseconds since the Unix epoch (how modification times are kept).</summary>
-    internal static long UnixMillis(DateTime utc) => (utc.Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond;
+    /// <summary>A UTC time as Unix milliseconds, the way modification times are recorded.</summary>
+    public static long UnixMillis(DateTime utc) => (utc.Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond;
 
     /// <summary>What's at a path now, or null if nothing (or something ignored) is there.</summary>
     private LocalEntry? Observe(string osPath, string relativePath)

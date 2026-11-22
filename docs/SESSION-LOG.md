@@ -758,4 +758,18 @@ Newest entry at the bottom. Template:
   - **The Agent** now uses the ASP.NET Core shared framework and Grpc.AspNetCore, and drops its explicit `Microsoft.Extensions.Hosting` reference, which the framework already includes (NU1510). There's a new `DataSynx.Agent.Tests` project.
   - **Mutation-checked:** 17 of 17 caught.
 **Batch run 45073035496** (commit 7ca9fb9, F-5.8 to F-5.11) passed on Linux, macOS and Windows: F-5.8 to F-5.11 are ticked. F-5.12 (commit a39eddb) goes in the next batch.
-**Next:** F-5.13, the multi-device E2E suite. It can be built and run against local services; its M1 run against a deployed staging server and real cloud storage needs Jon's go-ahead (CLAUDE.md: no real cloud accounts without his confirmation).
+- **F-5.13 multi-device E2E suite**, built and passing on Linux (not ticked).
+  - **Remote side (`DataSynx.Sync.Remote`):**
+    - `RemoteKeyring` unwraps node keys from the root down.
+    - `RemoteFetcher` keeps the Remote tree in step: snapshot, change feed, decoding and authentication, tombstoned subtrees, and rebuilds when the feed and tree disagree.
+    - `INamespaceApi` / `GrpcNamespaceApi`.
+  - **Engine (`DataSynx.Agent.Engine`):**
+    - `RemoteCommitter`: sealed commits, uploads, idempotent retries.
+    - `SyncEngine`: rounds, event-driven waking, dirty scans with a 6-hour full scan, offline and error status, the mass-delete question, temp sweep.
+  - **Server fix (Phase 4 code):** restored subtrees weren't in the change feed, because an undelete journalled only the top node and clients that saw the delete never saw the children come back. Each restored node now gets its own journal position, parents first, and comes back in the commit's reply. `CommitTests` checks the feed.
+  - **Suite:** 13 scenarios in `SignInTests.Sync.cs` (one is the env-gated large-transfer test). Unit tests: `RemoteFetcherTests` (8) and `RemoteKeyringTests`. Small-edit latency between two running engines measured p50 0.23 s, p95 0.25 s. The Api tests reference the Agent through an extern alias, because both have a public top-level `Program` in .NET 10.
+  - **Mutation-checked:** 25 of 27 caught. The two equivalents are listed in PLAN. A third survivor, the name normalisation, was redundant (sealing normalises and opening refuses anything else), so it was removed.
+  - **Two mutants hung the suite** instead of failing it (the refused mass delete re-asked forever). They count as caught, but they're noted.
+- **F-5.14 added to PLAN:** the headless agent host (sign-in, session refresh, run, sign-out), which the M1 run needs on each machine.
+**Open:** the 50 GB run needs about three times that much disk (source, store, destination). Neither this container (~4.5 GB free) nor a GitHub-hosted runner has it, so it goes to Jon with the M1 question.
+**Next:** F-5.14, then a batch run for F-5.12 to F-5.14, then the M1 and 50 GB questions to Jon.

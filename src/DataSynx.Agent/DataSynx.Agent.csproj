@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DataSynx.Agent.Tests" />
+    <InternalsVisibleTo Include="DataSynx.Api.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />

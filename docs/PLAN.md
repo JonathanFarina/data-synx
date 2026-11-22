@@ -16,13 +16,13 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 2 · Storage & multi-cloud | 10 | 3 |
 | 3 · Accounts, auth & admin | 10 | 1 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
-| 5 · Sync agent | 13 | 0 |
+| 5 · Sync agent | 14 | 0 |
 | 6 · Sharing & public links | 8 | 0 |
 | 7 · Web (link viewer + admin console) | 4 | 0 |
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **96** (93 for v1.0) | **20** |
+| **Total** | **97** (94 for v1.0) | **20** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -286,6 +286,16 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-5.13 Multi-device E2E suite** · deps: F-5.9
   - Concurrent edits, rename storms, deletes, offline, crash-kill, clock skew, 50 GB nightly, latency targets (G4.4).
   - **→ M1** once this passes against a deployed staging server and real cloud storage.
+  - *Status (Session 39):* the engine and the suite are built and pass on Linux (not ticked):
+    - **`SyncEngine`** (`DataSynx.Agent.Engine`): rounds of scan and settle, fetch, plan, local operations, commit. It's woken by the watcher, the server stream or the local API, with no polling. Rounds woken by the watcher scan only dirty paths, with a full scan at start, after lost events and every 6 hours. It reports status, "can't sync" items and the mass-delete question through `AgentControl`, and sweeps unused temporary downloads.
+    - **`RemoteFetcher` and `RemoteKeyring`** (`DataSynx.Sync.Remote`): the snapshot and change feed, decoded and authenticated (keys, names, manifests, version seals), with tombstoned subtrees and rebuilds from a snapshot.
+    - **`RemoteCommitter`:** turns plans into sealed commits, with uploads, 1,000 operations per commit, and idempotent retries.
+    - **Server fix:** an undelete now gives each restored node its own journal position, so the change feed carries restored subtrees (they were invisible to clients that saw the delete).
+    - **Suite:** `SignInTests.Sync.cs` with 13 scenarios, including small-edit latency at p50 0.23 s and p95 0.25 s. `RemoteFetcherTests` and `RemoteKeyringTests` add unit tests.
+    - **Mutation-checked:** 25 of 27 caught. Two are equivalent: the commit's per-node reconcile (the round's closing merge-base step does the same), and the pre-download disk check (the check before the swap catches it).
+    - **Still to do:** the 50 GB run needs a machine with room for it (open question). The M1 run against staging and real cloud storage needs Jon's go-ahead, and the headless host (F-5.14).
+- [ ] **F-5.14 Headless agent host** · deps: F-5.12, F-5.13
+  - `datasynx-agent` signs in (password, MFA), keeps the session (`SessionStore`, refreshed access tokens, rotated refresh token), runs the engine and the local API on a chosen folder, and signs out. This is what runs on each machine for the M1 run.
 
 ## Phase 6 — Sharing & public links
 

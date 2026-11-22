@@ -301,6 +301,25 @@ public sealed class SyncStateDb : IDisposable
         return list;
     }
 
+    /// <summary>Files whose content hasn't been hashed yet (new or changed since): what the settler reads next.</summary>
+    public IReadOnlyList<string> UnhashedFiles() => Paths("SELECT path FROM local WHERE kind = 2 AND content_hash IS NULL ORDER BY path");
+
+    /// <summary>Symbolic links and other special files sync leaves alone (D-15).</summary>
+    public IReadOnlyList<string> UnsupportedPaths() => Paths("SELECT path FROM local WHERE kind = 4 ORDER BY path");
+
+    private List<string> Paths(string sql)
+    {
+        using var cmd = Command(sql);
+        using var r = cmd.ExecuteReader();
+        var list = new List<string>();
+        while (r.Read())
+        {
+            list.Add(r.GetString(0));
+        }
+
+        return list;
+    }
+
     /// <summary>Paths a watcher marked dirty and no scan has confirmed yet.</summary>
     public IReadOnlyList<string> DirtyPaths()
     {

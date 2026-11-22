@@ -424,13 +424,42 @@ public static class NamespaceCommitter
                 await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
+            // The subtree comes back at new journal positions, parents first, so the change feed carries it: a client that
+            // saw the delete only saw the top node go (sync-and-transfer.md §1.3).
+            var restored = new List<Guid>();
+            await using (var list = Command("""
+                WITH RECURSIVE sub(node_id, depth) AS (
+                    SELECT node_id, 0 FROM nodes WHERE account_id = @a AND node_id = @n
+                    UNION ALL
+                    SELECT c.node_id, sub.depth + 1 FROM nodes c JOIN sub ON c.parent_id = sub.node_id WHERE c.account_id = @a AND c.trashed_by = @n)
+                SELECT node_id FROM sub WHERE node_id <> @n ORDER BY depth, node_id
+                """))
+            {
+                list.Parameters.AddWithValue("n", op.NodeId);
+                await using var reader = await list.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    restored.Add(reader.GetGuid(0));
+                }
+            }
+
+            IReadOnlyList<long> positions = [];
+            if (restored.Count > 0)
+            {
+                positions = await NamespaceJournal.AppendAsync(c, tx, account, device, [.. restored.Select(id => new JournalEntry(JournalOp.Undelete, id))], now, ct).ConfigureAwait(false);
+                await using var stamp = Command("UPDATE nodes n SET seq = p.seq FROM unnest(@ids, @seqs) AS p(node_id, seq) WHERE n.account_id = @a AND n.node_id = p.node_id");
+                stamp.Parameters.AddWithValue("ids", restored.ToArray());
+                stamp.Parameters.AddWithValue("seqs", positions.ToArray());
+                await stamp.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
             await using (var restore = Command("UPDATE nodes SET deleted_at = NULL, trashed_by = NULL WHERE account_id = @a AND trashed_by = @n"))
             {
                 restore.Parameters.AddWithValue("n", op.NodeId);
                 await restore.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
-            return (null, null, [(op.NodeId, seq)]);
+            return (null, null, [(op.NodeId, seq), .. restored.Zip(positions)]);
         }
 
         public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> RekeyAsync(RekeyOp op)

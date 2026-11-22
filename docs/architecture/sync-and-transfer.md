@@ -98,6 +98,50 @@ This comes after v1.0, as Phase 10. It uses Apple's **File Provider** (`NSFilePr
 - **Viewer mounts** are materialised read-only (read-only attribute / POSIX mode). If the user changes a file there anyway, the change is saved as a copy in their own space and they're notified. It's never uploaded into the owner's folder.
 - **Editor** changes commit into the owner's namespace and count against the owner's quota. Conflicts between collaborators are handled exactly as between one user's devices (§1.4), with the author's name in the conflicted-copy label.
 
+### 1.11 The engine (as built, F-5.13)
+`DataSynx.Agent.Engine.SyncEngine` runs the model above against the real server.
+
+- **A round:**
+  1. Scan and settle.
+  2. Fetch.
+  3. Plan, move the merge base by what already agrees, and plan again.
+  4. Local operations.
+  5. Plan again.
+  6. One commit run.
+  7. Move the merge base.
+
+  Every local operation re-checks the disk against what the plan saw just before acting (and again before swapping a finished download in), so a user acting mid-round never loses work: the operation is skipped and the next round re-plans.
+- **When rounds run:** while plans are busy, rounds run back to back. Otherwise the engine sleeps until the local watcher, the server's `WatchChanges` stream or the local API wakes it. There is no polling (G4.5). Rounds woken by the watcher scan only the dirty paths. A full scan runs at start, when the watcher lost events, and every 6 hours. A failed round is retried with backoff and reported as *offline* (the server couldn't be reached) or *error*.
+- **The Remote tree** (`DataSynx.Sync.Remote.RemoteFetcher`) is fetched with a paged snapshot the first time, then with the change feed. Every node is decoded on the way in:
+  - its key is unwrapped under its parent's (`RemoteKeyring`, cached in memory; a re-key replaces the cached key);
+  - its name is opened under the parent's NameKey;
+  - for files, the current version's sealed root manifest is opened, after checking it against `manifest_hash`, for the whole-file hash, size and modification time. For versions this account wrote, the version MAC and author signature are checked too.
+
+  Anything that fails authentication stops the fetch. A version already checked isn't fetched or opened again.
+- **Deletes and restores in the feed:** a deleted node is journalled alone, so the client marks its whole subtree as tombstones. An undelete gives every restored node its own journal position, parents first, so the feed carries the subtree back. A change under a parent the client doesn't know, or `reset_required`, rebuilds the tree from a snapshot. Mounts are left to F-6.5.
+- **Commits** (`RemoteCommitter`):
+  - **Encoding:** new nodes get fresh keys wrapped under their parent. Names are sealed and indexed under the parent's folder keys. Moves re-wrap the key and re-seal the name under the new parent. File content goes through the upload pipeline, and the version is sealed with the file's MAC key and the account identity key.
+  - **Stale content:** a file whose content no longer has the hash the plan saw is left out of the commit, and the next round uploads what's there.
+  - **Batching and retries:** at most 1,000 operations per commit, in plan order. Each commit has its own idempotency key, reused when a transient failure is retried, so a lost reply never applies twice.
+  - **The reply** goes into the Remote tree at once.
+  - **A refusal** ends the run, and the next round re-plans. An over-quota refusal is reported to the user and doesn't loop.
+- **Mass deletes:** a held plan is published through the local API, and the user answers (or a configured callback does). Refused, the deleted nodes leave the merge base, so the next round downloads them again instead of deleting them everywhere.
+- **Downloads** use a fixed temporary name per version (`.dsx-download-<version>`, ignored by the scanner), so an interrupted download resumes (F-5.8). The file gets the version's modification time before it's swapped in. Temporary files nothing waits for any more are swept on a quiet round.
+- **The suite** (`SignInTests.Sync.cs`): two or three real engines, each with its own folder, state database, session and network switch, against the in-process API with PostgreSQL and a file-system store. It covers:
+  - creates, edits, moves and deletes;
+  - concurrent edits and same-name creates;
+  - a rename storm;
+  - delete against edit;
+  - the mass-delete guard (with a callback, and through the local API);
+  - a device offline;
+  - rounds killed at random points, with restarts;
+  - skewed clocks and odd modification times;
+  - a user acting mid-round;
+  - stale hashes and lost commit replies;
+  - small-edit latency between two running engines (G4.4; measured locally at p50 0.23 s and p95 0.25 s).
+
+  The large-transfer test runs with `DSX_E2E_LARGE_GB`.
+
 ## 2. Transfer engine
 
 ### 2.1 Pipeline

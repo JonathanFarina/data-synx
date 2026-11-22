@@ -8,6 +8,8 @@
     <ProjectReference Include="../DataSynx.Testing/DataSynx.Testing.csproj" />
     <ProjectReference Include="../../src/DataSynx.Transfer/DataSynx.Transfer.csproj" />
     <ProjectReference Include="../../src/DataSynx.Keys/DataSynx.Keys.csproj" />
+    <!-- Aliased: the Agent has its own top-level Program, like the API. -->
+    <ProjectReference Include="../../src/DataSynx.Agent/DataSynx.Agent.csproj" Aliases="agent" />
     <PackageReference Include="Grpc.Net.Client" />
   </ItemGroup>
 </Project>

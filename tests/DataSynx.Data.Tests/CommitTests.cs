@@ -245,10 +245,17 @@ public sealed class CommitTests : IAsyncLifetime
         // Its name was taken meanwhile: restoring in place conflicts; restoring under a new name works.
         var (squatter, _) = await NewFolder(_root, index);
         Assert.Equal(squatter, Conflicted(await Commit(new UndeleteOp(folder, deleted.Seq, null)), 0, CommitConflictReason.NameTaken).Current!.NodeId);
+        var beforeUndelete = (await NamespaceReader.HeadAsync(Db, _account, Ct))!.Seq;
         var back = await Commit(new UndeleteOp(folder, deleted.Seq, Place(_root)));
         Assert.True(back.Committed);
         Assert.Null(back.Nodes[0].DeletedAt);
         Assert.Null((await Node(file)).DeletedAt);
+
+        // The change feed brings the whole subtree back, parents first, each at its own position.
+        var feed = await NamespaceReader.ChangesAsync(Db, _account, beforeUndelete, 10, Ct);
+        Assert.Equal([folder, child, file], feed.Nodes.Select(n => n.NodeId));
+        Assert.Equal(feed.Nodes.Count, feed.Nodes.Select(n => n.Seq).Distinct().Count());
+        Assert.Equal(back.Seq, feed.Nodes.Max(n => n.Seq));
 
         // Something trashed on its own inside a folder stays in trash when the folder is restored.
         var (lone, loneSeq) = await NewFolder(folder);
