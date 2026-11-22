@@ -772,4 +772,12 @@ Newest entry at the bottom. Template:
   - **Two mutants hung the suite** instead of failing it (the refused mass delete re-asked forever). They count as caught, but they're noted.
 - **F-5.14 added to PLAN:** the headless agent host (sign-in, session refresh, run, sign-out), which the M1 run needs on each machine.
 **Open:** the 50 GB run needs about three times that much disk (source, store, destination). Neither this container (~4.5 GB free) nor a GitHub-hosted runner has it, so it goes to Jon with the M1 question.
-**Next:** F-5.14, then a batch run for F-5.12 to F-5.14, then the M1 and 50 GB questions to Jon.
+- **F-5.14 headless agent host**, built (not ticked):
+  - `AgentSignIn`, `AccessTokens`, `AgentHost` and the `datasynx-agent` CLI (signin, run, status, signout).
+  - **Device-name format (D-50):** names sealed under the AMK, with a "pending" byte at login, plus a golden vector.
+  - **Tests:** an MFA sign-in-to-sync-to-sign-out Api test and CLI tests.
+  - **Mutation-checked:** 10 of 11 caught. The device-name padding check survives, and only a key holder can produce bad padding that authenticates.
+  - **Two things found while testing:**
+    - Refresh-token reuse inside the server's grace window returns the successor, so a quick replay isn't a sign-out. That's by design (F-3.3), and the test doesn't assume otherwise.
+    - The Agent's old `Program` (hosting defaults) became the CLI. Client telemetry stays opt-in (F-8.14).
+**Next:** a batch run for F-5.12 to F-5.14, then the M1 and 50 GB questions to Jon.

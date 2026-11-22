@@ -15,6 +15,11 @@ flowchart LR
   - **Server:** `IpcEndpoint` in the agent: Kestrel on `agent.sock` in the agent's data folder (folder 0700, socket 0600) or the pipe `datasynx-agent-<SID>` (ACL for that SID only).
   - **Token:** in `x-dsx-agent-token`, a fresh 32 random bytes at each start, stored in the secret store as `agent-ipc-token`.
   - **`AgentControl`:** what the API shows; the sync engine publishes to it and asks it for the mass-delete decision. It holds the state-database lock the engine shares.
+- **As built (F-5.14), the headless agent:** `datasynx-agent signin | run | status | signout`.
+  - **Sign-in:** password and MFA code come from the terminal. The password is stretched on the device, a new device key pair is registered with a signed proof, the account keys are unlocked, the device name is sealed (D-50), and the session is saved by `SessionStore`.
+  - **Run:** loads the session, unlocks the keys from the OS secret store, and refreshes the access token ahead of expiry with a device-signed proof, saving each new single-use refresh token at once. It runs the sync engine on the folder with the local API beside it. A refused refresh means signed out.
+  - **Data folder:** the user's application-data folder (`~/Library/Application Support/DataSynx`, `%LOCALAPPDATA%\DataSynx`) holds `session.json`, `state-<account>.db` and the socket.
+  - **Platforms:** device secrets are kept only where the OS protects them (G1.6), so the agent signs in and runs on macOS and Windows only.
 - **About 95% of the code is shared .NET.** Platform-specific code sits behind small interfaces: `IFileSystemWatcher`, `IFileIdentity`, `ISecretStore`, `IPowerAndNetworkState`, `ILoginItem`, `IShellIntegration`.
 
 ## 2. UI scope (shared Avalonia app)

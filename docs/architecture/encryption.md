@@ -150,6 +150,12 @@ AAD = version ‖ "dsx/wrap/v1" ‖ 0x00 ‖ purpose(1) ‖ subjectId(16) ‖ ge
 **Password keys:** `stretched = Argon2id(NFC(password), salt16, params, 64 bytes)`, `AuthKey = HKDF(stretched, "dsx/auth/v1")`, `PasswordKEK = HKDF(stretched, "dsx/kek/v1")`.
 **Recovery key:** 256 random bits shown as 24 BIP39 English words (8-bit SHA-256 checksum). `RecoveryKEK = HKDF(entropy, "dsx/rkek/v1" ‖ 0x00 ‖ accountId)`.
 **Device approval seal v1:** `version(1) ‖ ephemeralPub(32) ‖ nonce(12) ‖ ciphertext(32) ‖ tag(16)` (93 bytes). Key = `HKDF(X25519(ephemeral, devicePub), salt = ephemeralPub ‖ devicePub, "dsx/device/approval/v1" ‖ 0x00 ‖ accountId)`. AAD = `version ‖ "dsx/device/approval/v1" ‖ 0x00 ‖ accountId ‖ devicePub`.
+**Device name seal v1** (`DataSynx.Keys.DeviceNames`, D-50): `version(1) ‖ nonce(12) ‖ ciphertext ‖ tag(16)`.
+- **Key:** `HKDF(AMK, "dsx/device/name/v1" ‖ 0x00 ‖ accountId)`.
+- **AAD:** `version ‖ "dsx/device/name/v1" ‖ 0x00 ‖ accountId ‖ deviceId`.
+- **Plaintext:** the NFC name in UTF-8 (1–255 bytes) ‖ `0x80` ‖ zeros to a multiple of 32.
+
+The AMK isn't known before sign-in, so a new device registers the one byte `0x00` ("pending"), then seals its name with `RenameDevice` once it has unlocked the account.
 
 All of these are covered by golden vectors from an independent Python reference (`tests/DataSynx.Keys.Tests/golden/keys_reference.py`).
 

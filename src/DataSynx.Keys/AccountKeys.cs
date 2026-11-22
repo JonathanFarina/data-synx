@@ -234,6 +234,13 @@ public sealed class AccountKeys : IDisposable
     /// <summary>Seals the AMK to a new device's X25519 public key (device approval without a password).</summary>
     public byte[] ApproveDevice(ReadOnlySpan<byte> devicePublicKey) => DeviceApproval.Seal(_amk, AccountId, devicePublicKey);
 
+    /// <summary>Seals a device's name so only this account's devices can read it (<see cref="DeviceNames"/>).</summary>
+    public byte[] SealDeviceName(Guid deviceId, string name) => DeviceNames.Seal(_amk, AccountId, deviceId, name);
+
+    /// <summary>Opens a device's sealed name; null for a device that hasn't named itself yet (<see cref="DeviceNames.Pending"/>).</summary>
+    /// <exception cref="InvalidDataException">Not sealed for this account and device, or tampered.</exception>
+    public string? OpenDeviceName(Guid deviceId, ReadOnlySpan<byte> sealedName) => DeviceNames.Open(_amk, AccountId, deviceId, sealedName);
+
     /// <summary>
     /// Re-keys the root folder (e.g. after revoking a device): a new root key one generation later,
     /// wrapped by the AMK. The caller re-wraps the root's direct children with <see cref="NodeKey.WrapChild"/>.

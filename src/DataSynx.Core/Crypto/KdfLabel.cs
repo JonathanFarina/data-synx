@@ -91,6 +91,9 @@ public static class KdfLabels
     /// <summary>Key approving a new device (AMK sealed to the device's X25519 key).</summary>
     public static readonly KdfLabel DeviceApproval = new("dsx/device/approval/v1");
 
+    /// <summary>Device-name sealing key (from the account master key).</summary>
+    public static readonly KdfLabel DeviceName = new("dsx/device/name/v1");
+
     /// <summary>Public-link key-encryption key (from the link secret).</summary>
     public static readonly KdfLabel LinkKek = new("dsx/link/kek/v1");
 
@@ -107,6 +110,6 @@ public static class KdfLabels
     public static IReadOnlyList<KdfLabel> All { get; } =
     [
         Auth, PasswordKek, RecoveryKek, FileContent, FileChunkId, FileManifest, FileVersionMac, Chunk,
-        FolderName, FolderNameIndex, ShareSeal, DeviceApproval, LinkKek, LinkAuth, LinkPassword, ServerStoreCredentials,
+        FolderName, FolderNameIndex, ShareSeal, DeviceApproval, DeviceName, LinkKek, LinkAuth, LinkPassword, ServerStoreCredentials,
     ];
 }

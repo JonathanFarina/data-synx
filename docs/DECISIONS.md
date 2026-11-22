@@ -274,3 +274,9 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Why:** each full run costs about 30–40 billed minutes (macOS counts ten times, Windows twice), and almost every Phase 5 item is platform-sensitive. One run per item would spend the most minutes for the least extra assurance.
 **Rejected:** a separate run to close Phase 4 now (an extra run with nothing platform-specific in it); one run per item (most minutes); asking before every run (Jon chose batching as the standing rule).
 **Consequences:** some built items stay unticked until their batch's run. If a run fails on macOS or Windows, it's fixed before anything else (a red `main` rule for that batch) and the run is repeated.
+
+### D-50 Device names are sealed under the account master key, registered as "pending" first
+**Decision (Claude, 2026-11-22, F-5.14):** a device's name is sealed with AES-256-GCM under `HKDF(AMK, "dsx/device/name/v1", accountId)`, bound to the account and device IDs (encryption.md §4.6). Login needs `enc_name` before the client has the AMK, so a new device registers the single byte `0x00` ("pending") and seals its real name with `RenameDevice` straight after unlocking.
+**Why:** only the account's own devices should read the names, and every one of them has the AMK. Binding the device ID stops the server moving a name to another device.
+**Rejected:** a key from the password (names would break on every password change); a key from the device's own key pair (no other device could read the name); a format with no "pending" state (the first login would have to send a meaningless sealed value).
+**Consequences:** a device list shows a pending device as unnamed until it seals its name. A golden vector from the Python reference covers the format.

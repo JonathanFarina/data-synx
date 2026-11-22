@@ -89,6 +89,33 @@ public sealed class KeyFormatGoldenTests
     }
 
     [Fact]
+    public void Reference_device_name_opens_only_for_its_device_and_account()
+    {
+        var d = G.GetProperty("deviceName");
+        using var amk = SecretBytes.CopyOf(G.Hex("amk"));
+        var device = Guid.Parse(d.GetProperty("deviceId").GetString()!);
+        var sealedName = d.Hex("sealed");
+        Assert.Equal(d.GetProperty("name").GetString(), DeviceNames.Open(amk, Account, device, sealedName));
+        Assert.Throws<InvalidDataException>(() => DeviceNames.Open(amk, Account, Guid.CreateVersion7(), sealedName));
+        Assert.Throws<InvalidDataException>(() => DeviceNames.Open(amk, Guid.CreateVersion7(), device, sealedName));
+
+        // Sealing here opens with the same rules; the length only shows in 32-byte steps.
+        var mine = DeviceNames.Seal(amk, Account, device, "Cafe\u0301 laptop");
+        Assert.Equal("Café laptop", DeviceNames.Open(amk, Account, device, mine));
+        Assert.Equal(DeviceNames.Seal(amk, Account, device, "a").Length, DeviceNames.Seal(amk, Account, device, new string('b', 31)).Length);
+        Assert.NotEqual(DeviceNames.Seal(amk, Account, device, new string('b', 31)).Length, DeviceNames.Seal(amk, Account, device, new string('b', 32)).Length);
+        mine[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => DeviceNames.Open(amk, Account, device, mine));
+        Assert.Throws<ArgumentException>(() => DeviceNames.Seal(amk, Account, device, string.Empty));
+        Assert.Throws<ArgumentException>(() => DeviceNames.Seal(amk, Account, device, new string('x', DeviceNames.MaxNameBytes + 1)));
+
+        // A device that hasn't named itself yet.
+        Assert.True(DeviceNames.IsPending(DeviceNames.Pending));
+        Assert.Null(DeviceNames.Open(amk, Account, device, DeviceNames.Pending));
+        Assert.Throws<InvalidDataException>(() => DeviceNames.Open(amk, Account, device, [2, .. sealedName[1..]]));
+    }
+
+    [Fact]
     public void Identity_public_key_matches_reference()
     {
         using var priv = SecretBytes.CopyOf(G.Hex("identityAgreementPrivate"));

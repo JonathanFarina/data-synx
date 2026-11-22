@@ -93,6 +93,16 @@ aad = bytes([1]) + b"dsx/device/approval/v1\x00" + acct + device_pub
 nonce = seq(0x90, 12)
 sealed = bytes([1]) + eph_pub + nonce + AESGCM(k).encrypt(nonce, amk, aad)
 
+# --- Device name seal v1: version(1) || nonce(12) || ct || tag; key = HKDF(AMK, "dsx/device/name/v1", context = accountId)
+# plaintext = UTF-8 NFC name || 0x80 || zeros to a multiple of 32; AAD = version || "dsx/device/name/v1" || 0x00 || accountId || deviceId
+device_id = gid("018f2c1e-7a3b-7c4d-8e5f-0123456789cd")
+device_name = "Jon\u2019s MacBook Pro \u00e9"
+name_bytes = device_name.encode("utf-8")
+padded = name_bytes + b"\x80" + bytes((len(name_bytes) // 32 + 1) * 32 - len(name_bytes) - 1)
+name_nonce = seq(0xA0, 12)
+name_aad = bytes([1]) + b"dsx/device/name/v1\x00" + acct + device_id
+sealed_name = bytes([1]) + name_nonce + AESGCM(hkdf(amk, "dsx/device/name/v1", acct)).encrypt(name_nonce, padded, name_aad)
+
 print(json.dumps({
     "format": "DataSynx keys v1",
     "accountId": account,
@@ -103,4 +113,5 @@ print(json.dumps({
     "wraps": wraps,
     "nodes": nodes,
     "deviceApproval": {"devicePrivate": h(seq(0x30, 32)), "devicePublic": h(device_pub), "sealed": h(sealed), "amk": h(amk)},
+    "deviceName": {"deviceId": str(uuid.UUID(bytes=device_id)), "name": device_name, "sealed": h(sealed_name)},
 }, indent=1))

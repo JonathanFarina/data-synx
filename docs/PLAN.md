@@ -296,6 +296,14 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Still to do:** the 50 GB run needs a machine with room for it (open question). The M1 run against staging and real cloud storage needs Jon's go-ahead, and the headless host (F-5.14).
 - [ ] **F-5.14 Headless agent host** · deps: F-5.12, F-5.13
   - `datasynx-agent` signs in (password, MFA), keeps the session (`SessionStore`, refreshed access tokens, rotated refresh token), runs the engine and the local API on a chosen folder, and signs out. This is what runs on each machine for the M1 run.
+  - *Status (Session 39):* built; proven on Linux where it can be (not ticked):
+    - **`AgentSignIn`:** pre-login, the password stretched on the device, a new device key pair with a signed proof, MFA, account keys unlocked, the device name sealed (`DeviceNames`, D-50), and the session saved. Sign-out ends the server session and clears everything locally.
+    - **`AccessTokens`:** refreshes ahead of expiry with the device proof and saves each new refresh token at once. A refused refresh ends the session.
+    - **`AgentHost`:** session → keys → engine (with scheduler and bandwidth caps) → local API, until stopped or signed out.
+    - **CLI:** `signin`, `run`, `status`, `signout`.
+    - **Tests:** an Api test of an MFA sign-in, the readable device name, session reload and refresh, a running host syncing with another device, and sign-out; CLI tests; a device-name golden vector against the Python reference.
+    - **Mutation-checked:** 10 of 11 caught. The survivor is the device-name padding check, which only matters for a blob sealed by a key holder (authentication fails first for anyone else).
+    - **Platforms:** it runs only where device secrets are OS-protected (macOS, Windows), so the full run needs the batch run.
 
 ## Phase 6 — Sharing & public links
 

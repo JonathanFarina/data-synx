@@ -3,6 +3,7 @@ extern alias agent;
 using System.Security.Cryptography;
 using agent::DataSynx.Agent.Engine;
 using agent::DataSynx.Agent.Ipc;
+using DataSynx.Protocol.Account.V1;
 using DataSynx.Protocol.Namespace.V1;
 using DataSynx.Protocol.Transfer.V1;
 using DataSynx.Sync.Local;
@@ -182,11 +183,11 @@ public sealed partial class SignInTests
 
     /// <summary>Signs a new device in to <paramref name="a"/> and sets up its engine.</summary>
     private async Task<SyncDevice> DeviceAsync(TestAccount a, string name, TimeProvider? time = null,
-        Func<MassDeleteVerdict, CancellationToken, Task<bool>>? confirm = null, bool withControl = false)
+        Func<MassDeleteVerdict, CancellationToken, Task<bool>>? confirm = null, bool withControl = false, Session? session = null)
     {
         var dir = Path.Combine(Path.GetTempPath(), "dsx-sync-" + Guid.NewGuid().ToString("N"));
         _cleanupDirectories.Add(dir);
-        var session = (await LoginAsync(a, NewDevice())).Session;
+        session ??= (await LoginAsync(a, NewDevice())).Session;
         var device = new SyncDevice(dir, name, a, Bearer(session.AccessToken), _factory.Server.CreateHandler(), _factory.Server.BaseAddress, time, confirm, withControl);
         return device;
     }
