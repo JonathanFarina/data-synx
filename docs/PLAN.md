@@ -228,7 +228,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
       - an end-to-end test against the real API and a file-system store (commit accepted, content decrypted back, an identical second version uploads nothing);
       - memory under 300 MB uploading 2 GiB in CI, and 8 GiB and 50 GiB by hand (`DSX_UPLOAD_MEMORY_GB`).
     - Proven on Linux, macOS and Windows in CI run 45058851152 (Session 39).
-- [ ] **F-5.6 Download pipeline** · deps: F-5.5
+- [x] **F-5.6 Download pipeline** · deps: F-5.5
   - *Status (Session 39):* built and proven on Linux:
     - `DownloadPipeline` (manifest and pages, batched range tickets, parallel ranged GETs streamed through per-worker buffers, envelope authentication, decompression, chunk-ID check, positional writes into a sparse temporary file with repeats fetched once, then the whole-file BLAKE3 against the manifest; nothing is left behind on failure; `ReplaceAtomically` swaps it in);
     - `GrpcDownloadApi`.
@@ -237,8 +237,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
       - each verification layer on its own (tampering, a correctly sealed envelope over the wrong content, a manifest sealed over the wrong hash, a chunk missing from the tickets, another file's keys);
       - the atomic swap;
       - the end-to-end test now downloads through the real API too.
-    - Waiting for the next macOS/Windows batch run (D-49).
-- [ ] **F-5.7 Transfer scheduler** · deps: F-5.5, F-5.6
+    - Proven on Linux, macOS and Windows in CI run 45067303047 (Session 39).
+- [x] **F-5.7 Transfer scheduler** · deps: F-5.5, F-5.6
   - At least 90% of available link throughput on a shaped 1 Gbps link. Small-file sync unaffected by a concurrent 20 GB transfer.
   - *Status (Session 39):* built and proven on Linux:
     - `TransferScheduler` (AIMD bulk concurrency 4–16 with a 5% step rule, halving on congestion via the executor's `OnCongestion`, interactive slots bulk can't take, borrowing, interactive-first dispatch, pause and resume);
@@ -246,7 +246,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - both pipelines take one slot per transfer.
     - On a simulated shaped link (shared capacity, 20 ms RTT, a per-connection cap of an eighth of the link): uploads reach at least 90% of the link, and small-file p95 stays within 100 ms of the idle link while a saturating bulk transfer runs.
     - The link is scaled from 1 Gbps (64 MiB/s, 8 connections needed) and the bulk transfer is unbounded in the test, so the runs take seconds. A run on a real shaped 1 Gbps line belongs in the F-5.13 suite.
-    - Waiting for the next macOS/Windows batch run (D-49).
+    - Proven on Linux, macOS and Windows in CI run 45067303047 (Session 39).
 - [ ] **F-5.8 Resume after crash / network loss** · deps: F-5.7
   - *Status (Session 39):* built and proven on Linux:
     - **Uploads:** an interrupted upload run again sends only what the server is still missing (the server is the source of truth), redoing at most the packs that were in flight; expired pack tickets are renewed.

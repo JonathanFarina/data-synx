@@ -725,4 +725,5 @@ Newest entry at the bottom. Template:
   - **Fake store:** outage and expired-ticket knobs.
   - **Tests:** interrupted upload and download with bounded rework; stale and wrong records; expired tickets; a fault-injection loop of repeated outages.
   - **Mutation-checked:** 9 of 11 caught. Two are equivalent: the size check (the size is in the header too) and the pack rewind (an expired ticket is refused before any body is read). The stale-record test first survived because the two versions shared no chunks; the versions now share chunks at shifted offsets.
-**Next:** when batch run 45067303047 (F-5.6, F-5.7) is green, tick them. Then F-5.9 conflicts and safety rails.
+**Batch run 45067303047** (commit d357c12, F-5.6 and F-5.7) passed on Linux, macOS and Windows: F-5.6 and F-5.7 are ticked. F-5.8 goes in the next batch.
+**Next:** F-5.9 conflicts and safety rails.
