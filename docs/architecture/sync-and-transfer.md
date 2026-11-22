@@ -28,6 +28,18 @@ The **planner** diffs Local vs Synced and Remote vs Synced per node and emits op
 | deleted | changed | resurrect: remote edit wins, file is re-downloaded |
 | changed | deleted | resurrect: local edit is re-uploaded |
 
+**How the planner resolves the rest** (`DataSynx.Sync.Planning`, F-5.4):
+- **Placement and content are merged separately.** A rename on one side and an edit on the other both survive. When both sides moved a node, the remote placement wins (only a placement is lost, never content).
+- **Folders survive if anything inside them must.** A folder deleted on one side is kept (restored from the server, or re-created as a new node) if it holds an edit, a new file, or something left unsynced (an unhashed file, an unconfirmed watcher hint, a symlink).
+- **Collisions and cycles.** Moves that would form a cycle fall back to the remote placement. Names that collide case-insensitively (as the server's `nameIndex` compares them) are resolved by renaming the local side to a conflicted copy, numbered if needed.
+- **Local operations carry what they expect to find**, so a change made after the plan never gets overwritten. They run in a fixed order:
+  1. moves through temporary `.dsx-move-*` names, deepest first;
+  2. trash of unchanged content;
+  3. final placements and new folders, shallowest first;
+  4. downloads.
+- **Remote operations form one commit with at most one operation per node**, because each operation gets its own journal position. Deletes come first so the names they free can be reused, but a folder is never deleted while something in it still has to move out. Creates and moves follow, parents first, never into their own subtree. Swaps that deadlock step one node aside under a temporary name, and the rest follows next round.
+- **The merge base moves forward per node** (`MergeBase.Reconcile`) as soon as Local and Remote agree, after every operation. Later changes are therefore measured against what both sides last had.
+
 This model is the industry-standard approach for sync engines (it's how Dropbox's rewritten "Nucleus" engine works). It makes sync **convergent and restart-safe**: after a crash the planner re-derives what's left from the three trees, with no fragile in-memory state.
 
 ### 1.3 Commit protocol (optimistic concurrency)

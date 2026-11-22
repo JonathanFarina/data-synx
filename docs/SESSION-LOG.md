@@ -644,5 +644,22 @@ Newest entry at the bottom. Template:
 **Problems found and fixed:**
 - NTFS and Linux don't normalise names, so an entry recorded in NFC couldn't be found again under its NFD spelling. The folder walk now carries on-disk paths, and `LocalNames.Resolve` maps NFC paths back to the on-disk spelling.
 - The watcher dropped names starting with `..`.
-**Next:** F-5.4 planner (deps F-5.1 ✓). Cross-platform batch after one to three more items.
-
+**Built later in the session (waiting for the next batch run, not ticked):**
+- **F-5.4 planner** (`DataSynx.Sync.Planning`).
+  - **`SyncPlanner.Plan`** works out the merged tree from a consistent snapshot of the three trees (`SyncStateDb.Snapshot`), then the operations that get each side there.
+    - **Merge:** placement and content are merged separately. Same changes are adopted; different content changes keep both, with the local one as a conflicted copy. A delete against an edit keeps the edit, and when both sides move a node the remote placement wins. Folders survive if anything inside must.
+    - **Safety:** cycles fall back to the remote placement, and case-insensitive name collisions rename the local side. Unhashed files, unconfirmed hints and unsupported entries freeze what they touch.
+    - **Local operations** carry what they expect to find, and run in order: temporary moves, trash, placements, downloads.
+    - **Remote operations** form one commit with at most one operation per node: deletes first, then creates and moves parents first. A deadlocked swap steps one node aside under a temporary name.
+  - **`MergeBase`** applies links, agreements and forgotten nodes, and reconciles one node after each operation.
+  - **The model test** (`Model/`) runs two real sync roots with the real scanner and settler, a test executor that checks before touching anything, and an in-memory server with the real commit rules. It interleaves random user operations with sync rounds, including users acting mid-round. Both roots always converge to the server's tree, and no content is lost unless a user deleted or overwrote it having seen it: 12 seeds per run, 400 once.
+  - **Mutation-checked:** 31 of 33 caught. Two are equivalent or defensive: content-local when the hashes already match (the upload is skipped anyway), and the remote cycle check, which depth ordering makes unreachable. Seven needed sharper tests first:
+    - new on both sides with different content;
+    - a same-size, same-mtime replacement;
+    - a touched file against a remote edit;
+    - a remote restore with the same hash;
+    - trashing inside a moving folder;
+    - merge-base forgetting;
+    - the deadlock-break continuation.
+**Problems found and fixed:** the first model runs left temporary `.dsx-move-*` entries behind. A file due for the trash still held a name that another entry was being moved into, so trash now runs right after the temporary moves.
+**Next:** a cross-platform batch run for F-5.3 and F-5.4 (D-49), then F-5.5. F-5.5's deps F-1.7, F-1.8 and F-4.4 are ticked; F-5.5 is the upload pipeline.

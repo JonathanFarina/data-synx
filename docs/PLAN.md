@@ -209,6 +209,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.4 Planner** · deps: F-5.1
   - A model-based test of random operation sequences on two replicas always converges, with no data loss.
+  - *Status (Session 39):* built and proven on Linux:
+    - `SyncPlanner` (per-node three-way merge of placement and content; conflicted copies; delete against edit keeps the edit; folders survive if anything inside must; cycle and case-insensitive collision handling; local operations carry what they expect to find; one commit with at most one operation per node);
+    - `MergeBase` (links, agreements, and per-node reconcile after each operation).
+    - The model test runs random user operations on two real sync roots, interleaved with sync rounds and with users acting mid-round, against an in-memory server with the real commit rules. Both roots always end up matching the server, and no content a user didn't delete or overwrite having seen it is lost: 12 seeds per run, 400 seeds once.
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.5 Upload pipeline** · deps: F-1.7, F-1.8, F-4.4, F-5.4
   - Memory under 300 MB during a 50 GB upload.
 - [ ] **F-5.6 Download pipeline** · deps: F-5.5

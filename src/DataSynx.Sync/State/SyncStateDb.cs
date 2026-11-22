@@ -225,6 +225,34 @@ public sealed class SyncStateDb : IDisposable
     /// <summary>The Local entry known to be this remote node, if any.</summary>
     public LocalEntry? LocalByNode(Guid nodeId) => QueryLocal("WHERE node_id = $n LIMIT 1", ("$n", Bytes(nodeId))).FirstOrDefault();
 
+    /// <summary>
+    /// All three trees, read in one transaction so they're consistent, for the planner. <paramref name="rootId"/> is the
+    /// namespace root (the sync root's node).
+    /// </summary>
+    public Planning.SyncSnapshot Snapshot(Guid rootId)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Active is not null)
+        {
+            throw new InvalidOperationException("Take the snapshot outside a transaction.");
+        }
+
+        using var tx = _connection.BeginTransaction(deferred: true);
+        Active = tx;
+        try
+        {
+            var remote = QueryRemote(string.Empty);
+            var synced = QuerySynced(string.Empty);
+            var local = QueryLocal(string.Empty);
+            tx.Commit();
+            return new Planning.SyncSnapshot(rootId, remote, synced, local);
+        }
+        finally
+        {
+            Active = null;
+        }
+    }
+
     /// <summary>Paths a watcher marked dirty and no scan has confirmed yet.</summary>
     public IReadOnlyList<string> DirtyPaths()
     {
