@@ -557,3 +557,18 @@ Newest entry at the bottom. Template:
 - My first reconcile read the data and took the lock in the same statement. That statement's snapshot predates the lock, so a commit landing in between would have been overwritten. Fixed before testing by locking first, then reading in a new statement.
 - One existing test inserted a usage row that now always exists; it updates it instead.
 **Next:** F-4.9 scrub worker (deps F-4.4 ✓).
+
+## 2026-11-22 — Session 35 (F-4.9, plus fixes to F-4.7/F-4.8)
+**Done:**
+- **F-4.9 ✅** (bae2701; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - `PackScrubber` runs in each maintenance pass. It checks every pack copy in turn for existence, size and index hash, and runs a full SHA-256/MD5 check every 30 days.
+  - Each problem is recorded as one finding (migration 0018), logged as an error (event 4205) and counted on `datasynx.scrub.problems`. A clean check resolves the finding.
+  - Unreachable stores are skipped, never reported as damage.
+  - New runbook section on reading and repairing findings.
+- Mutation-checked: 12 of 13 caught; the survivor (skipping the existence check) is equivalent, since the read that follows reports the object missing too. Pinning the size check needed a grown-object case.
+**Problems found and fixed (in F-4.7/F-4.8 code, committed separately before F-4.9):**
+- While adding the scrub, the GC race test failed twice in roughly ten runs:
+  - **Compaction wrote an empty pack.** It claimed a pack whose last live chunks GC deleted before the copy, and tried to write an empty pack. It now releases the claim and leaves the pack to GC (new test).
+  - **Deadlocks.** Commits, purges, retention, GC and compaction locked overlapping chunk, pack and usage rows in different orders. Nothing was lost, but the aborted side failed. Every writer now locks in one global order (head, nodes, versions, chunks, packs, usage, each by key), and any transaction PostgreSQL still aborts is retried whole.
+  - Afterwards the race test passed 10 runs in a row.
+**Next:** F-4.10 encrypted namespace export for DR (deps F-4.3 ✓).
