@@ -86,6 +86,9 @@ public sealed class UsageMeter(NpgsqlDataSource db, TimeProvider time)
         return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Recomputes every account's usage counters from the data and fixes drift (<see cref="Quotas.ReconcileAsync"/>).</summary>
+    public Task<(int Checked, int Corrected)> ReconcileAsync(CancellationToken cancellationToken) => Quotas.ReconcileAsync(db, time.GetUtcNow(), cancellationToken);
+
     /// <summary>The most recent snapshotted day, or null if there is none.</summary>
     public async Task<DateOnly?> LastSnapshotDayAsync(CancellationToken cancellationToken)
     {

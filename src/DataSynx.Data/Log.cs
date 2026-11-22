@@ -23,6 +23,9 @@ internal static partial class Log
     [LoggerMessage(EventId = 3103, Level = LogLevel.Error, Message = "Usage metering run failed; retrying at the next interval.")]
     public static partial void UsageRunFailed(ILogger logger, Exception exception);
 
+    [LoggerMessage(EventId = 3104, Level = LogLevel.Warning, Message = "The daily reconcile corrected the usage counters of {Accounts} accounts.")]
+    public static partial void UsageReconciled(ILogger logger, int accounts);
+
     [LoggerMessage(EventId = 3201, Level = LogLevel.Information, Message = "Retention sweep removed {Versions} expired versions and purged {Nodes} items from trash.")]
     public static partial void RetentionSwept(ILogger logger, int versions, int nodes);
 

@@ -21,6 +21,23 @@ public sealed class PurgeRefusedException(string message) : Exception(message);
 /// </summary>
 public static class NamespaceHistory
 {
+    /// <summary>
+    /// The tail of a statement that deleted versions (a CTE <c>gone</c> returning <c>account_id, version_id,
+    /// size_bytes</c>): drops their chunks' reference counts, then takes their sizes off each owner's logical usage and
+    /// the stored length of chunks no longer referenced off physical usage (F-4.8). Chunk rows are locked before usage
+    /// rows, as in commits. Usage never goes below zero; the daily reconcile corrects any drift.
+    /// </summary>
+    private const string ReleaseSql = """
+        refs AS (SELECT vc.account_id, vc.chunk_id, count(*) AS n FROM version_chunks vc JOIN gone ON vc.account_id = gone.account_id AND vc.version_id = gone.version_id GROUP BY vc.account_id, vc.chunk_id),
+                 dec AS (UPDATE chunks k SET refcount = k.refcount - refs.n FROM refs WHERE k.account_id = refs.account_id AND k.chunk_id = refs.chunk_id RETURNING k.account_id, k.length, k.refcount),
+                 logical AS (SELECT account_id, sum(size_bytes) AS bytes FROM gone GROUP BY account_id),
+                 physical AS (SELECT account_id, sum(length) AS bytes FROM dec WHERE refcount = 0 GROUP BY account_id),
+                 usage AS (
+                     UPDATE usage_current u SET logical_bytes = greatest(0, u.logical_bytes - logical.bytes),
+                                                physical_bytes = greatest(0, u.physical_bytes - coalesce(physical.bytes, 0)), updated_at = @now
+                     FROM logical LEFT JOIN physical USING (account_id) WHERE u.account_id = logical.account_id)
+        """;
+
     /// <summary>A node's versions, newest first, or null if the account has no such node.</summary>
     public static async Task<VersionPage?> VersionsAsync(NpgsqlDataSource db, Guid accountId, Guid nodeId, int pageSize, (DateTimeOffset CreatedAt, Guid VersionId)? after, CancellationToken cancellationToken)
     {
@@ -160,17 +177,19 @@ public static class NamespaceHistory
             await detach.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        // ...and every version of theirs goes, with its chunk references. (Manifest pages and unreferenced chunks are
-        // left for GC, F-4.7, which deletes the objects too.)
-        await using (var versions = new NpgsqlCommand("""
+        // ...and every version of theirs goes, with its chunk references, and off the owner's usage (F-4.8): their sizes,
+        // and the stored length of chunks nothing references any more. (Manifest pages and unreferenced chunks are left
+        // for GC, F-4.7, which deletes the objects too.)
+        await using (var versions = new NpgsqlCommand($"""
             WITH sub AS (SELECT node_id FROM nodes WHERE account_id = @a AND trashed_by = ANY(@ids)),
-                 gone AS (DELETE FROM versions v USING sub WHERE v.account_id = @a AND v.node_id = sub.node_id RETURNING v.version_id),
-                 refs AS (SELECT vc.chunk_id, count(*) AS n FROM version_chunks vc JOIN gone ON vc.account_id = @a AND vc.version_id = gone.version_id GROUP BY vc.chunk_id)
-            UPDATE chunks k SET refcount = k.refcount - refs.n FROM refs WHERE k.account_id = @a AND k.chunk_id = refs.chunk_id
+                 gone AS (DELETE FROM versions v USING sub WHERE v.account_id = @a AND v.node_id = sub.node_id RETURNING v.account_id, v.version_id, v.size_bytes),
+                 {ReleaseSql}
+            SELECT count(*) FROM gone
             """, c, tx))
         {
             versions.Parameters.AddWithValue("a", accountId);
             versions.Parameters.AddWithValue("ids", distinct);
+            versions.Parameters.AddWithValue("now", now);
             await versions.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
@@ -198,15 +217,14 @@ public static class NamespaceHistory
         await using (var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
         await using (var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
-            await using var cmd = new NpgsqlCommand("""
+            await using var cmd = new NpgsqlCommand($"""
                 WITH due AS (
                     SELECT v.account_id, v.version_id FROM versions v
                     WHERE v.expires_at <= @now
                       AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.account_id = v.account_id AND n.current_version_id = v.version_id)
                     ORDER BY v.expires_at LIMIT @batch FOR UPDATE SKIP LOCKED),
-                gone AS (DELETE FROM versions v USING due WHERE v.account_id = due.account_id AND v.version_id = due.version_id RETURNING v.account_id, v.version_id),
-                refs AS (SELECT vc.account_id, vc.chunk_id, count(*) AS n FROM version_chunks vc JOIN gone ON vc.account_id = gone.account_id AND vc.version_id = gone.version_id GROUP BY vc.account_id, vc.chunk_id),
-                dec AS (UPDATE chunks k SET refcount = k.refcount - refs.n FROM refs WHERE k.account_id = refs.account_id AND k.chunk_id = refs.chunk_id)
+                gone AS (DELETE FROM versions v USING due WHERE v.account_id = due.account_id AND v.version_id = due.version_id RETURNING v.account_id, v.version_id, v.size_bytes),
+                {ReleaseSql}
                 SELECT count(*) FROM gone
                 """, c, tx);
             cmd.Parameters.AddWithValue("now", now);

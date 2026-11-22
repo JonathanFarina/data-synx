@@ -103,6 +103,63 @@ public static class Quotas
         return status;
     }
 
+    /// <summary>
+    /// Recomputes every account's usage from the data (logical: the sum of its versions' sizes; physical: the stored
+    /// length of its referenced chunks) and corrects counters that drifted (F-4.8). Each account is corrected under its
+    /// usage row's lock, from values read under that lock, so commits running meanwhile aren't lost.
+    /// </summary>
+    /// <returns>Accounts checked, and those whose counters were wrong.</returns>
+    public static async Task<(int Checked, int Corrected)> ReconcileAsync(NpgsqlDataSource db, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var accounts = new List<Guid>();
+        await using (var list = db.CreateCommand("SELECT id FROM accounts ORDER BY id"))
+        await using (var r = await list.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                accounts.Add(r.GetGuid(0));
+            }
+        }
+
+        var corrected = 0;
+        foreach (var account in accounts)
+        {
+            await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using (var ensure = new NpgsqlCommand("INSERT INTO usage_current (account_id) VALUES (@a) ON CONFLICT (account_id) DO NOTHING", c, tx))
+            {
+                ensure.Parameters.AddWithValue("a", account);
+                await ensure.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // Lock first, then read in a new statement: its snapshot then includes every change committed before the lock
+            // was granted, and changes still in flight apply their own deltas after this, under the same lock.
+            await using (var lockRow = new NpgsqlCommand("SELECT 1 FROM usage_current WHERE account_id = @a FOR UPDATE", c, tx))
+            {
+                lockRow.Parameters.AddWithValue("a", account);
+                await lockRow.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using (var fix = new NpgsqlCommand("""
+                WITH actual AS (
+                    SELECT coalesce((SELECT sum(size_bytes) FROM versions WHERE account_id = @a), 0)::bigint AS logical,
+                           coalesce((SELECT sum(length) FROM chunks WHERE account_id = @a AND refcount > 0), 0)::bigint AS physical)
+                UPDATE usage_current u SET logical_bytes = actual.logical, physical_bytes = actual.physical, updated_at = @now
+                FROM actual WHERE u.account_id = @a AND (u.logical_bytes, u.physical_bytes) IS DISTINCT FROM (actual.logical, actual.physical)
+                """, c, tx))
+            {
+                fix.Parameters.AddWithValue("a", account);
+                fix.Parameters.AddWithValue("now", now);
+                corrected += await fix.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return (accounts.Count, corrected);
+    }
+
     internal static Tier ReadTier(NpgsqlDataReader r, int at) => new(
         r.GetString(at), r.GetString(at + 1), r.IsDBNull(at + 2) ? null : r.GetInt64(at + 2), (QuotaBasis)r.GetInt16(at + 3),
         r.IsDBNull(at + 4) ? null : r.GetInt64(at + 4), r.GetInt32(at + 5));

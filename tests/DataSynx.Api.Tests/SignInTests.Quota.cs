@@ -19,7 +19,7 @@ public sealed partial class SignInTests
         Assert.Equal(("default", "Default", 50UL << 30, Protocol.Account.V1.QuotaBasis.Physical, 0UL, 30u), (fresh.TierId, fresh.TierName, fresh.QuotaBytes, fresh.QuotaBasis, fresh.UsedBytes, fresh.VersionRetentionDays));
         Assert.False(fresh.HasMaxFileBytes);
 
-        await Exec("INSERT INTO usage_current (account_id, logical_bytes, physical_bytes) VALUES (@a, 5000, 1200)", ("a", a.AccountId));
+        await Exec("UPDATE usage_current SET logical_bytes = 5000, physical_bytes = 1200 WHERE account_id = @a", ("a", a.AccountId));
         await Exec("UPDATE accounts SET quota_bytes_override = 2000 WHERE id = @a", ("a", a.AccountId));
         var meter = _factory.Services.GetRequiredService<UsageMeter>();
         await meter.RecordTransferAsync(a.AccountId, 300, 40, 9, Ct);

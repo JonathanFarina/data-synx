@@ -1,6 +1,7 @@
 using DataSynx.Api.Accounts;
 using DataSynx.Core.Crypto;
 using DataSynx.Data.Transfers;
+using DataSynx.Data.Usage;
 using DataSynx.Protocol.Namespace.V1;
 using DataSynx.Protocol.Transfer.V1;
 using DataSynx.Storage.Registry;
@@ -64,6 +65,11 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
         if (request.Packs.Count > 0 || request.ManifestPages.Count > 0)
         {
             var writeStore = await Run(() => transfers.WriteStoreAsync(account, ct)).ConfigureAwait(false);
+
+            // An early quota check (F-4.8), before anything is uploaded: the bytes of the packs ticketed here must fit
+            // (on a logical-basis plan, the account must have room left at all). Commit checks again, exactly.
+            var quota = request.Packs.Count > 0 ? await Quotas.StatusAsync(db, account, ct).ConfigureAwait(false) : null;
+            long ticketed = 0;
             foreach (var plan in request.Packs)
             {
                 var ids = plan.ChunkIds.Select(ChunkId).ToList();
@@ -89,6 +95,12 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
                 if (pack.Stored)
                 {
                     continue;
+                }
+
+                ticketed += pack.Length;
+                if (quota is { QuotaBytes: { } limit } && (quota.Tier.QuotaBasis == QuotaBasis.Physical ? quota.PhysicalBytes + ticketed > limit : quota.LogicalBytes >= limit))
+                {
+                    throw new RpcException(new Status(StatusCode.ResourceExhausted, "This upload would take you over your storage quota. Free up space or ask for more."));
                 }
 
                 var store = await Run(() => transfers.StoreAsync(pack.StoreId, ct)).ConfigureAwait(false);

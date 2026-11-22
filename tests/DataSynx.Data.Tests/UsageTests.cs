@@ -215,6 +215,27 @@ public sealed class UsageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_snapshot_service_reconciles_the_counters_once_a_day_before_snapshotting()
+    {
+        var a = await Account(createdAt: _time.GetUtcNow().AddYears(-1));
+        await SetUsage(a, 500, 400); // drifted: the account stores nothing
+        var service = new UsageSnapshotService(_meter, new UsageSnapshotOptions(), _time, NullLogger<UsageSnapshotService>.Instance);
+
+        _ = await service.RunOnceAsync(Ct);
+        Assert.Equal((0L, 0L), ((await Rows(_meter.Today.AddDays(-1)))[a].Logical, (await Rows(_meter.Today.AddDays(-1)))[a].Physical));
+
+        // Later the same day: no new day to snapshot, so no second reconcile.
+        await SetUsage(a, 7, 7);
+        _ = await service.RunOnceAsync(Ct);
+        Assert.Equal(7L, (await Quotas.StatusAsync(_db.DataSource, a, Ct)).LogicalBytes);
+
+        // The next day reconciles again.
+        _time.Advance(TimeSpan.FromDays(1));
+        _ = await service.RunOnceAsync(Ct);
+        Assert.Equal(0L, (await Quotas.StatusAsync(_db.DataSource, a, Ct)).LogicalBytes);
+    }
+
+    [Fact]
     public async Task Usage_exports_as_csv_and_json()
     {
         var a = Guid.Parse("01900000-0000-7000-8000-000000000001");

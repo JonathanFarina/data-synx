@@ -50,6 +50,8 @@ public sealed class GcRaceTests : IAsyncLifetime
                 ("a", account), ("v", version), ("c", subset), ("n", (long)subset.Length), ("d", NamespaceCommitter.ChunkSetDigest(subset)));
         }
 
+        // The setup wrote rows directly; from here on, usage counters must follow every change exactly (F-4.8).
+        await Data.Usage.Quotas.ReconcileAsync(db, DateTimeOffset.UtcNow, Ct);
         var stop = Stopwatch.StartNew();
         var duration = TimeSpan.FromSeconds(6);
         var stats = new int[6]; // commits, conflicts, purges, swept versions, chunks collected, compactions
@@ -184,6 +186,7 @@ public sealed class GcRaceTests : IAsyncLifetime
         }
 
         Assert.NotEmpty(live);
+        Assert.Equal(0, (await Data.Usage.Quotas.ReconcileAsync(db, DateTimeOffset.UtcNow, Ct)).Corrected); // usage counters exact after the race
         foreach (var chunk in live)
         {
             var stored = await _h.ReadChunkAsync(chunk);

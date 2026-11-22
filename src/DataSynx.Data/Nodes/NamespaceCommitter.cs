@@ -1,5 +1,6 @@
 using DataSynx.Core.Crypto;
 using DataSynx.Core.Formats;
+using DataSynx.Data.Usage;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -74,6 +75,9 @@ public enum CommitConflictReason
 
     /// <summary>The version's chunks or manifest pages aren't all uploaded, or don't match what it declares.</summary>
     UploadIncomplete = 7,
+
+    /// <summary>The version is larger than the owner's plan allows, or would take the owner over quota (F-4.8).</summary>
+    QuotaExceeded = 8,
 }
 
 /// <summary>An operation that conflicts, with the node's current state if there is one.</summary>
@@ -244,9 +248,9 @@ public static class NamespaceCommitter
             }
 
             var seq = await JournalAsync(new JournalEntry(JournalOp.Create, op.NodeId, op.Version.VersionId)).ConfigureAwait(false);
-            if (!await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false))
+            if (await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false) is { } refused)
             {
-                return Conflict(CommitConflictReason.UploadIncomplete);
+                return Conflict(refused);
             }
 
             await using var cmd = Command("INSERT INTO nodes (account_id, node_id, parent_id, kind, enc_name, name_index, wrapped_key, current_version_id, seq, created_at) VALUES (@a, @n, @p, 2, @name, @idx, @key, @v, @seq, @now)");
@@ -275,9 +279,9 @@ public static class NamespaceCommitter
             }
 
             var seq = await JournalAsync(new JournalEntry(JournalOp.Update, op.NodeId, op.Version.VersionId)).ConfigureAwait(false);
-            if (!await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false))
+            if (await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false) is { } refused)
             {
-                return Conflict(CommitConflictReason.UploadIncomplete, n.NodeId);
+                return Conflict(refused, n.NodeId);
             }
 
             // The superseded version stays in history for the tier's retention period (D-25, D-44).
@@ -708,12 +712,19 @@ public static class NamespaceCommitter
         }
 
         /// <summary>
-        /// Records the version and takes its chunk references. Returns false (the commit must not proceed) if a chunk it
-        /// needs is no longer there: garbage collection (F-4.7) deletes unreferenced chunks concurrently, and whichever of
-        /// the two locks a chunk row first wins. GC only deletes rows still unreferenced once it holds the lock, and a
-        /// reference taken here only counts rows that still exist.
+        /// Records the version, takes its chunk references and charges it to the owner's usage. Returns why the commit
+        /// must not proceed, if it mustn't:
+        /// <list type="bullet">
+        /// <item><see cref="CommitConflictReason.UploadIncomplete"/>: a chunk it needs is no longer there. Garbage
+        /// collection (F-4.7) deletes unreferenced chunks concurrently, and whichever of the two locks a chunk row first
+        /// wins: GC only deletes rows still unreferenced once it holds the lock, and a reference taken here only counts
+        /// rows that still exist.</item>
+        /// <item><see cref="CommitConflictReason.QuotaExceeded"/>: the version is larger than the plan allows, or would
+        /// take the owner over quota (F-4.8). Checked last, under the usage row's lock, once the bytes it adds are known
+        /// (chunks are locked before usage everywhere, so this never deadlocks with retention).</item>
+        /// </list>
         /// </summary>
-        private async Task<bool> InsertVersionAsync(Guid nodeId, NewVersionSpec v)
+        private async Task<CommitConflictReason?> InsertVersionAsync(Guid nodeId, NewVersionSpec v)
         {
             await using (var cmd = Command("""
                 INSERT INTO versions (account_id, version_id, node_id, base_version_id, size_bytes, stored_bytes, manifest_hash, manifest_root, manifest_pages,
@@ -751,11 +762,12 @@ public static class NamespaceCommitter
 
             if (referenced != v.ChunkCount)
             {
-                return false; // the source version went (retention) between the check and here
+                return CommitConflictReason.UploadIncomplete; // the source version went (retention) between the check and here
             }
 
             // Reference counts change in the same transaction. Chunks no version referenced before are the bytes this
             // version adds to storage.
+            long addedBytes;
             await using (var added = Command("""
                 SELECT coalesce(sum(k.length) FILTER (WHERE k.refcount = 0), 0)::bigint FROM chunks k
                 JOIN version_chunks vc ON vc.account_id = k.account_id AND vc.chunk_id = k.chunk_id
@@ -763,7 +775,7 @@ public static class NamespaceCommitter
                 """))
             {
                 added.Parameters.AddWithValue("v", v.VersionId);
-                var bytes = (long)(await added.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+                var bytes = addedBytes = (long)(await added.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
                 await using var stored = Command("UPDATE versions SET stored_bytes = @b WHERE account_id = @a AND version_id = @v");
                 stored.Parameters.AddWithValue("b", bytes);
                 stored.Parameters.AddWithValue("v", v.VersionId);
@@ -775,8 +787,25 @@ public static class NamespaceCommitter
                 refs.Parameters.AddWithValue("v", v.VersionId);
                 if (await refs.ExecuteNonQueryAsync(ct).ConfigureAwait(false) != referenced)
                 {
-                    return false; // a chunk was collected in the meantime
+                    return CommitConflictReason.UploadIncomplete; // a chunk was collected in the meantime
                 }
+            }
+
+            try
+            {
+                await Quotas.EnsureFitsAsync(c, tx, account, v.SizeBytes, addedBytes, v.SizeBytes, ct).ConfigureAwait(false);
+            }
+            catch (QuotaExceededException)
+            {
+                return CommitConflictReason.QuotaExceeded;
+            }
+
+            await using (var usage = Command("UPDATE usage_current SET logical_bytes = logical_bytes + @l, physical_bytes = physical_bytes + @p, updated_at = @now WHERE account_id = @a"))
+            {
+                usage.Parameters.AddWithValue("l", v.SizeBytes);
+                usage.Parameters.AddWithValue("p", addedBytes);
+                usage.Parameters.AddWithValue("now", now);
+                await usage.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
             if (v.UploadId is { } done)
@@ -787,7 +816,7 @@ public static class NamespaceCommitter
                 await close.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
-            return true;
+            return null;
         }
 
         // ---- Helpers ----
