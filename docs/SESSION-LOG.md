@@ -702,4 +702,5 @@ Newest entry at the bottom. Template:
     - a manifest sealed over the wrong hash (file hash);
     - a chunk left out of the tickets.
   - **The end-to-end test** now also downloads through the real API and swaps the file in.
-**Next:** when the batch run for F-5.3 to F-5.5 is green, tick them. Then F-5.7 transfer scheduler.
+**Batch run 45058851152** (commit d72d9ff, F-5.3 to F-5.5) passed on Linux, macOS and Windows: F-5.3, F-5.4 and F-5.5 are ticked. F-5.6 goes in the next batch.
+**Next:** F-5.7 transfer scheduler (deps F-5.5 ✓, F-5.6 built).
