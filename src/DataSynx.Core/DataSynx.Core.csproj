@@ -3,6 +3,7 @@
   <ItemGroup>
     <PackageReference Include="Blake3" />
     <PackageReference Include="NSec.Cryptography" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="ZstdSharp.Port" />
   </ItemGroup>
   <ItemGroup>

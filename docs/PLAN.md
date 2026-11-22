@@ -195,6 +195,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Status (Session 37):* built and proven on Linux: `SyncStateDb` (Remote, Local and Synced trees plus the cursor; WAL with full syncs; explicit transactions; integrity check, schema version and account binding on open; one agent per database via a lock file). The fault-injection test kills a writer 25 times at random points and finds every committed transaction and nothing partial. Waiting for the batch's macOS/Windows run (D-49).
 - [ ] **F-5.2 Agent session & secret storage** · deps: F-3.3, F-5.1
   - macOS Keychain and Windows DPAPI implementations tested on matching runners.
+  - *Status (Session 38):* built; proven on Linux where it can be:
+    - `ISecretStore` with a macOS Keychain store (Security.framework, after-first-unlock and this-device-only) and a Windows DPAPI store (`Core.Crypto.WindowsDataProtection`; each blob bound to its account and name);
+    - `SessionStore`, which keeps the non-secret sign-in in `session.json` and the account master key, device keys and refresh token only in the OS store; it unlocks after a restart without the password, and an incomplete or damaged sign-in counts as signed out.
+    - The Keychain and DPAPI tests run only on their platforms. The cross-platform job now requires them (`DSX_REQUIRE_PLATFORM_SECRETS`).
+    - Waiting for the batch's macOS/Windows run (D-49).
 - [ ] **F-5.3 Watchers, scanner, settle logic, file identity** · deps: F-5.1
 - [ ] **F-5.4 Planner** · deps: F-5.1
   - A model-based test of random operation sequences on two replicas always converges, with no data loss.

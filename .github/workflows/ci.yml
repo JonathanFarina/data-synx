@@ -176,6 +176,9 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # The macOS Keychain and Windows DPAPI secret stores (F-5.2) must run here, not skip.
+      DSX_REQUIRE_PLATFORM_SECRETS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

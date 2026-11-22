@@ -225,6 +225,12 @@ public sealed class AccountKeys : IDisposable
         return (recovery, Material);
     }
 
+    /// <summary>
+    /// A copy of the AMK, for the device's OS keychain only (so the agent can unlock with <see cref="UnlockWithAmk"/>
+    /// after a restart without asking for the password). The caller disposes it.
+    /// </summary>
+    public SecretBytes ExportAmk() => SecretBytes.CopyOf(_amk.Span);
+
     /// <summary>Seals the AMK to a new device's X25519 public key (device approval without a password).</summary>
     public byte[] ApproveDevice(ReadOnlySpan<byte> devicePublicKey) => DeviceApproval.Seal(_amk, AccountId, devicePublicKey);
 

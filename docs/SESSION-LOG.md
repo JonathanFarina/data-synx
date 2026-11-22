@@ -599,3 +599,21 @@ Newest entry at the bottom. Template:
   - Mutation-checked: 10 of 11 caught. The survivor sets the open transaction on read commands, which Microsoft.Data.Sqlite already does by itself (equivalent).
 **Problems found and fixed:** the first fault-injection run hung. The test's failure message awaited the writer's error output to its end, which blocks while the writer runs. The message is now built only after the writer has exited.
 **Next:** F-5.2 agent session & secret storage, then F-5.3, then a cross-platform run for the batch.
+
+## 2026-11-22 — Session 38 (F-5.2 built)
+**Built (waiting for the batch's cross-platform run, not ticked):**
+- **F-5.2 agent session & secret storage.**
+  - `DataSynx.Sync.Secrets.ISecretStore` (store, read, remove) with three implementations:
+    - **macOS:** `KeychainSecretStore` calls Security.framework through source-generated P/Invoke. It keeps generic-password items under `com.wckdrzr.datasynx`, per account, readable after first unlock and never migrated to another device.
+    - **Windows:** `DpapiSecretStore` keeps one file per secret, protected with DPAPI for the current user. Each blob is bound to its account and name, so moved files don't open. DPAPI lives in `Core.Crypto.WindowsDataProtection` (G1.3).
+    - **Tests:** an in-memory store.
+  - Other platforms get no store (`PlatformNotSupportedException`), because device secrets live only where the OS protects them (G1.6).
+  - `SessionStore`:
+    - keeps the server, account, device, email and the already-encrypted key material in `session.json`;
+    - keeps the account master key, device private keys and refresh token in the OS store;
+    - writes secrets first and the session file last (atomically), and replaces the refresh token after each refresh;
+    - unlocks after a restart without the password (`AccountKeys.UnlockWithAmk`, using a new `ExportAmk`);
+    - treats a session with missing, unreadable or garbled parts as signed out and cleans it up.
+  - The Keychain and DPAPI tests skip on Linux. The cross-platform CI job now sets `DSX_REQUIRE_PLATFORM_SECRETS=1`, so there they must run.
+  - Mutation-checked: 8 of 8 caught on what Linux can run. One needed a sharper test first: a name with a slash after its first character.
+**Next:** run the macOS/Windows batch for F-5.1 and F-5.2. It also closes Phase 4 (D-49), and it proves the Keychain interop early. Then F-5.3.

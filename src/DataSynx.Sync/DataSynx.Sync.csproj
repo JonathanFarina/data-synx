@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Client sync engine: local state DB, watchers, three-tree planner, conflicts. -->
+  <!-- Client sync engine: local state DB, device secret storage, watchers, three-tree planner, conflicts. -->
+  <PropertyGroup>
+    <!-- Source-generated P/Invoke into the macOS Security framework (Keychain) needs unsafe code in the generated stubs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
