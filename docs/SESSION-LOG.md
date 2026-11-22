@@ -487,3 +487,21 @@ Newest entry at the bottom. Template:
 **Problems found and fixed:** none in the code. One test assumption was wrong, and the system was stricter than assumed: a suspended account can't even reach the upload calls (its access token stops working at once), so the check sees `UNAUTHENTICATED`.
 - The first full check had one 500 from a store emulator during the provider-switching test, with the whole suite hammering the emulators at once (it passed alone every time). The test's ticket sender now retries a store's transient 5xx a few times, as the real transfer engine will (Phase 5). Our own file-system endpoint gets no retries, so a server error there still fails.
 **Next:** F-4.5 change notifications (deps F-4.2 ✓).
+
+## 2026-11-22 — Session 31 (F-4.5)
+**Done:**
+- **F-4.5 ✅** (6716843; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - Migration 0014: a trigger on `namespace_heads` notifies `dsx_namespace_changed` with the account id whenever the journal head moves.
+  - `ChangeNotifier`: one listening connection per API instance, run by a hosted service. It reconnects after a lost connection and then signals every watcher, because changes may have been missed in between.
+  - `WatchChanges`:
+    - signals coalesce per stream;
+    - a cursor behind the head, or one it can't read, is signalled at once;
+    - streams end when the access token expires (`UNAUTHENTICATED`, so the device refreshes) or after 30 minutes;
+    - at most 64 streams per account per instance.
+    - Share scopes return `UNIMPLEMENTED` until F-6.3/F-6.6.
+  - Measured across two API instances sharing one database: p95 under 500 ms over 40 commits, measured from the start of the commit call to the signal arriving.
+- Mutation-checked: 7 of 7 caught. Two needed better tests first:
+  - The stream-limit mutation hung instead of failing, because a wrongly allowed stream waited forever. The refusal helper now gives up after 10 s.
+  - Closed streams never giving back their slots went unnoticed. The test now checks that closing every stream frees all the slots and that a new stream works.
+**Problems found and fixed:** none in the code.
+**Next:** F-4.6 version history, trash & restore (deps F-4.3 ✓).
