@@ -4,6 +4,7 @@ using DataSynx.Keys;
 using DataSynx.Protocol.Namespace.V1;
 using DataSynx.Protocol.Transfer.V1;
 using DataSynx.Transfer;
+using DataSynx.Transfer.Download;
 using DataSynx.Transfer.Upload;
 using Google.Protobuf;
 using static DataSynx.Testing.CommitBuilder;
@@ -57,6 +58,22 @@ public sealed partial class SignInTests
         }), auth, cancellationToken: Ct);
         Assert.Equal(CommitResponse.OutcomeOneofCase.Committed, update.OutcomeCase);
         Assert.Equal(data, await ReadVersionAsync(auth, keys, nodeKey.NodeId, second));
+
+        // The download pipeline (F-5.6) brings it back verified, into a temporary file, then swaps it into place.
+        var dir = Path.Combine(Path.GetTempPath(), "dsx-e2e-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var downloader = new DownloadPipeline(new GrpcDownloadApi(Namespace, Transfer, () => auth), new TicketExecutor(http));
+            var got = await downloader.DownloadAsync(keys, nodeKey.NodeId, second.VersionId, Path.Combine(dir, ".dsx-download"), cancellationToken: Ct);
+            DownloadPipeline.ReplaceAtomically(got.Path, Path.Combine(dir, "file.bin"), overwrite: false);
+            Assert.Equal(data, await File.ReadAllBytesAsync(Path.Combine(dir, "file.bin"), Ct));
+            Assert.Equal(meta.Modified, got.Metadata.Modified);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     /// <summary>Downloads a version's chunks through tickets, opens each envelope and reassembles the file.</summary>

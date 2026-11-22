@@ -107,6 +107,13 @@ flowchart LR
     A stage that can't get a buffer waits. With the defaults (8 MiB batches and packs, 4 PUT workers) memory stays under 300 MB at any file size: CI checks 2 GiB; 8 GiB and 50 GiB were run by hand (`DSX_UPLOAD_MEMORY_GB`; nightly per D-25).
   - **Packs:** they aim for `PackBytes` but never exceed the store's `max_pack_bytes`. A chunk too big for any pack is refused up front.
   - **Result:** the caller gets the file's BLAKE3 hash, to check it uploaded what it meant to (an edit during the read is caught by the settle re-stat), and a `NewVersion` sealed with the file's MAC key and the author's identity key.
+- **Downloads as built (F-5.6, `DataSynx.Transfer.Download.DownloadPipeline`):**
+  - **Verification layers**, each tested on its own:
+    - every envelope is authenticated (AES-GCM, bound to its chunk ID);
+    - every chunk's content must hash to its ID;
+    - the whole file must match the manifest's sealed BLAKE3;
+    - the server must give a ticket for every chunk.
+  - **Writes:** a chunk that repeats is fetched once and written at each offset. A failed download deletes its temporary file, and the user's copy is only replaced by `ReplaceAtomically` after everything verified.
 - Downloads mirror this pipeline: ranged GET workers → verify tag → decrypt → decompress → verify chunk ID → positional write into a sparse temp file.
 
 ### 2.2 Maximising bandwidth

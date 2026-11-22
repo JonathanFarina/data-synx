@@ -12,7 +12,7 @@ namespace DataSynx.Transfer.Tests;
 /// The server side of uploads, in memory: which chunks the account has, tickets to an in-process store that checks each
 /// PUT's checksum, and pack confirmation that reads the stored pack's index back (as TransferService does).
 /// </summary>
-internal sealed class FakeTransferService : HttpMessageHandler, ITransferApi
+internal sealed partial class FakeTransferService : HttpMessageHandler, ITransferApi
 {
     private readonly ConcurrentDictionary<string, byte[]> _objects = new();
     private readonly ConcurrentDictionary<string, BlobChecksum> _expected = new();
@@ -116,12 +116,18 @@ internal sealed class FakeTransferService : HttpMessageHandler, ITransferApi
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        var key = request.RequestUri!.AbsolutePath.TrimStart('/');
+        if (request.Method == HttpMethod.Get)
+        {
+            return Serve(request, key);
+        }
+
         if (FailPuts is { } status)
         {
             return new HttpResponseMessage(status);
         }
 
-        var key = request.RequestUri!.AbsolutePath.TrimStart('/');
+
         // Streamed through like a socket would (ReadAsStreamAsync would buffer the whole body first).
         using var hasher = new BlobChecksumHasher();
         using var body = new MemoryStream();

@@ -1,0 +1,302 @@
+using System.Threading.Channels;
+using DataSynx.Core.Compression;
+using DataSynx.Core.Crypto;
+using DataSynx.Core.Formats;
+using DataSynx.Keys;
+using DataSynx.Protocol.Namespace.V1;
+using DataSynx.Protocol.Transfer.V1;
+using DataSynx.Transfer.Upload;
+using Google.Protobuf;
+using Microsoft.Win32.SafeHandles;
+
+namespace DataSynx.Transfer.Download;
+
+/// <summary>The calls the download pipeline makes (gRPC, or a fake in tests).</summary>
+public interface IDownloadApi
+{
+    /// <summary><c>NamespaceService.GetManifest</c>.</summary>
+    Task<GetManifestResponse> GetManifestAsync(GetManifestRequest request, CancellationToken cancellationToken);
+
+    /// <summary><c>TransferService.GetManifestPageTickets</c>.</summary>
+    Task<GetManifestPageTicketsResponse> GetManifestPageTicketsAsync(GetManifestPageTicketsRequest request, CancellationToken cancellationToken);
+
+    /// <summary><c>TransferService.GetDownloadTickets</c>.</summary>
+    Task<GetDownloadTicketsResponse> GetDownloadTicketsAsync(GetDownloadTicketsRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Download pipeline settings.</summary>
+public sealed record DownloadOptions
+{
+    /// <summary>Ranges downloaded at once.</summary>
+    public int Workers { get; init; } = 4;
+
+    /// <summary>Chunk IDs per ticket request (the server takes up to 10,000).</summary>
+    public int TicketBatch { get; init; } = 2_000;
+}
+
+/// <summary>A downloaded version, verified and on disk.</summary>
+/// <param name="Path">Where it was written.</param>
+/// <param name="Size">Its size.</param>
+/// <param name="FileHash">Its whole-file BLAKE3 hash (checked against the manifest's).</param>
+/// <param name="Metadata">The metadata recorded with the version (modification time, attributes).</param>
+/// <param name="BytesDownloaded">Bytes fetched from the store.</param>
+public sealed record DownloadedVersion(string Path, long Size, Hash256 FileHash, ManifestMetadata Metadata, long BytesDownloaded);
+
+/// <summary>The content of a version failed verification (wrong chunk, wrong file hash): nothing was swapped in.</summary>
+public sealed class DownloadVerificationException(string message) : Exception(message);
+
+/// <summary>
+/// The download pipeline (sync-and-transfer.md §2.1, mirroring uploads): manifest → coalesced range tickets → ranged GET
+/// workers → open each envelope (AES-GCM authenticates it) → decompress → check the chunk ID → positional write into a
+/// sparse temporary file on the target's volume (a chunk that repeats is fetched once and written at each of its
+/// offsets) → the whole file's BLAKE3 checked against the manifest. Only then is it swapped in atomically, over the old
+/// copy if the caller says so (<see cref="ReplaceAtomically"/>): a failed or tampered download never touches the user's file.
+/// Memory is fixed: each worker streams its range through one envelope-sized buffer.
+/// </summary>
+public sealed class DownloadPipeline(IDownloadApi api, TicketExecutor executor, DownloadOptions? options = null)
+{
+    private readonly DownloadOptions _options = options ?? new DownloadOptions();
+
+    /// <summary>Downloads <paramref name="versionId"/> of <paramref name="nodeId"/> into <paramref name="tempPath"/> (created; deleted on failure).</summary>
+    /// <exception cref="DownloadVerificationException">The content didn't verify.</exception>
+    public async Task<DownloadedVersion> DownloadAsync(FileKeys keys, Guid nodeId, Guid versionId, string tempPath, NamespaceScope? scope = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentException.ThrowIfNullOrEmpty(tempPath);
+        var versionBytes = ByteString.CopyFrom(versionId.ToByteArray(bigEndian: true));
+        var manifest = await api.GetManifestAsync(new GetManifestRequest { Scope = scope, VersionId = versionBytes }, cancellationToken).ConfigureAwait(false);
+        var root = ManifestReader.OpenRoot(keys.ManifestKey, nodeId, versionId, manifest.ManifestRoot.Span);
+
+        // Where each chunk goes (a chunk can appear more than once).
+        var offsets = new Dictionary<Hash256, List<(long Offset, int Length)>>();
+        long position = 0;
+        await foreach (var chunk in ManifestReader.ReadChunksAsync(keys.ManifestKey, nodeId, versionId, root, (index, ct) => FetchPageAsync(versionBytes, scope, index, ct), cancellationToken).ConfigureAwait(false))
+        {
+            if (!offsets.TryGetValue(chunk.ChunkId, out var at))
+            {
+                offsets[chunk.ChunkId] = at = [];
+            }
+
+            at.Add((position, chunk.Length));
+            position += chunk.Length;
+        }
+
+        if (position != root.FileSize)
+        {
+            throw new DownloadVerificationException("The manifest's chunks don't add up to its file size.");
+        }
+
+        long downloaded = 0;
+        try
+        {
+            using (var file = File.OpenHandle(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
+            {
+                RandomAccess.SetLength(file, root.FileSize);
+                var ranges = Channel.CreateBounded<DownloadRange>(new BoundedChannelOptions(Math.Max(1, _options.Workers)) { SingleWriter = true });
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                var producer = Stage(() => ProduceRangesAsync(versionBytes, scope, offsets.Keys.ToList(), ranges.Writer, cts.Token), cts, e => ranges.Writer.TryComplete(e));
+                var workers = Enumerable.Range(0, Math.Max(1, _options.Workers))
+                    .Select(_ => Stage(() => FetchRangesAsync(keys, ranges.Reader, offsets, file, cts.Token), cts)).ToList();
+                await Task.WhenAll([producer, .. workers]).ConfigureAwait(false);
+                downloaded = workers.Sum(w => w.Result);
+                RandomAccess.FlushToDisk(file);
+            }
+
+            // Every chunk checked, now the whole: the hash the author sealed into the manifest.
+            var hash = await HashFileAsync(tempPath, cancellationToken).ConfigureAwait(false);
+            if (hash != root.FileHash)
+            {
+                throw new DownloadVerificationException("The downloaded file doesn't match the version's file hash.");
+            }
+
+            return new DownloadedVersion(tempPath, root.FileSize, hash, root.Metadata, downloaded);
+        }
+        catch
+        {
+            TryDelete(tempPath);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Moves a downloaded file into place atomically (a rename on the same volume): over <paramref name="target"/> if
+    /// <paramref name="overwrite"/>, else only where nothing is.
+    /// </summary>
+    public static void ReplaceAtomically(string tempPath, string target, bool overwrite)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(tempPath);
+        ArgumentException.ThrowIfNullOrEmpty(target);
+        File.Move(tempPath, target, overwrite);
+    }
+
+    private async ValueTask<byte[]> FetchPageAsync(ByteString version, NamespaceScope? scope, int index, CancellationToken ct)
+    {
+        var request = new GetManifestPageTicketsRequest { Scope = scope, VersionId = version };
+        request.Indexes.Add((uint)index);
+        var answer = await api.GetManifestPageTicketsAsync(request, ct).ConfigureAwait(false);
+        using var page = new MemoryStream();
+        await executor.DownloadToAsync(UploadPipeline.ToTicket(answer.Tickets.Single(t => t.Index == (uint)index).Ticket), page, ct).ConfigureAwait(false);
+        return page.ToArray();
+    }
+
+    private async Task<bool> ProduceRangesAsync(ByteString version, NamespaceScope? scope, List<Hash256> chunks, ChannelWriter<DownloadRange> output, CancellationToken ct)
+    {
+        // Tickets are asked for in batches as the workers need them, so none expires waiting in a long queue.
+        for (var i = 0; i < chunks.Count; i += _options.TicketBatch)
+        {
+            var request = new GetDownloadTicketsRequest { Scope = scope, VersionId = version };
+            request.ChunkIds.AddRange(chunks.Skip(i).Take(_options.TicketBatch).Select(c => ByteString.CopyFrom(c.AsSpan())));
+            var answer = await api.GetDownloadTicketsAsync(request, ct).ConfigureAwait(false);
+            var covered = answer.Ranges.SelectMany(r => r.Chunks).Select(c => new Hash256(c.ChunkId.Span)).ToHashSet();
+            if (request.ChunkIds.Any(c => !covered.Contains(new Hash256(c.Span))))
+            {
+                throw new DownloadVerificationException("The server didn't give tickets for every chunk of the version.");
+            }
+
+            foreach (var range in answer.Ranges)
+            {
+                await output.WriteAsync(range, ct).ConfigureAwait(false);
+            }
+        }
+
+        return true;
+    }
+
+    private async Task<long> FetchRangesAsync(FileKeys keys, ChannelReader<DownloadRange> input, Dictionary<Hash256, List<(long Offset, int Length)>> offsets, SafeFileHandle file, CancellationToken ct)
+    {
+        long bytes = 0;
+        // Each worker's buffers grow to the largest chunk it meets (chunks are 8 MiB at most by default), no further.
+        var envelope = new byte[1024 * 1024];
+        var payload = new byte[1024 * 1024];
+        byte[]? plain = null;
+        using var decompressor = new ChunkDecompressor();
+        await foreach (var range in input.ReadAllAsync(ct).ConfigureAwait(false))
+        {
+            var download = await executor.OpenDownloadAsync(UploadPipeline.ToTicket(range.Ticket), ct).ConfigureAwait(false);
+            await using (download.ConfigureAwait(false))
+            {
+                long at = 0;
+                foreach (var c in range.Chunks.OrderBy(c => c.Offset))
+                {
+                    // Skip to the chunk, then read its envelope.
+                    await SkipAsync(download.Content, (long)c.Offset - at, envelope, ct).ConfigureAwait(false);
+                    var length = checked((int)c.Length);
+                    if (length > PackFormat.MaxEnvelopeLength)
+                    {
+                        throw new DownloadVerificationException("A chunk's envelope is longer than any can be.");
+                    }
+
+                    if (envelope.Length < length)
+                    {
+                        envelope = new byte[length];
+                        payload = new byte[length];
+                    }
+
+                    await download.Content.ReadExactlyAsync(envelope.AsMemory(0, length), ct).ConfigureAwait(false);
+                    at = (long)c.Offset + length;
+
+                    var id = new Hash256(c.ChunkId.Span);
+                    if (!offsets.TryGetValue(id, out var targets))
+                    {
+                        continue; // a neighbour the range happened to cover
+                    }
+
+                    using var chunkKey = keys.DeriveChunkKey(id);
+                    if (!ChunkEnvelope.TryOpen(chunkKey, id, envelope.AsSpan(0, length), payload, out var written, out var header))
+                    {
+                        throw new DownloadVerificationException($"Chunk {id} failed authentication.");
+                    }
+
+                    var plainLength = targets[0].Length;
+                    ReadOnlyMemory<byte> content;
+                    if (header.Compressed)
+                    {
+                        if (plain is null || plain.Length < plainLength)
+                        {
+                            plain = new byte[Math.Max(plainLength, 1024 * 1024)];
+                        }
+
+                        decompressor.Decompress(payload.AsSpan(0, written), plain.AsSpan(0, plainLength));
+                        content = plain.AsMemory(0, plainLength);
+                    }
+                    else
+                    {
+                        content = payload.AsMemory(0, written);
+                    }
+
+                    if (content.Length != plainLength || keys.ComputeChunkId(content.Span) != id)
+                    {
+                        throw new DownloadVerificationException($"Chunk {id} isn't the content its ID names.");
+                    }
+
+                    foreach (var (offset, _) in targets)
+                    {
+                        await RandomAccess.WriteAsync(file, content, offset, ct).ConfigureAwait(false);
+                    }
+                }
+
+                bytes += download.Length;
+            }
+        }
+
+        return bytes;
+    }
+
+    private static async Task SkipAsync(Stream stream, long count, byte[] buffer, CancellationToken ct)
+    {
+        while (count > 0)
+        {
+            var n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(count, buffer.Length)), ct).ConfigureAwait(false);
+            if (n == 0)
+            {
+                throw new EndOfStreamException();
+            }
+
+            count -= n;
+        }
+    }
+
+    private static async Task<Hash256> HashFileAsync(string path, CancellationToken ct)
+    {
+        using var hasher = Blake3Hasher.Create();
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var buffer = new byte[1 << 20];
+        int n;
+        while ((n = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            hasher.Append(buffer.AsSpan(0, n));
+        }
+
+        return hasher.GetHash();
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static async Task<T> Stage<T>(Func<Task<T>> run, CancellationTokenSource cts, Action<Exception?>? complete = null)
+    {
+        try
+        {
+            var result = await run().ConfigureAwait(false);
+            complete?.Invoke(null);
+            return result;
+        }
+        catch (Exception e)
+        {
+            complete?.Invoke(e);
+            await cts.CancelAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+}

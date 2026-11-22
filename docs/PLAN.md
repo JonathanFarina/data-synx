@@ -229,6 +229,15 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
       - memory under 300 MB uploading 2 GiB in CI, and 8 GiB and 50 GiB by hand (`DSX_UPLOAD_MEMORY_GB`).
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.6 Download pipeline** · deps: F-5.5
+  - *Status (Session 39):* built and proven on Linux:
+    - `DownloadPipeline` (manifest and pages, batched range tickets, parallel ranged GETs streamed through per-worker buffers, envelope authentication, decompression, chunk-ID check, positional writes into a sparse temporary file with repeats fetched once, then the whole-file BLAKE3 against the manifest; nothing is left behind on failure; `ReplaceAtomically` swaps it in);
+    - `GrpcDownloadApi`.
+    - Tests:
+      - round trips, repeats, chunks shared with another version's packs (gaps skipped), paged and empty files;
+      - each verification layer on its own (tampering, a correctly sealed envelope over the wrong content, a manifest sealed over the wrong hash, a chunk missing from the tickets, another file's keys);
+      - the atomic swap;
+      - the end-to-end test now downloads through the real API too.
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.7 Transfer scheduler** · deps: F-5.5, F-5.6
   - At least 90% of available link throughput on a shaped 1 Gbps link. Small-file sync unaffected by a concurrent 20 GB transfer.
 - [ ] **F-5.8 Resume after crash / network loss** · deps: F-5.7

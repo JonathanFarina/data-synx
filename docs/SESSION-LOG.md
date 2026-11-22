@@ -689,4 +689,17 @@ Newest entry at the bottom. Template:
   - The rest was buffer churn and power-of-two pooling. Exact-size, reused, bounded buffers fixed it, and 8 MiB defaults left room for the GC's slack at 50 GiB.
 - **Pack limits:** stricter store emulation (refusing oversized PUTs) showed that packs could exceed the store's limit. Packs now aim for a target size and never pass the store's limit.
 
-**Next:** a cross-platform batch run for F-5.3, F-5.4 and F-5.5 (D-49), then F-5.6 download pipeline.
+- **F-5.6 download pipeline** (`DataSynx.Transfer.Download`), built while the batch ran (not ticked).
+  - **`DownloadPipeline`:**
+    - fetches the manifest and its pages, asks for range tickets in batches, and runs parallel ranged GETs streamed through per-worker buffers that grow to the largest chunk met;
+    - authenticates each envelope, decompresses, and checks each chunk's ID;
+    - makes positional writes into a sparse temporary file (repeats fetched once), then checks the whole-file BLAKE3 against the manifest;
+    - leaves nothing behind on failure; `ReplaceAtomically` swaps the result in. **`GrpcDownloadApi`** makes the calls.
+  - **The fake store** now coalesces ranges across gaps of up to 64 KiB, as the server does, so the skip path is exercised by a version whose chunks sit in another version's packs.
+  - **Mutation-checked:** 10 of 12 caught. Two are equivalent: the chunk-sum and set-length checks, which the sealed manifest format makes unreachable. Four verification layers first survived because each covered for the others. Each now has a test that defeats the others and requires its own refusal:
+    - tampering (authentication);
+    - a correctly sealed envelope over the wrong content (chunk ID);
+    - a manifest sealed over the wrong hash (file hash);
+    - a chunk left out of the tickets.
+  - **The end-to-end test** now also downloads through the real API and swaps the file in.
+**Next:** when the batch run for F-5.3 to F-5.5 is green, tick them. Then F-5.7 transfer scheduler.
