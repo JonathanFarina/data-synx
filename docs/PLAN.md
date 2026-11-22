@@ -186,6 +186,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-4.9 Scrub worker** · deps: F-4.4
   - *Status (Session 35):* built and tested: `PackScrubber` in each maintenance pass (existence, size and index every visit; full SHA-256/MD5 every 30 days), findings recorded once and resolved by a clean check (migration 0018), error log and metric per problem, unreachable stores skipped.
 - [ ] **F-4.10 Encrypted namespace export for DR** · deps: F-4.3
+  - *Status (Session 36):* built and tested: `NamespaceExporter` (consistent snapshot, DSXE v1 framed AES-256-GCM under a keyring-wrapped key), daily exports of changed accounts to an export store with retention (migration 0019), `restore-namespace` in the Workers, exact round trips into the same and a fresh database, and every tampering case refused. Runbook: disaster-recovery.md.
 
 ## Phase 5 — Sync agent (`DataSynx.Sync`, `DataSynx.Transfer`, `DataSynx.Agent`)
 

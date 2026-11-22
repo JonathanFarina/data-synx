@@ -1,3 +1,4 @@
+using DataSynx.Secrets;
 using DataSynx.Storage.Registry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,16 +44,29 @@ public sealed class MaintenanceOptions
 
     /// <summary>How often each pack location's whole content is checksummed by the scrub (other passes check size and index).</summary>
     public TimeSpan ScrubChecksumInterval { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>How often a changed account gets a new disaster-recovery export (F-4.10).</summary>
+    public TimeSpan ExportInterval { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>Accounts exported per pass (0 turns exports off).</summary>
+    public int ExportBatchSize { get; set; } = 20;
+
+    /// <summary>Exports kept per account; older ones are deleted.</summary>
+    public int ExportsKept { get; set; } = 7;
+
+    /// <summary>The store exports go to; if unset, each account's write store (a separate store is recommended).</summary>
+    public string? ExportStoreId { get; set; }
 }
 
 /// <summary>What one maintenance pass did.</summary>
-public sealed record MaintenancePass(int Chunks, int PacksRetired, int Compactions, int PacksForgotten, int PlannedPacks, int Sessions, int IdempotencyKeys, int ManifestPages, int ObjectsDeleted, int DeleteFailures, int Scrubbed = 0, int ScrubProblems = 0);
+public sealed record MaintenancePass(int Chunks, int PacksRetired, int Compactions, int PacksForgotten, int PlannedPacks, int Sessions, int IdempotencyKeys, int ManifestPages, int ObjectsDeleted, int DeleteFailures, int Scrubbed = 0, int ScrubProblems = 0, int Exports = 0);
 
 /// <summary>
 /// Runs in the Workers host (F-4.7): garbage collection, compaction and the upload janitor, then deletes the objects
-/// those steps queued, then scrubs a batch of stored packs (F-4.9). Every step is safe on several workers at once.
+/// those steps queued, then scrubs a batch of stored packs (F-4.9) and writes due disaster-recovery exports (F-4.10).
+/// Every step is safe on several workers at once.
 /// </summary>
-public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenanceStores stores, MaintenanceOptions options, TimeProvider time, ILogger<MaintenanceService> logger) : BackgroundService
+public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenanceStores stores, ServerSecretProtector protector, MaintenanceOptions options, TimeProvider time, ILogger<MaintenanceService> logger) : BackgroundService
 {
     /// <summary>One full pass.</summary>
     public async Task<MaintenancePass> RunOnceAsync(CancellationToken cancellationToken)
@@ -121,8 +135,11 @@ public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenance
         var scrub = options.ScrubBatchSize > 0
             ? await PackScrubber.ScrubAsync(db, stores, time.GetUtcNow(), options.ScrubBatchSize, options.ScrubChecksumInterval, logger, cancellationToken).ConfigureAwait(false)
             : new ScrubResult(0, 0, 0, 0);
-        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures, scrub.Checked, scrub.Problems);
-        if (pass with { Scrubbed = 0 } != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        var exports = options.ExportBatchSize > 0
+            ? await ExportScheduler.ExportDueAsync(db, protector, stores, options, time.GetUtcNow(), logger, cancellationToken).ConfigureAwait(false)
+            : 0;
+        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures, scrub.Checked, scrub.Problems, exports);
+        if (pass with { Scrubbed = 0, Exports = 0 } != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         {
             LogPass(logger, chunks, compactions, forgotten, planned, pages, deleted, failures);
         }
@@ -163,7 +180,7 @@ public static class MaintenanceServiceCollectionExtensions
 {
     /// <summary>
     /// Registers <see cref="MaintenanceService"/> as a hosted service, using the store registry (needs
-    /// <c>AddDataSynxDatabase</c> and <c>AddStoreRegistry</c>). <paramref name="section"/> is normally <c>Maintenance</c>.
+    /// <c>AddDataSynxDatabase</c>, <c>AddServerSecrets</c> and <c>AddStoreRegistry</c>). <paramref name="section"/> is normally <c>Maintenance</c>.
     /// </summary>
     public static IServiceCollection AddDataSynxMaintenance(this IServiceCollection services, IConfiguration section)
     {

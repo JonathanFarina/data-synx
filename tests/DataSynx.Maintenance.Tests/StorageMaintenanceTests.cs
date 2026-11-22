@@ -301,8 +301,8 @@ public sealed class StorageMaintenanceTests : IAsyncLifetime
         var b = await _h.StorePackAsync([.. Enumerable.Range(0, 3).Select(_ => _h.NewChunk())]);
         await _h.ReferenceAsync(keep.Id);
         var time = new Testing.ManualTime();
-        var options = new MaintenanceOptions { BatchSize = 2, PackGracePeriod = TimeSpan.Zero, ScrubBatchSize = 0 };
-        var service = new MaintenanceService(_h.Source, _h, options, time, NullLogger<MaintenanceService>.Instance);
+        var options = new MaintenanceOptions { BatchSize = 2, PackGracePeriod = TimeSpan.Zero, ScrubBatchSize = 0, ExportBatchSize = 0 };
+        var service = new MaintenanceService(_h.Source, _h, _h.Protector, options, time, NullLogger<MaintenanceService>.Instance);
 
         var pass = await service.RunOnceAsync(Ct);
 

@@ -17,6 +17,7 @@ table manifest_pages
 table mfa_backup_codes
 table mfa_challenges
 table mfa_totp
+table namespace_exports
 table namespace_heads
 table nodes
 table object_deletions
@@ -207,6 +208,15 @@ column mfa_totp.secret_enc bytea not null
 column mfa_totp.confirmed_at timestamp with time zone
 column mfa_totp.last_used_step bigint
 column mfa_totp.created_at timestamp with time zone not null default now()
+column namespace_exports.account_id uuid not null
+column namespace_exports.export_id uuid not null
+column namespace_exports.store_id text not null
+column namespace_exports.object_key text not null
+column namespace_exports.seq bigint not null
+column namespace_exports.schema integer not null
+column namespace_exports.rows bigint not null
+column namespace_exports.size_bytes bigint not null
+column namespace_exports.created_at timestamp with time zone not null
 column namespace_heads.account_id uuid not null
 column namespace_heads.seq bigint not null default 0
 column namespace_heads.floor_seq bigint not null default 0
@@ -610,6 +620,22 @@ constraint mfa_totp.mfa_totp_created_at_not_null NOT NULL created_at
 constraint mfa_totp.mfa_totp_pkey PRIMARY KEY (account_id)
 constraint mfa_totp.mfa_totp_secret_enc_check CHECK (octet_length(secret_enc) >= 32 AND octet_length(secret_enc) <= 1024)
 constraint mfa_totp.mfa_totp_secret_enc_not_null NOT NULL secret_enc
+constraint namespace_exports.namespace_exports_account_id_not_null NOT NULL account_id
+constraint namespace_exports.namespace_exports_created_at_not_null NOT NULL created_at
+constraint namespace_exports.namespace_exports_export_id_not_null NOT NULL export_id
+constraint namespace_exports.namespace_exports_object_key_check CHECK (char_length(object_key) >= 1 AND char_length(object_key) <= 1024)
+constraint namespace_exports.namespace_exports_object_key_not_null NOT NULL object_key
+constraint namespace_exports.namespace_exports_pkey PRIMARY KEY (account_id, export_id)
+constraint namespace_exports.namespace_exports_rows_check CHECK (rows >= 0)
+constraint namespace_exports.namespace_exports_rows_not_null NOT NULL rows
+constraint namespace_exports.namespace_exports_schema_check CHECK (schema >= 1)
+constraint namespace_exports.namespace_exports_schema_not_null NOT NULL schema
+constraint namespace_exports.namespace_exports_seq_check CHECK (seq >= 0)
+constraint namespace_exports.namespace_exports_seq_not_null NOT NULL seq
+constraint namespace_exports.namespace_exports_size_bytes_check CHECK (size_bytes > 0)
+constraint namespace_exports.namespace_exports_size_bytes_not_null NOT NULL size_bytes
+constraint namespace_exports.namespace_exports_store_id_fkey FOREIGN KEY (store_id) REFERENCES stores(id)
+constraint namespace_exports.namespace_exports_store_id_not_null NOT NULL store_id
 constraint namespace_heads.namespace_heads_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint namespace_heads.namespace_heads_account_id_not_null NOT NULL account_id
 constraint namespace_heads.namespace_heads_check CHECK (floor_seq >= 0 AND floor_seq <= seq)
@@ -649,7 +675,7 @@ constraint object_deletions.object_deletions_object_key_check CHECK (char_length
 constraint object_deletions.object_deletions_object_key_not_null NOT NULL object_key
 constraint object_deletions.object_deletions_pkey PRIMARY KEY (id)
 constraint object_deletions.object_deletions_queued_at_not_null NOT NULL queued_at
-constraint object_deletions.object_deletions_reason_check CHECK (reason >= 1 AND reason <= 3)
+constraint object_deletions.object_deletions_reason_check CHECK (reason >= 1 AND reason <= 4)
 constraint object_deletions.object_deletions_reason_not_null NOT NULL reason
 constraint object_deletions.object_deletions_store_id_fkey FOREIGN KEY (store_id) REFERENCES stores(id)
 constraint object_deletions.object_deletions_store_id_not_null NOT NULL store_id
@@ -887,6 +913,8 @@ index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING
 index CREATE INDEX mfa_challenges_account_idx ON public.mfa_challenges USING btree (account_id)
 index CREATE UNIQUE INDEX mfa_challenges_pkey ON public.mfa_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX mfa_totp_pkey ON public.mfa_totp USING btree (account_id)
+index CREATE INDEX namespace_exports_latest ON public.namespace_exports USING btree (account_id, created_at DESC)
+index CREATE UNIQUE INDEX namespace_exports_pkey ON public.namespace_exports USING btree (account_id, export_id)
 index CREATE UNIQUE INDEX namespace_heads_pkey ON public.namespace_heads USING btree (account_id)
 index CREATE INDEX nodes_changes ON public.nodes USING btree (account_id, seq)
 index CREATE INDEX nodes_children ON public.nodes USING btree (account_id, parent_id)

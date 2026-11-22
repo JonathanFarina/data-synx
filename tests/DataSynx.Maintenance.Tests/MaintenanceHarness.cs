@@ -3,6 +3,7 @@ using DataSynx.Core.Formats;
 using DataSynx.Core.Transfer;
 using DataSynx.Data;
 using DataSynx.Data.Transfers;
+using DataSynx.Secrets;
 using DataSynx.Storage;
 using DataSynx.Storage.FileSystem;
 using DataSynx.Storage.Registry;
@@ -59,6 +60,9 @@ internal sealed class MaintenanceHarness : IMaintenanceStores, IAsyncDisposable
     public FileSystemBlobStore Store { get; }
 
     public FileSystemBlobStore OtherStore { get; }
+
+    /// <summary>The server master keyring's protector (for exports).</summary>
+    public ServerSecretProtector Protector { get; } = new(LocalKeyringProvider.FromJson(LocalKeyringProvider.NewKeyringJson("k1")));
 
     /// <summary>Store IDs that fail as if unavailable.</summary>
     public HashSet<string> Broken { get; } = new(StringComparer.Ordinal);

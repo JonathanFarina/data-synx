@@ -26,6 +26,14 @@ if (args.Length > 0 && args[0] == "create-admin")
     return await CreateAdminCommand.RunAsync(args[1..]).ConfigureAwait(false);
 }
 
+// `DataSynx.Workers restore-namespace (--file <path> | --store <id> --key <key>)` restores one account from an encrypted
+// disaster-recovery export (F-4.10) into this database, which must not have the account and must be at the export's
+// schema version. Uses the same configuration (database, keyring, stores) as the service.
+if (args.Length > 0 && args[0] == "restore-namespace")
+{
+    return await RestoreNamespaceCommand.RunAsync(args[1..]).ConfigureAwait(false);
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.AddDataSynxDefaults("datasynx-workers");
 
@@ -137,3 +145,46 @@ internal static class CreateAdminCommand
     }
 }
 
+/// <summary>The <c>restore-namespace</c> command.</summary>
+internal static class RestoreNamespaceCommand
+{
+    public static async Task<int> RunAsync(string[] args)
+    {
+        string? Opt(string name)
+        {
+            var i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+
+        var path = Opt("--file");
+        var (storeId, key) = (Opt("--store"), Opt("--key"));
+        if ((path is null) == (storeId is null || key is null))
+        {
+            await Console.Error.WriteLineAsync("Usage: restore-namespace (--file <path> | --store <store id> --key <object key>)").ConfigureAwait(false);
+            return 2;
+        }
+
+        var builder = Host.CreateApplicationBuilder([]);
+        builder.Services.AddDataSynxDatabase(builder.Configuration.GetSection("Database"));
+        builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"));
+        builder.Services.AddStoreRegistry();
+        using var host = builder.Build();
+        var db = host.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
+        var protector = host.Services.GetRequiredService<ServerSecretProtector>();
+        try
+        {
+            await using var input = path is not null
+                ? File.OpenRead(path)
+                : await (await host.Services.GetRequiredService<StoreRegistry>().GetAsync(storeId!, CancellationToken.None).ConfigureAwait(false))
+                    .OpenReadAsync(new DataSynx.Storage.BlobKey(key!), null, CancellationToken.None).ConfigureAwait(false);
+            var restored = await NamespaceExporter.RestoreAsync(db, protector, input, CancellationToken.None).ConfigureAwait(false);
+            Console.WriteLine($"Restored account {restored.AccountId} at journal position {restored.Seq} ({restored.Rows} rows).");
+            return 0;
+        }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or StoreUnavailableException or DataSynx.Storage.BlobStoreException or IOException)
+        {
+            await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
+            return 1;
+        }
+    }
+}
