@@ -541,3 +541,19 @@ Newest entry at the bottom. Template:
 - Before this item, a commit could have referenced a chunk that GC deleted between the commit's check and its reference update. Nothing deleted chunks until now, so it was latent, not live. Fixed as above, with a deterministic test plus the race test.
 - The existing copy test referenced chunks that were never stored. It now stores them through a shared test helper.
 **Next:** F-4.8 quota accounting (deps F-4.3 ✓, F-3.8 ✓).
+
+## 2026-11-22 — Session 34 (F-4.8)
+**Done:**
+- **F-4.8 ✅** (e537027; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - Live usage counters (migration 0017): a row per account from creation; existing accounts back-filled.
+  - Commits charge each version's size (logical) and the stored bytes it adds (physical).
+  - The largest-file and quota limits are checked at commit under the usage row's lock (`QUOTA_EXCEEDED`, nothing applied). Copies, restores and de-duplicated uploads add no physical bytes, so they still fit.
+  - `PrepareUpload` refuses pack tickets that wouldn't fit (`RESOURCE_EXHAUSTED`).
+  - Purges and the retention sweep release what they delete.
+  - The Workers reconcile the counters against the data once a day, before the first snapshot of a new day.
+  - Eight concurrent commits against a quota that fits three: exactly three commit. The GC race test now also checks the counters are exact afterwards.
+- Mutation-checked: 14 of 14 caught.
+**Problems found and fixed:**
+- My first reconcile read the data and took the lock in the same statement. That statement's snapshot predates the lock, so a commit landing in between would have been overwritten. Fixed before testing by locking first, then reading in a new statement.
+- One existing test inserted a usage row that now always exists; it updates it instead.
+**Next:** F-4.9 scrub worker (deps F-4.4 ✓).
