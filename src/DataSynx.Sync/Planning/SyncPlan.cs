@@ -93,7 +93,11 @@ public sealed record SyncPlan(
 }
 
 /// <summary>A consistent read of the three trees, with <c>RootId</c> the namespace root (the sync root's node).</summary>
-public sealed record SyncSnapshot(Guid RootId, IReadOnlyCollection<RemoteNode> Remote, IReadOnlyCollection<SyncedNode> Synced, IReadOnlyCollection<LocalEntry> Local);
+public sealed record SyncSnapshot(Guid RootId, IReadOnlyCollection<RemoteNode> Remote, IReadOnlyCollection<SyncedNode> Synced, IReadOnlyCollection<LocalEntry> Local)
+{
+    /// <summary>Folders excluded from this device (selective sync).</summary>
+    public IReadOnlySet<Guid> Excluded { get; init; } = new HashSet<Guid>();
+}
 
 /// <summary>Planner settings.</summary>
 /// <param name="DeviceName">This device's name, for conflicted copies.</param>

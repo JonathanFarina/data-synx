@@ -739,4 +739,14 @@ Newest entry at the bottom. Template:
   - **Planner:** nodes this device can't hold, and their contents, are left alone on both sides and listed for the UI. A node renamed remotely to an impossible name is kept here as it was.
   - **Long paths:** the direct `CreateFileW` call in `FileIdentity` would have failed past 260 characters, because only .NET's own APIs add the `\\?\` prefix. It now adds it too, and there's a test with a path over 300 characters.
   - **Mutation-checked:** 8 of 8 caught.
-**Next:** when batch run 45070618177 (F-5.8, F-5.9) is green, tick them. Then F-5.11 selective sync.
+**Batch run 45070618177 (F-5.8, F-5.9)** passed on macOS and Windows. Linux failed one test: the F-5.7 throughput test measured 56.3 of 64 MiB/s (88%) on the shared runner. It measured the whole transfer, including the scheduler's ramp-up from 4 connections; utilisation on a big transfer is a steady-state figure, so it now measures from 4 s in. F-5.8 and F-5.9 wait for the next batch.
+- **F-5.11 selective sync**, built (not ticked).
+  - **State:** exclusions in the state database (schema v3), carried in snapshots.
+  - **Planner:**
+    - excluded nodes are never materialised, never deleted remotely for being absent, and remote changes to them are ignored;
+    - excluding a folder that's here trashes only clean content, while unsynced changes go up first;
+    - the merge base forgets removed nodes, so re-including means a fresh download;
+    - excluded names still hold, so a new local item with the same name is renamed.
+  - **Mutation-checked:** 7 of 7 caught.
+  - **A trap noted:** the mutation runner restores the source but leaves the last mutant's binaries, so a `--no-build` run straight after a batch tests a mutant. That explained two "failures" before a rebuild.
+**Next:** a cross-platform batch run for F-5.8 to F-5.11 (D-49), then F-5.12 local IPC API.

@@ -107,6 +107,12 @@ public sealed class SyncStateTransaction : IDisposable
         }
     }
 
+    /// <summary>Excludes a folder from this device: it stays on the server but isn't kept here (selective sync).</summary>
+    public void Exclude(Guid nodeId) => Exec("INSERT INTO excluded (node_id) VALUES ($n) ON CONFLICT (node_id) DO NOTHING", ("$n", SyncStateDb.Bytes(nodeId)));
+
+    /// <summary>Includes an excluded folder again: it's downloaded on the next sync.</summary>
+    public void Include(Guid nodeId) => Exec("DELETE FROM excluded WHERE node_id = $n", ("$n", SyncStateDb.Bytes(nodeId)));
+
     /// <summary>Records a resolved conflict (once: recording the same conflicted copy again changes nothing).</summary>
     public void RecordConflict(Planning.PlannedConflict conflict, DateTimeOffset at)
     {

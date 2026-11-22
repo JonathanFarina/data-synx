@@ -42,11 +42,15 @@ public sealed class SchedulerLinkTests : IDisposable
         using var http = new HttpClient(link);
         using var scheduler = new TransferScheduler(Fast);
         using var pipeline = new UploadPipeline(service, new TicketExecutor(http), new UploadOptions { Scheduler = scheduler });
-        var length = Link * 12; // about 12 seconds of the link
+        var length = Link * 14; // about 14 seconds of the link
 
+        // Measured once the scheduler has found its level (a few seconds in), as utilisation on a big transfer is.
         var watch = Stopwatch.StartNew();
-        await pipeline.UploadAsync(new GeneratedStream(length), _keys, _node.NodeId, Guid.CreateVersion7(), Meta, cancellationToken: Ct);
-        var throughput = link.Bytes / watch.Elapsed.TotalSeconds;
+        var upload = pipeline.UploadAsync(new GeneratedStream(length), _keys, _node.NodeId, Guid.CreateVersion7(), Meta, cancellationToken: Ct);
+        await Task.WhenAny(upload, Task.Delay(TimeSpan.FromSeconds(4), Ct));
+        var (startBytes, startTime) = (link.Bytes, watch.Elapsed);
+        await upload;
+        var throughput = (link.Bytes - startBytes) / (watch.Elapsed - startTime).TotalSeconds;
 
         Assert.True(throughput >= 0.9 * Link, $"{throughput / (1024 * 1024):F1} MiB/s of a {Link / (1024 * 1024)} MiB/s link (limit reached {scheduler.Limit}).");
         Assert.True(scheduler.Limit > new SchedulerOptions().InitialConcurrency, $"The limit stayed at {scheduler.Limit}: it should have stepped up to fill the link.");

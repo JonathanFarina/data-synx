@@ -82,7 +82,7 @@ public sealed class SafetyRailsTests : IDisposable
         {
             c.Open();
             using var cmd = c.CreateCommand();
-            cmd.CommandText = "DROP TABLE conflicts; PRAGMA user_version = 1;";
+            cmd.CommandText = "DROP TABLE conflicts; DROP TABLE excluded; PRAGMA user_version = 1;"; // as a version-1 database was
             cmd.ExecuteNonQuery();
         }
 

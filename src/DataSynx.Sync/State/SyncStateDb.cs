@@ -21,7 +21,7 @@ namespace DataSynx.Sync.State;
 public sealed class SyncStateDb : IDisposable
 {
     /// <summary>The schema version this build writes.</summary>
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     private static readonly string[] Migrations =
     [
@@ -86,6 +86,11 @@ public sealed class SyncStateDb : IDisposable
             detected_at   INTEGER NOT NULL,
             seen          INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1))
         ) STRICT;
+        """,
+
+        // 3: folders excluded from this device (selective sync, F-5.11).
+        """
+        CREATE TABLE excluded (node_id BLOB PRIMARY KEY CHECK (length(node_id) = 16)) STRICT;
         """,
     ];
 
@@ -257,13 +262,28 @@ public sealed class SyncStateDb : IDisposable
             var remote = QueryRemote(string.Empty);
             var synced = QuerySynced(string.Empty);
             var local = QueryLocal(string.Empty);
+            var excluded = Excluded();
             tx.Commit();
-            return new Planning.SyncSnapshot(rootId, remote, synced, local);
+            return new Planning.SyncSnapshot(rootId, remote, synced, local) { Excluded = excluded };
         }
         finally
         {
             Active = null;
         }
+    }
+
+    /// <summary>Folders excluded from this device (selective sync).</summary>
+    public IReadOnlySet<Guid> Excluded()
+    {
+        using var cmd = Command("SELECT node_id FROM excluded");
+        using var r = cmd.ExecuteReader();
+        var set = new HashSet<Guid>();
+        while (r.Read())
+        {
+            set.Add(FromBytes((byte[])r[0]));
+        }
+
+        return set;
     }
 
     /// <summary>Conflicts recorded (newest first), for the UI.</summary>

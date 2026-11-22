@@ -84,6 +84,11 @@ Both versions are kept. The incoming remote version takes the original name. The
 ### 1.8 Selective sync
 Users can exclude folders on a device. Excluded folders stay in the Remote tree but are never materialised locally. Local deletion of a folder because it was excluded is not a "delete".
 
+- **As built (F-5.11):**
+  - **Storage:** exclusions live in the state database's `excluded` table, and `SyncSnapshot.Excluded` carries them to the planner.
+  - **What's removed:** excluding a folder that's on disk trashes only clean content (nothing with local changes not yet uploaded), and the merge base forgets the removed nodes.
+  - **What holds:** excluded nodes keep their names, so a new local item with the same name is renamed.
+
 ### 1.9 On-demand files (post-v1.0, D-16)
 This comes after v1.0, as Phase 10. It uses Apple's **File Provider** (`NSFileProviderReplicatedExtension`) and Windows' **Cloud Files API** (placeholders that hydrate on open). The three-tree engine is designed to support it: "Local" gains a *dehydrated* state. Nothing earlier in the plan needs rework.
 

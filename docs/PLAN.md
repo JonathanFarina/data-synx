@@ -269,6 +269,13 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - NFC names (with NFD spellings on disk), the extendable ignore list and symlinks as unsupported were built and tested in F-5.3.
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.11 Selective sync** · deps: F-5.4
+  - *Status (Session 39):* built and proven on Linux:
+    - Folders excluded per device are kept in the state database (schema v3) and carried in snapshots.
+    - The planner never materialises excluded nodes, never deletes them remotely for being absent here, and ignores what happens to them remotely.
+    - Excluding a folder that's here removes it to the local trash, but only what's clean: unsynced changes inside go up first and are removed once clean.
+    - The merge base forgets removed nodes, so including a folder again is a plain download.
+    - A new local item with an excluded folder's name is renamed (a name conflict).
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.12 Local IPC API** · deps: F-5.1
 - [ ] **F-5.13 Multi-device E2E suite** · deps: F-5.9
   - Concurrent edits, rename storms, deletes, offline, crash-kill, clock skew, 50 GB nightly, latency targets (G4.4).

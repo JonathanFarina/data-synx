@@ -107,6 +107,9 @@ public static class SyncPlanner
         /// <summary>Renamed because its name clashed with another node's.</summary>
         public bool Renamed { get; set; }
 
+        /// <summary>In a folder excluded from this device, and not (or no longer) kept here: no operations either way.</summary>
+        public bool Excluded { get; set; }
+
         /// <summary>Absent unless something inside has to survive.</summary>
         public bool Candidate { get; set; }
 
@@ -126,9 +129,16 @@ public static class SyncPlanner
         public SyncPlan Plan()
         {
             Load();
-            foreach (var item in _items.Values.OrderBy(i => i.Id).ToList())
+            Exclude();
+            foreach (var item in _items.Values.Where(i => !i.Excluded).OrderBy(i => i.Id).ToList())
             {
                 Classify(item);
+            }
+
+            foreach (var item in _items.Values.Where(i => i.Excluded && i.L is null))
+            {
+                // Holds its name (a new local item with the same name is renamed), but nothing happens to it.
+                Freeze(item);
             }
 
             KeepNeeded();
@@ -266,6 +276,66 @@ public static class SyncPlanner
                 }
 
                 parent = up(p);
+            }
+
+            return false;
+        }
+
+        // ---- selective sync ----
+
+        /// <summary>
+        /// Selective sync (sync-and-transfer.md §1.8): nodes in an excluded folder stay on the server but aren't kept here.
+        /// Absent here, they're left alone (never downloaded, never deleted there for being absent). Present here (just
+        /// excluded), they're removed to the local trash, but only what's clean: a file with changes not yet uploaded, and
+        /// any folder holding one, keeps syncing until it's clean. Either way the merge base forgets them, so including
+        /// the folder again is a plain download, not a "delete".
+        /// </summary>
+        private void Exclude()
+        {
+            if (snapshot.Excluded.Count == 0)
+            {
+                return;
+            }
+
+            var excluded = _items.Values.Where(i => i.R is not null && UnderExcluded(i.R.NodeId)).ToList();
+            var localChildren = _items.Values.Where(i => i.L is not null).GroupBy(i => i.LParent).ToDictionary(g => g.Key, g => g.ToList());
+            var removable = new Dictionary<Guid, bool>();
+            foreach (var item in excluded)
+            {
+                if (item.L is null)
+                {
+                    item.Excluded = true; // nothing here: nothing to do
+                }
+                else if (Removable(item))
+                {
+                    item.Excluded = true; // trashed by LocalOps (top-most only), forgotten by Agreements
+                }
+            }
+
+            bool Removable(Item item)
+            {
+                if (removable.TryGetValue(item.Id, out var known))
+                {
+                    return known;
+                }
+
+                var clean = !item.Frozen && (item.IsFolder || (item.S is not null && LocalChange(item) == Change.Same))
+                    && (localChildren.GetValueOrDefault(item.Id) ?? []).All(c => c.R is not null && UnderExcluded(c.R.NodeId) && Removable(c));
+                removable[item.Id] = clean;
+                return clean;
+            }
+        }
+
+        private bool UnderExcluded(Guid node)
+        {
+            for (Guid? at = node; at is { } id && id != _root;)
+            {
+                if (snapshot.Excluded.Contains(id))
+                {
+                    return true;
+                }
+
+                at = _items.TryGetValue(id, out var i) ? i.R?.ParentId : null;
             }
 
             return false;
@@ -637,6 +707,16 @@ public static class SyncPlanner
         {
             foreach (var item in _items.Values.OrderBy(i => i.Id))
             {
+                if (item.Excluded)
+                {
+                    if (item.S is not null)
+                    {
+                        forgotten.Add(item.Id); // not kept here: including it again is a fresh download
+                    }
+
+                    continue;
+                }
+
                 if (item.S is not null && item.R is null && (item.L is null || _replaced.ContainsKey(item.Id)) && !item.Frozen)
                 {
                     forgotten.Add(item.Id);
@@ -819,7 +899,7 @@ public static class SyncPlanner
 
             // Deletes first (top-most only), so the names they free can be used; never over something that still has to
             // exist (its move may have to wait).
-            var doomed = _items.Values.Where(i => !i.Exists && !i.Frozen && i.R is not null).Select(i => i.Id).ToHashSet();
+            var doomed = _items.Values.Where(i => !i.Exists && !i.Frozen && !i.Excluded && i.R is not null).Select(i => i.Id).ToHashSet();
             var children = where.GroupBy(kv => kv.Value.Parent).ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToList());
             foreach (var id in doomed.OrderBy(i => i))
             {
