@@ -8,6 +8,9 @@ enum datasynx.account.v1.QuotaBasis
 enum datasynx.account.v1.SecurityEventType
 enum datasynx.admin.v1.Role
 enum datasynx.admin.v1.StoreProvider
+enum datasynx.agent.v1.ConflictKind
+enum datasynx.agent.v1.SyncState
+enum datasynx.agent.v1.UnsyncableReason
 enum datasynx.namespace.v1.ConflictReason
 enum datasynx.namespace.v1.NodeKind
 enum datasynx.sharing.v1.ShareDirection
@@ -320,6 +323,45 @@ field datasynx.admin.v1.UserUsageRequest 1 name=account_id type=bytes label=sing
 field datasynx.admin.v1.UserUsageRequest 2 name=from type=string label=singular oneof=-
 field datasynx.admin.v1.UserUsageRequest 3 name=to type=string label=singular oneof=-
 field datasynx.admin.v1.UserUsageResponse 1 name=days type=datasynx.admin.v1.UsageDay label=repeated oneof=-
+field datasynx.agent.v1.AgentStatus 1 name=state type=datasynx.agent.v1.SyncState label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 10 name=sync_root type=string label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 2 name=files_pending type=uint32 label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 3 name=upload_bytes_per_second type=uint64 label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 4 name=download_bytes_per_second type=uint64 label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 5 name=conflicts type=uint32 label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 6 name=unsyncable type=uint32 label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 7 name=error type=string label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 8 name=mass_delete type=datasynx.agent.v1.MassDeletePending label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 9 name=account_email type=string label=singular oneof=-
+field datasynx.agent.v1.ConfirmMassDeleteRequest 1 name=proceed type=bool label=singular oneof=-
+field datasynx.agent.v1.Conflict 1 name=id type=int64 label=singular oneof=-
+field datasynx.agent.v1.Conflict 2 name=kind type=datasynx.agent.v1.ConflictKind label=singular oneof=-
+field datasynx.agent.v1.Conflict 3 name=path type=string label=singular oneof=-
+field datasynx.agent.v1.Conflict 4 name=copy_path type=string label=singular oneof=-
+field datasynx.agent.v1.Conflict 5 name=detected_unix_ms type=int64 label=singular oneof=-
+field datasynx.agent.v1.Conflict 6 name=seen type=bool label=singular oneof=-
+field datasynx.agent.v1.DismissConflictRequest 1 name=id type=int64 label=singular oneof=-
+field datasynx.agent.v1.DismissConflictRequest 2 name=forget type=bool label=singular oneof=-
+field datasynx.agent.v1.ExcludedFolder 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.agent.v1.ExcludedFolder 2 name=path type=string label=singular oneof=-
+field datasynx.agent.v1.GetSelectiveSyncResponse 1 name=excluded type=datasynx.agent.v1.ExcludedFolder label=repeated oneof=-
+field datasynx.agent.v1.ListConflictsResponse 1 name=conflicts type=datasynx.agent.v1.Conflict label=repeated oneof=-
+field datasynx.agent.v1.ListLocalTrashResponse 1 name=items type=datasynx.agent.v1.TrashedItem label=repeated oneof=-
+field datasynx.agent.v1.ListUnsyncableResponse 1 name=items type=datasynx.agent.v1.Unsyncable label=repeated oneof=-
+field datasynx.agent.v1.MassDeletePending 1 name=files type=uint64 label=singular oneof=-
+field datasynx.agent.v1.MassDeletePending 2 name=total type=uint64 label=singular oneof=-
+field datasynx.agent.v1.RestoreLocalTrashRequest 1 name=id type=string label=singular oneof=-
+field datasynx.agent.v1.RestoreLocalTrashResponse 1 name=restored type=bool label=singular oneof=-
+field datasynx.agent.v1.SetBandwidthLimitsRequest 1 name=upload_bytes_per_second type=uint64 label=singular oneof=-
+field datasynx.agent.v1.SetBandwidthLimitsRequest 2 name=download_bytes_per_second type=uint64 label=singular oneof=-
+field datasynx.agent.v1.SetExcludedRequest 1 name=node_id type=bytes label=singular oneof=-
+field datasynx.agent.v1.SetExcludedRequest 2 name=excluded type=bool label=singular oneof=-
+field datasynx.agent.v1.TrashedItem 1 name=id type=string label=singular oneof=-
+field datasynx.agent.v1.TrashedItem 2 name=original_path type=string label=singular oneof=-
+field datasynx.agent.v1.TrashedItem 3 name=trashed_unix_ms type=int64 label=singular oneof=-
+field datasynx.agent.v1.TrashedItem 4 name=is_folder type=bool label=singular oneof=-
+field datasynx.agent.v1.Unsyncable 1 name=path type=string label=singular oneof=-
+field datasynx.agent.v1.Unsyncable 2 name=reason type=datasynx.agent.v1.UnsyncableReason label=singular oneof=-
 field datasynx.namespace.v1.ChangeSignal 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
 field datasynx.namespace.v1.ChangeSignal 2 name=access_lost type=bool label=singular oneof=-
 field datasynx.namespace.v1.CommitRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
@@ -756,6 +798,36 @@ message datasynx.admin.v1.UserRequest
 message datasynx.admin.v1.UserSummary
 message datasynx.admin.v1.UserUsageRequest
 message datasynx.admin.v1.UserUsageResponse
+message datasynx.agent.v1.AgentStatus
+message datasynx.agent.v1.ConfirmMassDeleteRequest
+message datasynx.agent.v1.ConfirmMassDeleteResponse
+message datasynx.agent.v1.Conflict
+message datasynx.agent.v1.DismissConflictRequest
+message datasynx.agent.v1.DismissConflictResponse
+message datasynx.agent.v1.ExcludedFolder
+message datasynx.agent.v1.GetSelectiveSyncRequest
+message datasynx.agent.v1.GetSelectiveSyncResponse
+message datasynx.agent.v1.GetStatusRequest
+message datasynx.agent.v1.ListConflictsRequest
+message datasynx.agent.v1.ListConflictsResponse
+message datasynx.agent.v1.ListLocalTrashRequest
+message datasynx.agent.v1.ListLocalTrashResponse
+message datasynx.agent.v1.ListUnsyncableRequest
+message datasynx.agent.v1.ListUnsyncableResponse
+message datasynx.agent.v1.MassDeletePending
+message datasynx.agent.v1.PauseRequest
+message datasynx.agent.v1.PauseResponse
+message datasynx.agent.v1.RestoreLocalTrashRequest
+message datasynx.agent.v1.RestoreLocalTrashResponse
+message datasynx.agent.v1.ResumeRequest
+message datasynx.agent.v1.ResumeResponse
+message datasynx.agent.v1.SetBandwidthLimitsRequest
+message datasynx.agent.v1.SetBandwidthLimitsResponse
+message datasynx.agent.v1.SetExcludedRequest
+message datasynx.agent.v1.SetExcludedResponse
+message datasynx.agent.v1.TrashedItem
+message datasynx.agent.v1.Unsyncable
+message datasynx.agent.v1.WatchStatusRequest
 message datasynx.namespace.v1.ChangeSignal
 message datasynx.namespace.v1.CommitRequest
 message datasynx.namespace.v1.CommitResponse
@@ -857,6 +929,7 @@ message datasynx.transfer.v1.Ticket
 message datasynx.transfer.v1.Ticket.HeadersEntry
 package datasynx.account.v1 csharp=DataSynx.Protocol.Account.V1
 package datasynx.admin.v1 csharp=DataSynx.Protocol.Admin.V1
+package datasynx.agent.v1 csharp=DataSynx.Protocol.Agent.V1
 package datasynx.namespace.v1 csharp=DataSynx.Protocol.Namespace.V1
 package datasynx.sharing.v1 csharp=DataSynx.Protocol.Sharing.V1
 package datasynx.transfer.v1 csharp=DataSynx.Protocol.Transfer.V1
@@ -922,6 +995,19 @@ rpc datasynx.admin.v1.AdminService.UpdateStore in=datasynx.admin.v1.UpdateStoreR
 rpc datasynx.admin.v1.AdminService.UpsertStorageProfile in=datasynx.admin.v1.StorageProfile out=datasynx.admin.v1.Empty stream=none
 rpc datasynx.admin.v1.AdminService.UpsertTier in=datasynx.admin.v1.Tier out=datasynx.admin.v1.Empty stream=none
 rpc datasynx.admin.v1.AdminService.WhoAmI in=datasynx.admin.v1.Empty out=datasynx.admin.v1.AdminInfo stream=none
+rpc datasynx.agent.v1.AgentService.ConfirmMassDelete in=datasynx.agent.v1.ConfirmMassDeleteRequest out=datasynx.agent.v1.ConfirmMassDeleteResponse stream=none
+rpc datasynx.agent.v1.AgentService.DismissConflict in=datasynx.agent.v1.DismissConflictRequest out=datasynx.agent.v1.DismissConflictResponse stream=none
+rpc datasynx.agent.v1.AgentService.GetSelectiveSync in=datasynx.agent.v1.GetSelectiveSyncRequest out=datasynx.agent.v1.GetSelectiveSyncResponse stream=none
+rpc datasynx.agent.v1.AgentService.GetStatus in=datasynx.agent.v1.GetStatusRequest out=datasynx.agent.v1.AgentStatus stream=none
+rpc datasynx.agent.v1.AgentService.ListConflicts in=datasynx.agent.v1.ListConflictsRequest out=datasynx.agent.v1.ListConflictsResponse stream=none
+rpc datasynx.agent.v1.AgentService.ListLocalTrash in=datasynx.agent.v1.ListLocalTrashRequest out=datasynx.agent.v1.ListLocalTrashResponse stream=none
+rpc datasynx.agent.v1.AgentService.ListUnsyncable in=datasynx.agent.v1.ListUnsyncableRequest out=datasynx.agent.v1.ListUnsyncableResponse stream=none
+rpc datasynx.agent.v1.AgentService.Pause in=datasynx.agent.v1.PauseRequest out=datasynx.agent.v1.PauseResponse stream=none
+rpc datasynx.agent.v1.AgentService.RestoreLocalTrash in=datasynx.agent.v1.RestoreLocalTrashRequest out=datasynx.agent.v1.RestoreLocalTrashResponse stream=none
+rpc datasynx.agent.v1.AgentService.Resume in=datasynx.agent.v1.ResumeRequest out=datasynx.agent.v1.ResumeResponse stream=none
+rpc datasynx.agent.v1.AgentService.SetBandwidthLimits in=datasynx.agent.v1.SetBandwidthLimitsRequest out=datasynx.agent.v1.SetBandwidthLimitsResponse stream=none
+rpc datasynx.agent.v1.AgentService.SetExcluded in=datasynx.agent.v1.SetExcludedRequest out=datasynx.agent.v1.SetExcludedResponse stream=none
+rpc datasynx.agent.v1.AgentService.WatchStatus in=datasynx.agent.v1.WatchStatusRequest out=datasynx.agent.v1.AgentStatus stream=server
 rpc datasynx.namespace.v1.NamespaceService.Commit in=datasynx.namespace.v1.CommitRequest out=datasynx.namespace.v1.CommitResponse stream=none
 rpc datasynx.namespace.v1.NamespaceService.GetManifest in=datasynx.namespace.v1.GetManifestRequest out=datasynx.namespace.v1.GetManifestResponse stream=none
 rpc datasynx.namespace.v1.NamespaceService.GetSnapshot in=datasynx.namespace.v1.GetSnapshotRequest out=datasynx.namespace.v1.GetSnapshotResponse stream=none
@@ -957,6 +1043,7 @@ service datasynx.account.v1.AccountService
 service datasynx.account.v1.DeviceService
 service datasynx.account.v1.QuotaService
 service datasynx.admin.v1.AdminService
+service datasynx.agent.v1.AgentService
 service datasynx.namespace.v1.NamespaceService
 service datasynx.sharing.v1.KeyDirectoryService
 service datasynx.sharing.v1.LinkService
@@ -1005,6 +1092,21 @@ value datasynx.admin.v1.StoreProvider 1 name=STORE_PROVIDER_S3
 value datasynx.admin.v1.StoreProvider 2 name=STORE_PROVIDER_AZURE_BLOB
 value datasynx.admin.v1.StoreProvider 3 name=STORE_PROVIDER_GCS
 value datasynx.admin.v1.StoreProvider 4 name=STORE_PROVIDER_FILE_SYSTEM
+value datasynx.agent.v1.ConflictKind 0 name=CONFLICT_KIND_UNSPECIFIED
+value datasynx.agent.v1.ConflictKind 1 name=CONFLICT_KIND_CONTENT
+value datasynx.agent.v1.ConflictKind 2 name=CONFLICT_KIND_NAME
+value datasynx.agent.v1.SyncState 0 name=SYNC_STATE_UNSPECIFIED
+value datasynx.agent.v1.SyncState 1 name=SYNC_STATE_UP_TO_DATE
+value datasynx.agent.v1.SyncState 2 name=SYNC_STATE_SYNCING
+value datasynx.agent.v1.SyncState 3 name=SYNC_STATE_PAUSED
+value datasynx.agent.v1.SyncState 4 name=SYNC_STATE_OFFLINE
+value datasynx.agent.v1.SyncState 5 name=SYNC_STATE_ERROR
+value datasynx.agent.v1.SyncState 6 name=SYNC_STATE_WAITING_FOR_CONFIRMATION
+value datasynx.agent.v1.SyncState 7 name=SYNC_STATE_SIGNED_OUT
+value datasynx.agent.v1.UnsyncableReason 0 name=UNSYNCABLE_REASON_UNSPECIFIED
+value datasynx.agent.v1.UnsyncableReason 1 name=UNSYNCABLE_REASON_NAME
+value datasynx.agent.v1.UnsyncableReason 2 name=UNSYNCABLE_REASON_SPECIAL_FILE
+value datasynx.agent.v1.UnsyncableReason 3 name=UNSYNCABLE_REASON_PENDING
 value datasynx.namespace.v1.ConflictReason 0 name=CONFLICT_REASON_UNSPECIFIED
 value datasynx.namespace.v1.ConflictReason 1 name=CONFLICT_REASON_CHANGED
 value datasynx.namespace.v1.ConflictReason 2 name=CONFLICT_REASON_NAME_TAKEN

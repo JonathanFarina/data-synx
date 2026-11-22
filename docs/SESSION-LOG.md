@@ -749,4 +749,12 @@ Newest entry at the bottom. Template:
     - excluded names still hold, so a new local item with the same name is renamed.
   - **Mutation-checked:** 7 of 7 caught.
   - **A trap noted:** the mutation runner restores the source but leaves the last mutant's binaries, so a `--no-build` run straight after a batch tests a mutant. That explained two "failures" before a rebuild.
-**Next:** a cross-platform batch run for F-5.8 to F-5.11 (D-49), then F-5.12 local IPC API.
+- **F-5.12 local IPC API**, built while the batch ran (not ticked).
+  - **`datasynx.agent.v1.AgentService`:** status and a live stream, pause and resume, conflicts, "can't sync" items, selective sync, the local trash, the mass-delete decision, bandwidth caps. Added to the protocol lock and the server doc's API table; the contract test's service count goes from 9 to 10.
+  - **`DataSynx.Agent.Ipc`:**
+    - `IpcEndpoint`: Kestrel gRPC on a Unix socket (0700 folder, 0600 socket) or a named pipe (an ACL for the user's SID, current-user-only), plus a per-boot token checked in constant time through `SecretBytes`, so no crypto types outside Core.Crypto;
+    - `AgentControl`, which the engine will publish to, and which shares its lock on the state database;
+    - the UI's client helper.
+  - **The Agent** now uses the ASP.NET Core shared framework and Grpc.AspNetCore, and drops its explicit `Microsoft.Extensions.Hosting` reference, which the framework already includes (NU1510). There's a new `DataSynx.Agent.Tests` project.
+  - **Mutation-checked:** 17 of 17 caught.
+**Next:** when batch run 45073035496 (F-5.8 to F-5.11) is green, tick them. Then F-5.13, the multi-device E2E suite. It can be built and run against local services; its M1 run against a deployed staging server and real cloud storage needs Jon's go-ahead (CLAUDE.md: no real cloud accounts without his confirmation).

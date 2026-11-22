@@ -1,0 +1,164 @@
+syntax = "proto3";
+
+package datasynx.agent.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Agent.V1";
+
+// The agent's local API (F-5.12): what the desktop UI and shell integrations use to show and steer sync. Served only on
+// this device, to this OS user (a Unix domain socket with mode 0600 on macOS, a named pipe with an ACL for the user's
+// SID on Windows), and every call carries the per-boot token from the user's secret store (the "x-dsx-agent-token"
+// header).
+service AgentService {
+  rpc GetStatus(GetStatusRequest) returns (AgentStatus);
+  rpc WatchStatus(WatchStatusRequest) returns (stream AgentStatus);   // the current status, then each change
+  rpc Pause(PauseRequest) returns (PauseResponse);
+  rpc Resume(ResumeRequest) returns (ResumeResponse);
+  rpc ListConflicts(ListConflictsRequest) returns (ListConflictsResponse);
+  rpc DismissConflict(DismissConflictRequest) returns (DismissConflictResponse);
+  rpc ListUnsyncable(ListUnsyncableRequest) returns (ListUnsyncableResponse);
+  rpc GetSelectiveSync(GetSelectiveSyncRequest) returns (GetSelectiveSyncResponse);
+  rpc SetExcluded(SetExcludedRequest) returns (SetExcludedResponse);
+  rpc ListLocalTrash(ListLocalTrashRequest) returns (ListLocalTrashResponse);
+  rpc RestoreLocalTrash(RestoreLocalTrashRequest) returns (RestoreLocalTrashResponse);
+  rpc ConfirmMassDelete(ConfirmMassDeleteRequest) returns (ConfirmMassDeleteResponse);
+  rpc SetBandwidthLimits(SetBandwidthLimitsRequest) returns (SetBandwidthLimitsResponse);
+}
+
+enum SyncState {
+  SYNC_STATE_UNSPECIFIED = 0;
+  SYNC_STATE_UP_TO_DATE = 1;
+  SYNC_STATE_SYNCING = 2;
+  SYNC_STATE_PAUSED = 3;
+  SYNC_STATE_OFFLINE = 4;
+  SYNC_STATE_ERROR = 5;
+  SYNC_STATE_WAITING_FOR_CONFIRMATION = 6;   // the mass-delete guard is holding a plan (ConfirmMassDelete)
+  SYNC_STATE_SIGNED_OUT = 7;
+}
+
+message GetStatusRequest {}
+
+message WatchStatusRequest {}
+
+message AgentStatus {
+  SyncState state = 1;
+  uint32 files_pending = 2;           // files still to upload or download
+  uint64 upload_bytes_per_second = 3;
+  uint64 download_bytes_per_second = 4;
+  uint32 conflicts = 5;               // not yet seen by the user
+  uint32 unsyncable = 6;              // "can't sync on this device" items
+  string error = 7;                   // with SYNC_STATE_ERROR: what's wrong, for the user (never a secret)
+  MassDeletePending mass_delete = 8;  // with SYNC_STATE_WAITING_FOR_CONFIRMATION
+  string account_email = 9;
+  string sync_root = 10;
+}
+
+message MassDeletePending {
+  uint64 files = 1;   // files the held plan would delete on the server (and so on every device)
+  uint64 total = 2;   // files in the namespace
+}
+
+message PauseRequest {}
+
+message PauseResponse {}
+
+message ResumeRequest {}
+
+message ResumeResponse {}
+
+message ListConflictsRequest {}
+
+message ListConflictsResponse {
+  repeated Conflict conflicts = 1;   // newest first
+}
+
+enum ConflictKind {
+  CONFLICT_KIND_UNSPECIFIED = 0;
+  CONFLICT_KIND_CONTENT = 1;   // both sides edited: the local version became a conflicted copy
+  CONFLICT_KIND_NAME = 2;      // two items wanted one name: the local one was renamed
+}
+
+message Conflict {
+  int64 id = 1;
+  ConflictKind kind = 2;
+  string path = 3;               // where it was, relative to the sync folder
+  string copy_path = 4;          // where the local version is now
+  int64 detected_unix_ms = 5;
+  bool seen = 6;
+}
+
+message DismissConflictRequest {
+  int64 id = 1;
+  bool forget = 2;   // false: just mark it seen
+}
+
+message DismissConflictResponse {}
+
+message ListUnsyncableRequest {}
+
+enum UnsyncableReason {
+  UNSYNCABLE_REASON_UNSPECIFIED = 0;
+  UNSYNCABLE_REASON_NAME = 1;          // the name can't exist on this device
+  UNSYNCABLE_REASON_SPECIAL_FILE = 2;  // a symbolic link or other special file (not synced, D-15)
+  UNSYNCABLE_REASON_PENDING = 3;       // waiting (still being written, or not readable yet)
+}
+
+message Unsyncable {
+  string path = 1;
+  UnsyncableReason reason = 2;
+}
+
+message ListUnsyncableResponse {
+  repeated Unsyncable items = 1;
+}
+
+message GetSelectiveSyncRequest {}
+
+message ExcludedFolder {
+  bytes node_id = 1;
+  string path = 2;   // as the server has it
+}
+
+message GetSelectiveSyncResponse {
+  repeated ExcludedFolder excluded = 1;
+}
+
+message SetExcludedRequest {
+  bytes node_id = 1;
+  bool excluded = 2;   // false: include it again (downloaded on the next sync)
+}
+
+message SetExcludedResponse {}
+
+message ListLocalTrashRequest {}
+
+message TrashedItem {
+  string id = 1;
+  string original_path = 2;
+  int64 trashed_unix_ms = 3;
+  bool is_folder = 4;
+}
+
+message ListLocalTrashResponse {
+  repeated TrashedItem items = 1;   // newest first; kept 7 days
+}
+
+message RestoreLocalTrashRequest {
+  string id = 1;
+}
+
+message RestoreLocalTrashResponse {
+  bool restored = 1;   // false: something is in its place now (or it's gone)
+}
+
+message ConfirmMassDeleteRequest {
+  bool proceed = 1;   // false: keep the files (the deletes aren't carried to the server; the files come back here)
+}
+
+message ConfirmMassDeleteResponse {}
+
+message SetBandwidthLimitsRequest {
+  uint64 upload_bytes_per_second = 1;     // 0: no limit
+  uint64 download_bytes_per_second = 2;   // 0: no limit
+}
+
+message SetBandwidthLimitsResponse {}

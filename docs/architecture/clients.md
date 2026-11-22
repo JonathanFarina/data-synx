@@ -10,6 +10,11 @@ flowchart LR
 
 - **The agent is headless and owns all state.** It runs per user and starts at login: `SMAppService` login item / LaunchAgent on macOS, a per-user startup entry on Windows. The UI can crash, restart or close without affecting sync.
 - The local IPC endpoint is accessible **only to the same OS user**. That means socket file permissions `0600` on macOS and a pipe ACL for the current SID on Windows. It is also authenticated with a per-boot random token stored in the user's keychain.
+- **As built (F-5.12):**
+  - **Contract:** `datasynx.agent.v1.AgentService` (in `DataSynx.Protocol`).
+  - **Server:** `IpcEndpoint` in the agent: Kestrel on `agent.sock` in the agent's data folder (folder 0700, socket 0600) or the pipe `datasynx-agent-<SID>` (ACL for that SID only).
+  - **Token:** in `x-dsx-agent-token`, a fresh 32 random bytes at each start, stored in the secret store as `agent-ipc-token`.
+  - **`AgentControl`:** what the API shows; the sync engine publishes to it and asks it for the mass-delete decision. It holds the state-database lock the engine shares.
 - **About 95% of the code is shared .NET.** Platform-specific code sits behind small interfaces: `IFileSystemWatcher`, `IFileIdentity`, `ISecretStore`, `IPowerAndNetworkState`, `ILoginItem`, `IShellIntegration`.
 
 ## 2. UI scope (shared Avalonia app)

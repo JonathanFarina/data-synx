@@ -1,0 +1,286 @@
+using System.Threading.Channels;
+using DataSynx.Protocol.Agent.V1;
+using DataSynx.Sync.Local;
+using DataSynx.Sync.State;
+using DataSynx.Transfer.Scheduling;
+
+namespace DataSynx.Agent.Ipc;
+
+/// <summary>
+/// What the local API sees and steers: the agent's status (published by the sync engine), pause and resume, the conflict
+/// log, "can't sync" items, selective sync, the local trash, the mass-delete decision and bandwidth caps. One per signed-in
+/// account; the gRPC service (<see cref="AgentGrpcService"/>) is a thin layer over it. The state database is one
+/// connection: every use of it here holds <paramref name="stateGate"/>, and so must the sync engine's.
+/// </summary>
+public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferScheduler scheduler, LocalTrash trash, BandwidthLimiter uploads, BandwidthLimiter downloads, Guid rootId)
+{
+    private readonly Lock _gate = new();
+    private readonly List<Channel<AgentStatus>> _watchers = [];
+    private AgentStatus _status = new() { State = SyncState.UpToDate };
+    private IReadOnlyList<Unsyncable> _unsyncable = [];
+    private TaskCompletionSource<bool>? _massDelete;
+
+    /// <summary>The current status.</summary>
+    public AgentStatus Status
+    {
+        get
+        {
+            uint conflicts;
+            lock (stateGate)
+            {
+                conflicts = (uint)state.Conflicts().Count(c => !c.Seen);
+            }
+
+            lock (_gate)
+            {
+                var status = _status.Clone();
+                status.Conflicts = conflicts;
+                status.Unsyncable = (uint)_unsyncable.Count;
+                if (scheduler.IsPaused && status.State is SyncState.UpToDate or SyncState.Syncing)
+                {
+                    status.State = SyncState.Paused;
+                }
+
+                return status;
+            }
+        }
+    }
+
+    /// <summary>The engine publishes a new status; watchers get it.</summary>
+    public void Publish(AgentStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        lock (_gate)
+        {
+            _status = status.Clone();
+        }
+
+        Notify();
+    }
+
+    /// <summary>The engine reports what can't sync on this device (from the latest plan and scan).</summary>
+    public void SetUnsyncable(IReadOnlyList<Unsyncable> items)
+    {
+        lock (_gate)
+        {
+            _unsyncable = [.. items];
+        }
+
+        Notify();
+    }
+
+    /// <summary>"Can't sync on this device" items.</summary>
+    public IReadOnlyList<Unsyncable> Unsyncable
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _unsyncable;
+            }
+        }
+    }
+
+    /// <summary>The current status, then each change, until cancelled.</summary>
+    public async IAsyncEnumerable<AgentStatus> WatchAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var channel = Channel.CreateBounded<AgentStatus>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+        lock (_gate)
+        {
+            _watchers.Add(channel);
+        }
+
+        try
+        {
+            channel.Writer.TryWrite(Status);
+            await foreach (var status in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                yield return status;
+            }
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _watchers.Remove(channel);
+            }
+        }
+    }
+
+    /// <summary>Pauses transfers (running ones finish).</summary>
+    public void Pause()
+    {
+        scheduler.Pause();
+        Notify();
+    }
+
+    /// <summary>Resumes transfers.</summary>
+    public void Resume()
+    {
+        scheduler.Resume();
+        Notify();
+    }
+
+    /// <summary>The conflict log, newest first.</summary>
+    public IReadOnlyList<SyncConflict> Conflicts()
+    {
+        lock (stateGate)
+        {
+            return state.Conflicts();
+        }
+    }
+
+    /// <summary>Marks a conflict seen, or forgets it.</summary>
+    public void DismissConflict(long id, bool forget)
+    {
+        lock (stateGate)
+        {
+            using var tx = state.Begin();
+            if (forget)
+            {
+                tx.ForgetConflict(id);
+            }
+            else
+            {
+                tx.MarkConflictSeen(id);
+            }
+
+            tx.Commit();
+        }
+
+        Notify();
+    }
+
+    /// <summary>Excluded folders, with their paths as the server has them.</summary>
+    public IReadOnlyList<(Guid Node, string Path)> Excluded()
+    {
+        var result = new List<(Guid, string)>();
+        lock (stateGate)
+        {
+            foreach (var node in state.Excluded())
+            {
+                result.Add((node, RemotePath(node) ?? string.Empty));
+            }
+        }
+
+        return [.. result.OrderBy(e => e.Item2, StringComparer.Ordinal)];
+    }
+
+    /// <summary>Excludes a folder from this device, or includes it again.</summary>
+    public void SetExcluded(Guid node, bool excluded)
+    {
+        lock (stateGate)
+        {
+            SetExcludedLocked(node, excluded);
+        }
+    }
+
+    private void SetExcludedLocked(Guid node, bool excluded)
+    {
+        if (excluded && state.GetRemote(node) is not { Kind: NodeKind.Folder or NodeKind.Mount, Deleted: false })
+        {
+            throw new ArgumentException("Only a folder that exists can be excluded.", nameof(node));
+        }
+
+        using var tx = state.Begin();
+        if (excluded)
+        {
+            tx.Exclude(node);
+        }
+        else
+        {
+            tx.Include(node);
+        }
+
+        tx.Commit();
+    }
+
+    /// <summary>The local trash, newest first.</summary>
+    public IReadOnlyList<Sync.Local.TrashedItem> LocalTrash() => trash.List();
+
+    /// <summary>Restores something from the local trash, if its place is free.</summary>
+    public bool RestoreLocalTrash(string id) => trash.Restore(id);
+
+    /// <summary>
+    /// The engine, holding a plan the mass-delete guard stopped: publishes it and waits for the user's answer (true: go
+    /// ahead).
+    /// </summary>
+    public Task<bool> AskMassDeleteAsync(ulong files, ulong total, CancellationToken cancellationToken)
+    {
+        TaskCompletionSource<bool> ask;
+        lock (_gate)
+        {
+            _massDelete ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ask = _massDelete;
+            _status = _status.Clone();
+            _status.State = SyncState.WaitingForConfirmation;
+            _status.MassDelete = new MassDeletePending { Files = files, Total = total };
+        }
+
+        Notify();
+        return ask.Task.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>The user's answer to a held mass delete. Returns false if none was held.</summary>
+    public bool ConfirmMassDelete(bool proceed)
+    {
+        TaskCompletionSource<bool>? ask;
+        lock (_gate)
+        {
+            ask = _massDelete;
+            _massDelete = null;
+            if (ask is not null)
+            {
+                _status = _status.Clone();
+                _status.State = SyncState.Syncing;
+                _status.MassDelete = null;
+            }
+        }
+
+        if (ask is null)
+        {
+            return false;
+        }
+
+        ask.TrySetResult(proceed);
+        Notify();
+        return true;
+    }
+
+    /// <summary>Sets the bandwidth caps (0: none).</summary>
+    public void SetBandwidthLimits(ulong uploadBytesPerSecond, ulong downloadBytesPerSecond)
+    {
+        uploads.BytesPerSecond = (long)Math.Min(uploadBytesPerSecond, long.MaxValue);
+        downloads.BytesPerSecond = (long)Math.Min(downloadBytesPerSecond, long.MaxValue);
+    }
+
+    private string? RemotePath(Guid node)
+    {
+        var names = new List<string>();
+        for (Guid? at = node; at is { } id && id != rootId;)
+        {
+            if (state.GetRemote(id) is not { } r)
+            {
+                return null;
+            }
+
+            names.Add(r.Name ?? string.Empty);
+            at = r.ParentId;
+        }
+
+        names.Reverse();
+        return string.Join('/', names);
+    }
+
+    private void Notify()
+    {
+        var status = Status;
+        lock (_gate)
+        {
+            foreach (var w in _watchers)
+            {
+                w.Writer.TryWrite(status);
+            }
+        }
+    }
+}

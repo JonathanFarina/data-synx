@@ -277,6 +277,12 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - A new local item with an excluded folder's name is renamed (a name conflict).
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.12 Local IPC API** · deps: F-5.1
+  - *Status (Session 39):* built and proven on Linux:
+    - **`datasynx.agent.v1.AgentService`:** status (and a live stream), pause and resume, conflicts (list, seen, dismiss), "can't sync" items, selective sync, the local trash, the mass-delete decision, bandwidth caps.
+    - **Served by the agent** (`DataSynx.Agent.Ipc`): Kestrel gRPC on a Unix domain socket (folder 0700, socket 0600) or a named pipe (an ACL for the user's SID only, current-user-only).
+    - **Token:** every call must carry the per-boot token in `x-dsx-agent-token`, made at start, kept in the user's secret store, and compared in constant time.
+    - **`AgentControl`** holds what the API shows, which the sync engine publishes to; `IpcEndpoint.Connect` is the UI's client.
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.13 Multi-device E2E suite** · deps: F-5.9
   - Concurrent edits, rename storms, deletes, offline, crash-kill, clock skew, 50 GB nightly, latency targets (G4.4).
   - **→ M1** once this passes against a deployed staging server and real cloud storage.

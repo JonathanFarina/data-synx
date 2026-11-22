@@ -872,7 +872,7 @@
           "DataSynx.Protocol": "[1.0.0, )",
           "DataSynx.Sync": "[1.0.0, )",
           "DataSynx.Transfer": "[1.0.0, )",
-          "Microsoft.Extensions.Hosting": "[10.0.14, )"
+          "Grpc.AspNetCore": "[2.84.0, )"
         }
       },
       "datasynx.api": {
