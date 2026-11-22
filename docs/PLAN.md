@@ -192,6 +192,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 - [ ] **F-5.1 Local state DB (three trees)** · deps: F-0.3
   - SQLite WAL. Survives `kill -9` at any point (fault-injection test).
+  - *Status (Session 37):* built and proven on Linux: `SyncStateDb` (Remote, Local and Synced trees plus the cursor; WAL with full syncs; explicit transactions; integrity check, schema version and account binding on open; one agent per database via a lock file). The fault-injection test kills a writer 25 times at random points and finds every committed transaction and nothing partial. Waiting for the batch's macOS/Windows run (D-49).
 - [ ] **F-5.2 Agent session & secret storage** · deps: F-3.3, F-5.1
   - macOS Keychain and Windows DPAPI implementations tested on matching runners.
 - [ ] **F-5.3 Watchers, scanner, settle logic, file identity** · deps: F-5.1

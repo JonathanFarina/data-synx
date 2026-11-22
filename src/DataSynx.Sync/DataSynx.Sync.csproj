@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Client sync engine: local state DB, watchers, three-tree planner, conflicts. -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DataSynx.Sync.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../DataSynx.Keys/DataSynx.Keys.csproj" />
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />

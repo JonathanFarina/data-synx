@@ -27,6 +27,9 @@
     <PackageVersion Include="MailKit" Version="4.18.2" />
     <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
   </ItemGroup>
+  <ItemGroup Label="Client local state (DataSynx.Sync)">
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+  </ItemGroup>
   <ItemGroup Label="Compression">
     <PackageVersion Include="ZstdSharp.Port" Version="0.8.8" />
   </ItemGroup>

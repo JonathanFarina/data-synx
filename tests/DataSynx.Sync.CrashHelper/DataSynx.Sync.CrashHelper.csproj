@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A writer the fault-injection test kills at random points (F-5.1). Not a test project itself. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Sync/DataSynx.Sync.csproj" />
+  </ItemGroup>
+</Project>

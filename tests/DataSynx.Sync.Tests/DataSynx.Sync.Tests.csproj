@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Sync/DataSynx.Sync.csproj" />
+    <ProjectReference Include="../DataSynx.Sync.CrashHelper/DataSynx.Sync.CrashHelper.csproj" />
+  </ItemGroup>
+</Project>

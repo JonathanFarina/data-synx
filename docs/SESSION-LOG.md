@@ -585,3 +585,17 @@ Newest entry at the bottom. Template:
 **Problems found and fixed:** object keys must be lower case, and the first export key had upper-case `T` and `Z` in its timestamp; it now uses `yyyyMMdd-HHmmss`.
 **Phase 4 status:** every item is ticked. The phase closes only after a macOS/Windows CI run (D-48), which costs Jon's GitHub minutes. I've asked him.
 **Next:** Phase 5, starting with F-5.1 local state DB (deps F-0.3 ✓).
+
+## 2026-11-22 — Session 37 (Phase 4 close deferred; F-5.1 built)
+**Decisions:**
+- Jon chose to defer the Phase 4 closing run to Phase 5's first cross-platform run, and to batch Phase 5's macOS/Windows runs every two to four items (D-49).
+**Built (waiting for the batch's cross-platform run, not ticked):**
+- **F-5.1 local state DB.**
+  - `DataSynx.Sync.State`: `SyncStateDb` holds the Remote, Local and Synced trees and the cursor in SQLite (Microsoft.Data.Sqlite 10.0.14), in WAL mode with full syncs.
+  - Every write goes through one explicit `SyncStateTransaction`.
+  - On open it checks integrity, the schema version (refusing a newer one) and the account binding. A lock file allows one agent per database.
+  - Lookups: case-insensitive child lookup with the server's name folding; Local entries by path, folder, file identity and node; subtree deletes by key range; dirty marks.
+  - Fault-injection test: a separate writer process (`DataSynx.Sync.CrashHelper`) commits transactions touching all three trees and is killed 25 times at random moments. Each time the database opens cleanly at the last committed transaction (or the one in flight), with exactly the expected rows in all three trees.
+  - Mutation-checked: 10 of 11 caught. The survivor sets the open transaction on read commands, which Microsoft.Data.Sqlite already does by itself (equivalent).
+**Problems found and fixed:** the first fault-injection run hung. The test's failure message awaited the writer's error output to its end, which blocks while the writer runs. The message is now built only after the writer has exited.
+**Next:** F-5.2 agent session & secret storage, then F-5.3, then a cross-platform run for the batch.

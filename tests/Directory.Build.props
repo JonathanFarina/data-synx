@@ -5,15 +5,16 @@
     <!-- xUnit test method names use underscores; test code needs no XML docs. -->
     <!-- Tests also log ad hoc on purpose (CA1848/CA1873/CA2254 are enforced in production code). -->
     <NoWarn>$(NoWarn);CA1707;CS1591;CA1848;CA1873;CA2254</NoWarn>
-    <!-- DataSynx.Testing (helpers), DataSynx.Storage.Conformance (the reusable provider suite) and DataSynx.Benchmarks are
-         not test apps; every other project here is an xUnit v3 test app. -->
-    <IsDataSynxTestApp Condition="'$(MSBuildProjectName)' != 'DataSynx.Testing' And '$(MSBuildProjectName)' != 'DataSynx.Storage.Conformance' And '$(MSBuildProjectName)' != 'DataSynx.Benchmarks'">true</IsDataSynxTestApp>
+    <!-- DataSynx.Testing (helpers), DataSynx.Storage.Conformance (the reusable provider suite), DataSynx.Benchmarks and
+         DataSynx.Sync.CrashHelper (a process the fault-injection test kills) are not test apps; every other project here
+         is an xUnit v3 test app. -->
+    <IsDataSynxTestApp Condition="'$(MSBuildProjectName)' != 'DataSynx.Testing' And '$(MSBuildProjectName)' != 'DataSynx.Storage.Conformance' And '$(MSBuildProjectName)' != 'DataSynx.Benchmarks' And '$(MSBuildProjectName)' != 'DataSynx.Sync.CrashHelper'">true</IsDataSynxTestApp>
   </PropertyGroup>
   <PropertyGroup Condition="'$(IsDataSynxTestApp)' == 'true'">
     <IsTestProject>true</IsTestProject>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'DataSynx.Benchmarks'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'DataSynx.Benchmarks' And '$(MSBuildProjectName)' != 'DataSynx.Sync.CrashHelper'">
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup Condition="'$(IsDataSynxTestApp)' == 'true'">
