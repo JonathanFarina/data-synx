@@ -170,7 +170,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-4.5 Change notifications** · deps: F-4.2
   - `WatchChanges` stream. Fan-out across ≥ 2 API instances via Postgres LISTEN/NOTIFY. p95 < 500 ms.
   - *Status (Session 31):* built and tested: a notify trigger on journal heads (migration 0014), one listening connection per instance (`ChangeNotifier`, reconnecting and re-signalling), coalesced per-stream signals, an immediate signal for cursors behind the head, and stream bounds (token expiry, 30 minutes, 64 per account per instance). Measured across two instances: p95 under 500 ms over 40 commits. Signals through shares (`access_lost`) come with F-6.3/F-6.6.
-- [ ] **F-4.6 Version history, trash & restore** · deps: F-4.3
+- [x] **F-4.6 Version history, trash & restore** · deps: F-4.3
   - 30-day default retention, configurable per tier.
   - *Status (Session 32):* built and tested: `GetVersions`, `ListTrash` and `PurgeFromTrash`; purged nodes kept as tombstones (migration 0015); restore through `Commit`; and the Workers' retention sweep, which removes expired versions and trash past the tier's retention and is safe on several instances.
 - [ ] **F-4.7 GC, compaction & upload janitor** · deps: F-4.4

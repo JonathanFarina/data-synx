@@ -505,3 +505,21 @@ Newest entry at the bottom. Template:
   - Closed streams never giving back their slots went unnoticed. The test now checks that closing every stream frees all the slots and that a new stream works.
 **Problems found and fixed:** none in the code.
 **Next:** F-4.6 version history, trash & restore (deps F-4.3 ✓).
+
+## 2026-11-22 — Session 32 (F-4.6)
+**Done:**
+- **F-4.6 ✅** (d3e7b73; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - `GetVersions`: newest first, keyset pages. The current version never expires; superseded versions expire after the tier's retention (30 days by default), counted from when they were superseded.
+  - Restoring an old version or a deleted node is an ordinary `Commit`, proven end to end; a version that has left history can't be restored.
+  - `ListTrash`: top-level deletions only, newest first.
+  - `PurgeFromTrash`:
+    - all or nothing;
+    - deletes the subtree's versions and lowers chunk reference counts in one transaction;
+    - leaves tombstones (migration 0015) with a `Purge` journal entry, so devices see it in the change feed;
+    - purged nodes can't be undeleted.
+  - Workers `RetentionService`: removes expired versions and purges trash past the account's tier retention, in batches, safe with several workers.
+- Mutation-checked: 24 of 24 caught. Three needed better tests first: the version-expiry boundary (now tested to the tick), the re-check of trash found due (now its own step, tested with items restored and purged in between), and a page-size limit whose first mutation did not compile.
+**Problems found and fixed:**
+- Migration 0015 replaces a CHECK constraint (files have a current version until purged). The migration lint treats any dropped constraint as destructive, so the migration is marked as a contract step, with a note that it only loosens the rule for the previous release.
+- My first concurrent-sweep test expected an exact count of versions removed by the version step. That count legitimately varies: a trashed file's expired versions go with its purge when the purge gets there first. The test now checks what remains, which is the real invariant.
+**Next:** F-4.7 GC, compaction & upload janitor (deps F-4.4 ✓).
