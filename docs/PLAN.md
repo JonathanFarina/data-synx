@@ -276,13 +276,13 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - The merge base forgets removed nodes, so including a folder again is a plain download.
     - A new local item with an excluded folder's name is renamed (a name conflict).
     - Proven on Linux, macOS and Windows in CI run 45073035496 (Session 39).
-- [ ] **F-5.12 Local IPC API** · deps: F-5.1
+- [x] **F-5.12 Local IPC API** · deps: F-5.1
   - *Status (Session 39):* built and proven on Linux:
     - **`datasynx.agent.v1.AgentService`:** status (and a live stream), pause and resume, conflicts (list, seen, dismiss), "can't sync" items, selective sync, the local trash, the mass-delete decision, bandwidth caps.
     - **Served by the agent** (`DataSynx.Agent.Ipc`): Kestrel gRPC on a Unix domain socket (folder 0700, socket 0600) or a named pipe (an ACL that allows only the user's SID and denies network logons; the client checks the pipe belongs to the current user).
     - **Token:** every call must carry the per-boot token in `x-dsx-agent-token`, made at start, kept in the user's secret store, and compared in constant time.
     - **`AgentControl`** holds what the API shows, which the sync engine publishes to; `IpcEndpoint.Connect` is the UI's client.
-    - Waiting for the next macOS/Windows batch run (D-49).
+    - Proven on Linux, macOS and Windows in CI run 45083020256 (Session 39).
 - [ ] **F-5.13 Multi-device E2E suite** · deps: F-5.9
   - Concurrent edits, rename storms, deletes, offline, crash-kill, clock skew, 50 GB nightly, latency targets (G4.4).
   - **→ M1** once this passes against a deployed staging server and real cloud storage.
@@ -294,7 +294,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Suite:** `SignInTests.Sync.cs` with 13 scenarios, including small-edit latency at p50 0.23 s and p95 0.25 s. `RemoteFetcherTests` and `RemoteKeyringTests` add unit tests.
     - **Mutation-checked:** 25 of 27 caught. Two are equivalent: the commit's per-node reconcile (the round's closing merge-base step does the same), and the pre-download disk check (the check before the swap catches it).
     - **Still to do:** the 50 GB run needs a machine with room for it (open question). The M1 run against staging and real cloud storage needs Jon's go-ahead, and the headless host (F-5.14).
-- [ ] **F-5.14 Headless agent host** · deps: F-5.12, F-5.13
+- [x] **F-5.14 Headless agent host** · deps: F-5.12, F-5.13
   - `datasynx-agent` signs in (password, MFA), keeps the session (`SessionStore`, refreshed access tokens, rotated refresh token), runs the engine and the local API on a chosen folder, and signs out. This is what runs on each machine for the M1 run.
   - *Status (Session 39):* built; proven on Linux where it can be (not ticked):
     - **`AgentSignIn`:** pre-login, the password stretched on the device, a new device key pair with a signed proof, MFA, account keys unlocked, the device name sealed (`DeviceNames`, D-50), and the session saved. Sign-out ends the server session and clears everything locally.
@@ -303,7 +303,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **CLI:** `signin`, `run`, `status`, `signout`.
     - **Tests:** an Api test of an MFA sign-in, the readable device name, session reload and refresh, a running host syncing with another device, and sign-out; CLI tests; a device-name golden vector against the Python reference.
     - **Mutation-checked:** 10 of 11 caught. The survivor is the device-name padding check, which only matters for a blob sealed by a key holder (authentication fails first for anyone else).
-    - **Platforms:** it runs only where device secrets are OS-protected (macOS, Windows), so the full run needs the batch run.
+    - **Platforms:** it runs only where device secrets are OS-protected (macOS, Windows).
+    - Proven on Linux, macOS and Windows in CI run 45083020256 (Session 39).
 
 ## Phase 6 — Sharing & public links
 

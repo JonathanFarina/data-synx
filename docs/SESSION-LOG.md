@@ -784,4 +784,5 @@ Newest entry at the bottom. Template:
 - **The named pipe:** Kestrel's `CurrentUserOnly` can't be combined with an explicit `PipeSecurity`. Fix: the explicit ACL (the user's SID only, network logons denied), with `CurrentUserOnly` off on the server. The client still checks that the pipe belongs to the current user.
 - **A settle test's writer** hit the settler's share-deny-write lock and crashed instead of retrying. That's a test bug (the settler is right to lock), and the writer now retries.
 - **The local full check then caught a shutdown race:** stopping a running engine mid-call can surface the server's torn-down call as `Unknown`, not `Cancelled`. Anything thrown once a stop is requested now counts as stopping.
-**Next:** run the batch again; then the M1 and 50 GB questions to Jon.
+**Batch run 45083020256** (commit 4a651d7) passed on Linux, macOS and Windows: F-5.12 and F-5.14 are ticked. F-5.13 stays open for the 50 GB run and the M1 run.
+**Next:** questions to Jon: the go-ahead and setup for the M1 run (staging server and real cloud storage), and where the 50 GB run can happen. Phase 5 closes when F-5.13 is ticked.
