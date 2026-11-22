@@ -247,35 +247,35 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - On a simulated shaped link (shared capacity, 20 ms RTT, a per-connection cap of an eighth of the link): uploads reach at least 90% of the link, and small-file p95 stays within 100 ms of the idle link while a saturating bulk transfer runs.
     - The link is scaled from 1 Gbps (64 MiB/s, 8 connections needed) and the bulk transfer is unbounded in the test, so the runs take seconds. A run on a real shaped 1 Gbps line belongs in the F-5.13 suite.
     - Proven on Linux, macOS and Windows in CI run 45067303047 (Session 39).
-- [ ] **F-5.8 Resume after crash / network loss** · deps: F-5.7
+- [x] **F-5.8 Resume after crash / network loss** · deps: F-5.7
   - *Status (Session 39):* built and proven on Linux:
     - **Uploads:** an interrupted upload run again sends only what the server is still missing (the server is the source of truth), redoing at most the packs that were in flight; expired pack tickets are renewed.
     - **Downloads:** a progress record next to the temporary file lists chunks whose data is already flushed to disk, so a download called again with the same file fetches only the rest. A record from another version or size means starting afresh. Expired range tickets are renewed. A verification failure discards file and record; any other failure keeps both for the resume.
     - Tests: interrupted uploads and downloads with bounded rework, a stale or wrong record, expired tickets, and a fault-injection loop of repeated outages at random points.
-    - Waiting for the next macOS/Windows batch run (D-49).
-- [ ] **F-5.9 Conflicts & safety rails** · deps: F-5.4, F-5.6
+    - Proven on Linux, macOS and Windows in CI run 45073035496 (Session 39).
+- [x] **F-5.9 Conflicts & safety rails** · deps: F-5.4, F-5.6
   - *Status (Session 39):* built and proven on Linux:
     - **Conflicts:** content and name clashes are reported in each plan (`SyncPlan.Conflicts`) and recorded once in the state database's conflict log (schema v2) when their local move is done, for the UI (seen, dismissed).
     - **`LocalTrash`:** sync-caused removals go to `.dsx-trash` in the sync root (same volume, never synced), kept 7 days, with restore that never overwrites.
     - **`MassDeleteGuard`:** a plan whose remote deletes take more than 1,000 files, or more than 25% of the namespace from 50 files up, needs the user's confirmation.
     - **Missing root:** a missing sync folder stops the scan (`SyncRootMissingException`) instead of reading as "everything deleted".
     - The download path's verify-then-swap is F-5.6. The model test now trashes through `LocalTrash` and records conflicts.
-    - Waiting for the next macOS/Windows batch run (D-49).
-- [ ] **F-5.10 Cross-platform naming, ignore list, symlink policy** · deps: F-5.3
+    - Proven on Linux, macOS and Windows in CI run 45073035496 (Session 39).
+- [x] **F-5.10 Cross-platform naming, ignore list, symlink policy** · deps: F-5.3
   - *Status (Session 39):* built and proven on Linux:
     - **`NameRules`:** what each platform can hold. On Windows: no `<>:"/\|?*` or control characters, no trailing dot or space, no `CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9` or `LPT1`–`9`, whatever the extension.
     - **Planner:** nodes this device can't hold are left alone on both sides with everything inside them (never materialised, never deleted or renamed remotely for not being here), and listed in `SyncPlan.Unmaterializable` for the UI.
     - **Long paths:** paths past 260 characters work, and `FileIdentity`'s direct Win32 call now adds the `\\?\` prefix.
     - NFC names (with NFD spellings on disk), the extendable ignore list and symlinks as unsupported were built and tested in F-5.3.
-    - Waiting for the next macOS/Windows batch run (D-49).
-- [ ] **F-5.11 Selective sync** · deps: F-5.4
+    - Proven on Linux, macOS and Windows in CI run 45073035496 (Session 39).
+- [x] **F-5.11 Selective sync** · deps: F-5.4
   - *Status (Session 39):* built and proven on Linux:
     - Folders excluded per device are kept in the state database (schema v3) and carried in snapshots.
     - The planner never materialises excluded nodes, never deletes them remotely for being absent here, and ignores what happens to them remotely.
     - Excluding a folder that's here removes it to the local trash, but only what's clean: unsynced changes inside go up first and are removed once clean.
     - The merge base forgets removed nodes, so including a folder again is a plain download.
     - A new local item with an excluded folder's name is renamed (a name conflict).
-    - Waiting for the next macOS/Windows batch run (D-49).
+    - Proven on Linux, macOS and Windows in CI run 45073035496 (Session 39).
 - [ ] **F-5.12 Local IPC API** · deps: F-5.1
   - *Status (Session 39):* built and proven on Linux:
     - **`datasynx.agent.v1.AgentService`:** status (and a live stream), pause and resume, conflicts (list, seen, dismiss), "can't sync" items, selective sync, the local trash, the mass-delete decision, bandwidth caps.

@@ -757,4 +757,5 @@ Newest entry at the bottom. Template:
     - the UI's client helper.
   - **The Agent** now uses the ASP.NET Core shared framework and Grpc.AspNetCore, and drops its explicit `Microsoft.Extensions.Hosting` reference, which the framework already includes (NU1510). There's a new `DataSynx.Agent.Tests` project.
   - **Mutation-checked:** 17 of 17 caught.
-**Next:** when batch run 45073035496 (F-5.8 to F-5.11) is green, tick them. Then F-5.13, the multi-device E2E suite. It can be built and run against local services; its M1 run against a deployed staging server and real cloud storage needs Jon's go-ahead (CLAUDE.md: no real cloud accounts without his confirmation).
+**Batch run 45073035496** (commit 7ca9fb9, F-5.8 to F-5.11) passed on Linux, macOS and Windows: F-5.8 to F-5.11 are ticked. F-5.12 (commit a39eddb) goes in the next batch.
+**Next:** F-5.13, the multi-device E2E suite. It can be built and run against local services; its M1 run against a deployed staging server and real cloud storage needs Jon's go-ahead (CLAUDE.md: no real cloud accounts without his confirmation).
