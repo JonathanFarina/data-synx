@@ -53,7 +53,7 @@ internal static class ApiTestHost
         {
             web.ConfigureTestServices(services =>
             {
-                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) && (d.ImplementationType == typeof(DatabaseStartupCheck) || d.ImplementationType == typeof(DataSynx.Storage.Registry.StoreRegistryListener))).ToList())
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) && (d.ImplementationType == typeof(DatabaseStartupCheck) || d.ImplementationType == typeof(DataSynx.Storage.Registry.StoreRegistryListener) || d.ImplementationType == typeof(DataSynx.Api.Nodes.ChangeListener))).ToList())
                 {
                     services.Remove(d);
                 }

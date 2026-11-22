@@ -85,6 +85,8 @@ builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<AccountKeyChanges>();
 builder.Services.AddSingleton<DeviceManagement>();
 builder.Services.AddSingleton<DataSynx.Api.Transfers.TransferCoordinator>();
+builder.Services.AddSingleton<DataSynx.Api.Nodes.ChangeNotifier>();
+builder.Services.AddHostedService<DataSynx.Api.Nodes.ChangeListener>();
 builder.Services.AddDataSynxUsageMetering(builder.Configuration.GetSection("Usage"), runSnapshots: false);
 
 // Admins (F-3.10): separate principals, sessions, roles and audit trail.

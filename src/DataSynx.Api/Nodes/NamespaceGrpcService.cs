@@ -13,12 +13,12 @@ using Npgsql;
 namespace DataSynx.Api.Nodes;
 
 /// <summary>
-/// gRPC <c>NamespaceService</c>: reading the tree (F-4.2) and committing changes (F-4.3). The watch stream is F-4.5 and
-/// versions and trash F-4.6; until then those calls answer UNIMPLEMENTED. Calls through a share (a non-empty scope) arrive
-/// with F-6.3.
+/// gRPC <c>NamespaceService</c>: reading the tree (F-4.2), committing changes (F-4.3), manifests (F-4.4) and the watch
+/// stream (F-4.5). Versions and trash are F-4.6; until then those calls answer UNIMPLEMENTED. Calls through a share (a
+/// non-empty scope) arrive with F-6.3.
 /// </summary>
 [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
-public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinator transfers, TimeProvider time) : NamespaceService.NamespaceServiceBase
+public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinator transfers, ChangeNotifier notifier, TimeProvider time) : NamespaceService.NamespaceServiceBase
 {
     private const int MaxOperations = 1000;
     private const int MaxManifestRootBytes = 2 * 1024 * 1024;
@@ -246,6 +246,68 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
         b.Length == 16 && new Guid(b.Span, bigEndian: true) is var g && g != Guid.Empty ? g : throw Invalid($"Operation {i}: {field} must be a 16-byte ID.");
 
     private static RpcException Invalid(string message) => new(new Status(StatusCode.InvalidArgument, message));
+
+    /// <summary>How often a watch stream checks its access token and lifetime while idle.</summary>
+    internal static TimeSpan WatchCheckInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Longest a watch stream stays open; the client then reconnects (which spreads streams across instances).</summary>
+    internal static readonly TimeSpan MaxWatchLifetime = TimeSpan.FromMinutes(30);
+
+    /// <summary>Most watch streams one account may have open on one instance.</summary>
+    internal const int MaxWatchStreams = 64;
+
+    /// <inheritdoc />
+    public override async Task WatchChanges(WatchChangesRequest request, IServerStreamWriter<ChangeSignal> responseStream, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(responseStream);
+        ArgumentNullException.ThrowIfNull(context);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        if (request.Scopes.Count is 0 or > 1000)
+        {
+            throw Invalid("Watch 1–1000 scopes.");
+        }
+
+        foreach (var s in request.Scopes)
+        {
+            _ = OwnNamespace(s.Scope, context);
+        }
+
+        if (notifier.SubscriberCount(claims.AccountId) >= MaxWatchStreams)
+        {
+            throw new RpcException(new Status(StatusCode.ResourceExhausted, "Too many open watch streams for this account."));
+        }
+
+        // Subscribe before looking at the head, so a change in between is never missed.
+        using var subscription = notifier.Subscribe(claims.AccountId);
+        var scope = request.Scopes[0].Scope ?? new NamespaceScope();
+        var head = await NamespaceReader.HeadAsync(db, claims.AccountId, context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.NotFound, "No namespace."));
+        if (request.Scopes.Any(s => !TryParseCursor(s.Cursor, out var at) || at != head.Seq))
+        {
+            await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
+        }
+
+        var ends = time.GetUtcNow() + MaxWatchLifetime;
+        while (!context.CancellationToken.IsCancellationRequested)
+        {
+            var now = time.GetUtcNow();
+            if (now >= claims.ExpiresAt)
+            {
+                throw new RpcException(new Status(StatusCode.Unauthenticated, "The access token expired: refresh it and watch again."));
+            }
+
+            if (now >= ends)
+            {
+                return;
+            }
+
+            if (await subscription.WaitAsync(WatchCheckInterval, context.CancellationToken).ConfigureAwait(false))
+            {
+                await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 
     /// <inheritdoc />
     public override async Task<GetManifestResponse> GetManifest(GetManifestRequest request, ServerCallContext context)
