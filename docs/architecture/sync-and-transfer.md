@@ -41,9 +41,12 @@ Both versions are kept. The incoming remote version takes the original name. The
 - A file is considered changed when `(size, mtime, fileId)` differs from the local DB. Content is only re-hashed when those differ, which keeps rescans of millions of files cheap.
 - **Settling:** a file is only read once it's been stable for a short window (300 ms, extended while it's still growing). On Windows the agent opens with share-deny-write, and backs off if the file is locked. After reading, the agent re-stats. If the file changed mid-read, the result is discarded and retried.
 - **Move detection:** match by file ID (inode on APFS, `FileId` on NTFS) so renames and moves never re-upload.
+- **Folders** are tracked by kind and file ID only. A folder's mtime moves whenever its contents change, so it isn't treated as a change to the folder itself.
+- **Settle outcomes:** settled (hashed with BLAKE3, the manifest's whole-file hash), gone, busy (locked by a writer; back off), unstable (still changing after 30 s or 3 reads; retry later), inaccessible (unreadable by this user; skipped until it changes). A hash is recorded only if the Local tree still describes the same `(size, mtime, fileId)` when the hash is written.
+- **Dirty scans** rescan each dirty subtree once, starting from the nearest ancestor the Local tree already knows. That way a new folder whose own event was lost is still found through an event for something inside it.
 
 ### 1.6 Cross-platform name and path rules
-- Names are stored **NFC-normalised**. macOS paths are NFD on disk, so they're mapped on read and write.
+- Names are stored **NFC-normalised**. macOS paths are NFD on disk, so they're mapped on read and write. NTFS and Linux don't normalise names, so a name created in NFD is found by matching each path component's normalised form against its parent's entries.
 - Folders are **case-insensitive / case-preserving** across the namespace. The server enforces uniqueness via the `nameIndex` HMAC.
 - Names illegal on Windows (`<>:"/\|?*`, trailing dot or space, `CON`, `PRN`, `AUX`, `NUL`, `COM1`…) are synced, but **not materialised** on Windows. The UI lists them as "can't sync on this device" rather than renaming the user's files.
 - Windows long paths (> 260 chars) are supported via `\\?\` paths.

@@ -190,17 +190,23 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 ## Phase 5 — Sync agent (`DataSynx.Sync`, `DataSynx.Transfer`, `DataSynx.Agent`)
 
-- [ ] **F-5.1 Local state DB (three trees)** · deps: F-0.3
+- [x] **F-5.1 Local state DB (three trees)** · deps: F-0.3
   - SQLite WAL. Survives `kill -9` at any point (fault-injection test).
-  - *Status (Session 37):* built and proven on Linux: `SyncStateDb` (Remote, Local and Synced trees plus the cursor; WAL with full syncs; explicit transactions; integrity check, schema version and account binding on open; one agent per database via a lock file). The fault-injection test kills a writer 25 times at random points and finds every committed transaction and nothing partial. Waiting for the batch's macOS/Windows run (D-49).
-- [ ] **F-5.2 Agent session & secret storage** · deps: F-3.3, F-5.1
+  - *Status (Session 37):* built and proven on Linux: `SyncStateDb` (Remote, Local and Synced trees plus the cursor; WAL with full syncs; explicit transactions; integrity check, schema version and account binding on open; one agent per database via a lock file). The fault-injection test kills a writer 25 times at random points and finds every committed transaction and nothing partial. Proven on macOS and Windows in CI run 45046682429 (Session 39). Windows needed a short retry of a transient I/O error during WAL recovery right after a crash.
+- [x] **F-5.2 Agent session & secret storage** · deps: F-3.3, F-5.1
   - macOS Keychain and Windows DPAPI implementations tested on matching runners.
   - *Status (Session 38):* built; proven on Linux where it can be:
     - `ISecretStore` with a macOS Keychain store (Security.framework, after-first-unlock and this-device-only) and a Windows DPAPI store (`Core.Crypto.WindowsDataProtection`; each blob bound to its account and name);
     - `SessionStore`, which keeps the non-secret sign-in in `session.json` and the account master key, device keys and refresh token only in the OS store; it unlocks after a restart without the password, and an incomplete or damaged sign-in counts as signed out.
-    - The Keychain and DPAPI tests run only on their platforms. The cross-platform job now requires them (`DSX_REQUIRE_PLATFORM_SECRETS`).
-    - Waiting for the batch's macOS/Windows run (D-49).
+    - The Keychain and DPAPI tests run only on their own platforms.
+    - Session 39: the Keychain test passed on macOS and the DPAPI test on Windows in CI run 45046682429.
 - [ ] **F-5.3 Watchers, scanner, settle logic, file identity** · deps: F-5.1
+  - *Status (Session 39):* built and proven on Linux:
+    - `FileIdentity` (device and inode via `lstat`; volume serial and 128-bit file ID via `FILE_ID_INFO`; links identified as themselves);
+    - `LocalScanner` (full and subtree scans; changed `(size, mtime, fileId)` or kind clears the content hash; removals take their subtree; links unsupported; ignore list; NFC names with NFD on-disk spellings resolved; `ScanDirty` covers each dirty subtree once, from its nearest known ancestor);
+    - `FileSettler` (300 ms stability window, extended while growing; share-deny-write; BLAKE3; re-stat after reading; settled, gone, busy, unstable and inaccessible outcomes; a hash is recorded only if the entry is still the same file);
+    - `LocalWatcher` (FileSystemWatcher hints, deduplicated, both ends of a rename, ignored names skipped, lost events ask for a full scan).
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.4 Planner** · deps: F-5.1
   - A model-based test of random operation sequences on two replicas always converges, with no data loss.
 - [ ] **F-5.5 Upload pipeline** · deps: F-1.7, F-1.8, F-4.4, F-5.4

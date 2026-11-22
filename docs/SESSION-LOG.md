@@ -617,3 +617,32 @@ Newest entry at the bottom. Template:
   - The Keychain and DPAPI tests skip on Linux. The cross-platform CI job now sets `DSX_REQUIRE_PLATFORM_SECRETS=1`, so there they must run.
   - Mutation-checked: 8 of 8 caught on what Linux can run. One needed a sharper test first: a name with a slash after its first character.
 **Next:** run the macOS/Windows batch for F-5.1 and F-5.2. It also closes Phase 4 (D-49), and it proves the Keychain interop early. Then F-5.3.
+
+## 2026-11-22 — Session 39 (Phase 4 closed; F-5.1 and F-5.2 ticked; F-5.3 built)
+**Cross-platform batch:**
+- **Run 45045440214 failed on two counts:**
+  - **A test bug.** The `DSX_REQUIRE_PLATFORM_SECRETS` guard failed the other platform's secret-store test on each runner. It's removed: each platform test runs on its own platform and skips elsewhere. CI logs show which ran.
+  - **A real Windows issue.** Reopening the state database right after the writer was killed sometimes hit a transient SQLite I/O error during WAL recovery. `SyncStateDb.Open` now retries it for up to about two seconds; an agent restarting after a crash would have hit the same error.
+- **Run 45046682429 (commit 028c3f8) passed on Linux, macOS and Windows.** The Keychain test ran and passed on macOS, and the DPAPI test on Windows.
+- **Phase 4 is closed** (D-49). F-5.1 and F-5.2 are ticked.
+**Built (waiting for the next batch run, not ticked):**
+- **F-5.3 watchers, scanner, settle logic, file identity** (`DataSynx.Sync.Local`).
+  - **`FileIdentity`:** `lstat` device and inode on macOS and Linux; `FILE_ID_INFO` on Windows. Links are identified as themselves, not their targets.
+  - **`LocalScanner`:**
+    - brings the Local tree in line with disk, one transaction per folder;
+    - a changed size, mtime, file ID or kind clears the content hash but keeps the node link;
+    - removals take their whole subtree;
+    - links are recorded as unsupported and never followed;
+    - folders are tracked by kind and file ID only;
+    - `ScanDirty` rescans each dirty subtree once, starting from its nearest known ancestor.
+  - **`FileSettler`:** waits for a 300 ms stability window (extended while the file grows), opens with share-deny-write, hashes with BLAKE3 and re-stats. A file that changed during the read is read again, up to three times. Outcomes are settled, gone, busy, unstable or inaccessible, and a hash is recorded only if the Local tree still describes the same file.
+  - **`LocalWatcher`:** FileSystemWatcher hints, deduplicated, both ends of a rename, ignored names skipped. Lost events ask for a full scan. Hints are queued and marked dirty by the database's owner.
+  - **Mutation-checked:** 31 of 33 caught.
+    - Not caught: the read-length check, which is defensive (equivalent while the stat is unchanged), and deny-write sharing, which is only enforced on Windows (covered by a Windows-only test).
+    - One more mutant targeted a redundant ignore check in the folder walk, now removed.
+    - Six needed sharper tests first: kind-only change, rename old path, deduplication (Linux merges identical back-to-back events), the `..` root check, the volume part of the identity, and a file where a folder was expected.
+**Problems found and fixed:**
+- NTFS and Linux don't normalise names, so an entry recorded in NFC couldn't be found again under its NFD spelling. The folder walk now carries on-disk paths, and `LocalNames.Resolve` maps NFC paths back to the on-disk spelling.
+- The watcher dropped names starting with `..`.
+**Next:** F-5.4 planner (deps F-5.1 ✓). Cross-platform batch after one to three more items.
+
