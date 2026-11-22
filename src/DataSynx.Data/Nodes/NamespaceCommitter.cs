@@ -244,7 +244,11 @@ public static class NamespaceCommitter
             }
 
             var seq = await JournalAsync(new JournalEntry(JournalOp.Create, op.NodeId, op.Version.VersionId)).ConfigureAwait(false);
-            await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false);
+            if (!await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false))
+            {
+                return Conflict(CommitConflictReason.UploadIncomplete);
+            }
+
             await using var cmd = Command("INSERT INTO nodes (account_id, node_id, parent_id, kind, enc_name, name_index, wrapped_key, current_version_id, seq, created_at) VALUES (@a, @n, @p, 2, @name, @idx, @key, @v, @seq, @now)");
             AddPlace(cmd, op.NodeId, op.Place, seq);
             cmd.Parameters.AddWithValue("v", op.Version.VersionId);
@@ -271,7 +275,10 @@ public static class NamespaceCommitter
             }
 
             var seq = await JournalAsync(new JournalEntry(JournalOp.Update, op.NodeId, op.Version.VersionId)).ConfigureAwait(false);
-            await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false);
+            if (!await InsertVersionAsync(op.NodeId, op.Version).ConfigureAwait(false))
+            {
+                return Conflict(CommitConflictReason.UploadIncomplete, n.NodeId);
+            }
 
             // The superseded version stays in history for the tier's retention period (D-25, D-44).
             await using (var expire = Command("""
@@ -625,7 +632,7 @@ public static class NamespaceCommitter
                 return CommitConflictReason.UploadIncomplete;
             }
 
-            await using var source = Command("SELECT chunk_count, chunk_set_digest FROM versions WHERE account_id = @a AND version_id = @src");
+            await using var source = Command("SELECT chunk_count, chunk_set_digest FROM versions WHERE account_id = @a AND version_id = @src FOR SHARE");
             source.Parameters.AddWithValue("src", v.FromVersionId!.Value);
             await using var r = await source.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (!await r.ReadAsync(ct).ConfigureAwait(false))
@@ -700,7 +707,13 @@ public static class NamespaceCommitter
             return count == v.ManifestPages && verified == count && max == count - 1 ? null : CommitConflictReason.UploadIncomplete;
         }
 
-        private async Task InsertVersionAsync(Guid nodeId, NewVersionSpec v)
+        /// <summary>
+        /// Records the version and takes its chunk references. Returns false (the commit must not proceed) if a chunk it
+        /// needs is no longer there: garbage collection (F-4.7) deletes unreferenced chunks concurrently, and whichever of
+        /// the two locks a chunk row first wins. GC only deletes rows still unreferenced once it holds the lock, and a
+        /// reference taken here only counts rows that still exist.
+        /// </summary>
+        private async Task<bool> InsertVersionAsync(Guid nodeId, NewVersionSpec v)
         {
             await using (var cmd = Command("""
                 INSERT INTO versions (account_id, version_id, node_id, base_version_id, size_bytes, stored_bytes, manifest_hash, manifest_root, manifest_pages,
@@ -726,13 +739,19 @@ public static class NamespaceCommitter
             }
 
             // The version's chunk set: from its upload session, or (a restore or copy) the same chunks as its source.
+            int referenced;
             await using (var chunks = v.UploadId is not null
                 ? Command("INSERT INTO version_chunks (account_id, version_id, chunk_id) SELECT account_id, @v, chunk_id FROM upload_session_chunks WHERE account_id = @a AND upload_id = @src")
                 : Command("INSERT INTO version_chunks (account_id, version_id, chunk_id) SELECT account_id, @v, chunk_id FROM version_chunks WHERE account_id = @a AND version_id = @src"))
             {
                 chunks.Parameters.AddWithValue("v", v.VersionId);
                 chunks.Parameters.AddWithValue("src", v.UploadId ?? v.FromVersionId!.Value);
-                await chunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                referenced = await chunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            if (referenced != v.ChunkCount)
+            {
+                return false; // the source version went (retention) between the check and here
             }
 
             // Reference counts change in the same transaction. Chunks no version referenced before are the bytes this
@@ -754,7 +773,10 @@ public static class NamespaceCommitter
             await using (var refs = Command("UPDATE chunks k SET refcount = k.refcount + 1 FROM version_chunks vc WHERE vc.account_id = @a AND vc.version_id = @v AND k.account_id = @a AND k.chunk_id = vc.chunk_id"))
             {
                 refs.Parameters.AddWithValue("v", v.VersionId);
-                await refs.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                if (await refs.ExecuteNonQueryAsync(ct).ConfigureAwait(false) != referenced)
+                {
+                    return false; // a chunk was collected in the meantime
+                }
             }
 
             if (v.UploadId is { } done)
@@ -764,6 +786,8 @@ public static class NamespaceCommitter
                 close.Parameters.AddWithValue("u", done);
                 await close.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
+
+            return true;
         }
 
         // ---- Helpers ----

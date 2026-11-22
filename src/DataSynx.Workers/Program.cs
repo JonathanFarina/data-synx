@@ -3,6 +3,9 @@ using DataSynx.Data.Nodes;
 using DataSynx.Data.Usage;
 using DataSynx.Hosting;
 using DataSynx.Mail;
+using DataSynx.Maintenance;
+using DataSynx.Secrets;
+using DataSynx.Storage.Registry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,12 +29,15 @@ if (args.Length > 0 && args[0] == "create-admin")
 var builder = Host.CreateApplicationBuilder(args);
 builder.AddDataSynxDefaults("datasynx-workers");
 
-// Background work: sending queued email (F-3.2), usage metering (F-3.8) and the retention sweep (F-4.6). GC, compaction
-// and scrub join later.
+// Background work: sending queued email (F-3.2), usage metering (F-3.8), the retention sweep (F-4.6) and storage
+// maintenance (F-4.7: garbage collection, compaction, the upload janitor). Scrub joins later.
 builder.Services.AddDataSynxDatabase(builder.Configuration.GetSection("Database"));
 builder.Services.AddDataSynxMail(builder.Configuration.GetSection("Email"), runDispatcher: true);
 builder.Services.AddDataSynxUsageMetering(builder.Configuration.GetSection("Usage"), runSnapshots: true);
 builder.Services.AddDataSynxRetention(builder.Configuration.GetSection("Retention"));
+builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"));
+builder.Services.AddStoreRegistry(); // the same stores as the API, hot-reloaded (F-2.7)
+builder.Services.AddDataSynxMaintenance(builder.Configuration.GetSection("Maintenance"));
 
 using var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

@@ -178,6 +178,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - The janitor also removes idempotency keys older than 7 days (`commit_requests`, F-4.3).
   - From F-4.6: manifest pages whose version was deleted (purge or retention) are collected with their objects.
   - Randomised GC-vs-upload race test: no live chunk is ever lost.
+  - *Status (Session 33):* built and tested: `DataSynx.Maintenance` (chunk GC, pack retirement and grace-period deletion, compaction, the upload janitor, manifest-page collection and a retried object-deletion queue, migration 0016), run by the Workers with the store registry; commits made safe against concurrent GC; and the randomised race test.
 - [ ] **F-4.8 Quota accounting** · deps: F-4.3, F-3.8
   - From F-4.3: `Commit` refuses versions over the tier's largest-file limit and commits that would take the owner over quota (`QUOTA_EXCEEDED`).
   - From F-4.6: purges and the retention sweep lower the usage counters by what they remove.

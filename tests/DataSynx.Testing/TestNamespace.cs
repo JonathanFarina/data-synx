@@ -63,6 +63,34 @@ public static class TestNamespace
         return (id, version);
     }
 
+    /// <summary>
+    /// Stores <paramref name="chunkIds"/> (one new pack in a test store, each chunk 10 bytes) and makes them part of
+    /// <paramref name="versionId"/>'s chunk set, with the reference counts and the version's count and digest to match.
+    /// </summary>
+    public static async Task StoreChunksAsync(NpgsqlDataSource db, Guid accountId, Guid versionId, IReadOnlyList<byte[]> chunkIds)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(chunkIds);
+        var pack = Guid.CreateVersion7();
+        await using var cmd = db.CreateCommand("""
+            INSERT INTO stores (id, provider, display_name, settings) VALUES ('test-chunks', 4, 'Test chunks', '{}') ON CONFLICT DO NOTHING;
+            INSERT INTO packs (account_id, pack_id, upload_id, store_id, object_key, size_bytes, checksum_sha256, checksum_md5, state, index_hash, confirmed_at, live_bytes)
+                VALUES (@a, @p, @p, 'test-chunks', 'packs/test/' || @p::text, 10 * cardinality(@c) + 1, @s, @m, 2, @s, now(), 10 * cardinality(@c));
+            INSERT INTO chunks (account_id, chunk_id, pack_id, "offset", length, refcount)
+                SELECT @a, c, @p, 10 * (o - 1), 10, 1 FROM unnest(@c) WITH ORDINALITY AS t(c, o);
+            INSERT INTO version_chunks (account_id, version_id, chunk_id) SELECT @a, @v, unnest(@c);
+            UPDATE versions SET chunk_count = cardinality(@c), chunk_set_digest = @d WHERE account_id = @a AND version_id = @v;
+            """);
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.AddWithValue("p", pack);
+        cmd.Parameters.AddWithValue("v", versionId);
+        cmd.Parameters.AddWithValue("c", chunkIds.ToArray());
+        cmd.Parameters.AddWithValue("s", new byte[32]);
+        cmd.Parameters.AddWithValue("m", new byte[16]);
+        cmd.Parameters.AddWithValue("d", NamespaceCommitter.ChunkSetDigest(chunkIds));
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
     /// <summary>Renames a node in place (a new name, recorded as a move).</summary>
     public static Task RenameAsync(NpgsqlDataSource db, Guid accountId, Guid nodeId) =>
         InTransactionAsync(db, accountId, [new JournalEntry(JournalOp.Move, nodeId)], async (c, tx, seqs) =>

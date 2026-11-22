@@ -19,6 +19,7 @@ table mfa_challenges
 table mfa_totp
 table namespace_heads
 table nodes
+table object_deletions
 table pack_locations
 table packs
 table rate_limits
@@ -223,6 +224,13 @@ column nodes.deleted_at timestamp with time zone
 column nodes.trashed_by uuid
 column nodes.created_at timestamp with time zone not null default now()
 column nodes.purged_at timestamp with time zone
+column object_deletions.id bigint not null identity a
+column object_deletions.store_id text not null
+column object_deletions.object_key text not null
+column object_deletions.reason smallint not null
+column object_deletions.queued_at timestamp with time zone not null
+column object_deletions.attempts integer not null default 0
+column object_deletions.last_error text
 column pack_locations.account_id uuid not null
 column pack_locations.pack_id uuid not null
 column pack_locations.store_id text not null
@@ -241,6 +249,8 @@ column packs.index_hash bytea
 column packs.live_bytes bigint not null default 0
 column packs.created_at timestamp with time zone not null default now()
 column packs.confirmed_at timestamp with time zone
+column packs.retired_at timestamp with time zone
+column packs.compact_until timestamp with time zone
 column rate_limits.bucket bytea not null
 column rate_limits.window_start timestamp with time zone not null
 column rate_limits.hits integer not null
@@ -620,6 +630,18 @@ constraint nodes.nodes_purged_from_trash CHECK (purged_at IS NULL OR deleted_at 
 constraint nodes.nodes_seq_check CHECK (seq >= 0)
 constraint nodes.nodes_seq_not_null NOT NULL seq
 constraint nodes.nodes_wrapped_key_check CHECK (octet_length(wrapped_key) = 61)
+constraint object_deletions.object_deletions_attempts_check CHECK (attempts >= 0)
+constraint object_deletions.object_deletions_attempts_not_null NOT NULL attempts
+constraint object_deletions.object_deletions_id_not_null NOT NULL id
+constraint object_deletions.object_deletions_last_error_check CHECK (char_length(last_error) <= 200)
+constraint object_deletions.object_deletions_object_key_check CHECK (char_length(object_key) >= 1 AND char_length(object_key) <= 1024)
+constraint object_deletions.object_deletions_object_key_not_null NOT NULL object_key
+constraint object_deletions.object_deletions_pkey PRIMARY KEY (id)
+constraint object_deletions.object_deletions_queued_at_not_null NOT NULL queued_at
+constraint object_deletions.object_deletions_reason_check CHECK (reason >= 1 AND reason <= 3)
+constraint object_deletions.object_deletions_reason_not_null NOT NULL reason
+constraint object_deletions.object_deletions_store_id_fkey FOREIGN KEY (store_id) REFERENCES stores(id)
+constraint object_deletions.object_deletions_store_id_not_null NOT NULL store_id
 constraint pack_locations.pack_locations_account_id_not_null NOT NULL account_id
 constraint pack_locations.pack_locations_account_id_pack_id_fkey FOREIGN KEY (account_id, pack_id) REFERENCES packs(account_id, pack_id) ON DELETE CASCADE
 constraint pack_locations.pack_locations_object_key_check CHECK (char_length(object_key) >= 1 AND char_length(object_key) <= 1024)
@@ -819,6 +841,7 @@ index CREATE INDEX audit_log_account_idx ON public.audit_log USING btree (accoun
 index CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
 index CREATE INDEX chunks_by_pack ON public.chunks USING btree (account_id, pack_id)
 index CREATE UNIQUE INDEX chunks_pkey ON public.chunks USING btree (account_id, chunk_id)
+index CREATE INDEX chunks_unreferenced ON public.chunks USING btree (pinned_until NULLS FIRST) WHERE (refcount = 0)
 index CREATE INDEX commit_requests_age ON public.commit_requests USING btree (created_at)
 index CREATE UNIQUE INDEX commit_requests_pkey ON public.commit_requests USING btree (account_id, idempotency_key)
 index CREATE INDEX device_approvals_account_pending ON public.device_approvals USING btree (account_id) WHERE (status = 1)
@@ -836,6 +859,7 @@ index CREATE UNIQUE INDEX identity_key_history_pkey ON public.identity_key_histo
 index CREATE UNIQUE INDEX journal_pkey ON public.journal USING btree (account_id, seq)
 index CREATE INDEX login_failures_last_idx ON public.login_failures USING btree (last_failure_at)
 index CREATE UNIQUE INDEX login_failures_pkey ON public.login_failures USING btree (bucket)
+index CREATE INDEX manifest_pages_by_upload ON public.manifest_pages USING btree (account_id, upload_id)
 index CREATE UNIQUE INDEX manifest_pages_pkey ON public.manifest_pages USING btree (account_id, version_id, page_index)
 index CREATE UNIQUE INDEX mfa_backup_codes_pkey ON public.mfa_backup_codes USING btree (account_id, code_hash)
 index CREATE INDEX mfa_challenges_account_idx ON public.mfa_challenges USING btree (account_id)
@@ -849,8 +873,13 @@ index CREATE UNIQUE INDEX nodes_pkey ON public.nodes USING btree (account_id, no
 index CREATE UNIQUE INDEX nodes_single_root ON public.nodes USING btree (account_id) WHERE (parent_id IS NULL)
 index CREATE INDEX nodes_trash ON public.nodes USING btree (account_id, deleted_at DESC, node_id DESC) WHERE ((trashed_by = node_id) AND (purged_at IS NULL))
 index CREATE INDEX nodes_trash_due ON public.nodes USING btree (deleted_at) WHERE ((trashed_by = node_id) AND (purged_at IS NULL))
+index CREATE UNIQUE INDEX object_deletions_pkey ON public.object_deletions USING btree (id)
+index CREATE INDEX object_deletions_queue ON public.object_deletions USING btree (attempts, id)
 index CREATE UNIQUE INDEX pack_locations_pkey ON public.pack_locations USING btree (account_id, pack_id, store_id)
+index CREATE INDEX packs_compactable ON public.packs USING btree (account_id) WHERE ((state = 2) AND (retired_at IS NULL))
 index CREATE UNIQUE INDEX packs_pkey ON public.packs USING btree (account_id, pack_id)
+index CREATE INDEX packs_planned ON public.packs USING btree (created_at) WHERE (state = 1)
+index CREATE INDEX packs_retired ON public.packs USING btree (retired_at) WHERE (retired_at IS NOT NULL)
 index CREATE UNIQUE INDEX rate_limits_pkey ON public.rate_limits USING btree (bucket)
 index CREATE INDEX rate_limits_window_idx ON public.rate_limits USING btree (window_start)
 index CREATE INDEX recovery_challenges_account_idx ON public.recovery_challenges USING btree (account_id)
@@ -867,6 +896,7 @@ index CREATE UNIQUE INDEX stores_pkey ON public.stores USING btree (id)
 index CREATE UNIQUE INDEX tiers_pkey ON public.tiers USING btree (id)
 index CREATE UNIQUE INDEX upload_session_chunks_pkey ON public.upload_session_chunks USING btree (account_id, upload_id, chunk_id)
 index CREATE UNIQUE INDEX upload_sessions_account_id_version_id_key ON public.upload_sessions USING btree (account_id, version_id)
+index CREATE INDEX upload_sessions_committed ON public.upload_sessions USING btree (committed_at) WHERE (committed_at IS NOT NULL)
 index CREATE INDEX upload_sessions_expiry ON public.upload_sessions USING btree (expires_at) WHERE (committed_at IS NULL)
 index CREATE UNIQUE INDEX upload_sessions_pkey ON public.upload_sessions USING btree (account_id, upload_id)
 index CREATE UNIQUE INDEX usage_current_pkey ON public.usage_current USING btree (account_id)

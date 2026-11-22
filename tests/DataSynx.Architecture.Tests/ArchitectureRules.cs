@@ -44,6 +44,7 @@ public static partial class ArchitectureRules
             ["DataSynx.Storage.Gcs"] = Set(Storage, Core),
             ["DataSynx.Storage.FileSystem"] = Set(Storage, Core),
             ["DataSynx.Storage.Registry"] = Set([Core, Data, Secrets, Storage, .. StorageProviders]), // server-only: the admin store registry (F-2.7)
+            ["DataSynx.Maintenance"] = Set(Core, Data, Storage, "DataSynx.Storage.Registry"), // server-only: GC, compaction, upload janitor (F-4.7)
             // Client side
             [Sync] = Set(Core, Keys, Protocol),
             [Transfer] = Set(Core, Keys, Protocol),
@@ -51,13 +52,13 @@ public static partial class ArchitectureRules
             ["DataSynx.Desktop"] = Set(Protocol),
             // Server side (composition roots may reference storage providers)
             ["DataSynx.Api"] = Set([Core, Protocol, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", .. StorageProviders]),
-            ["DataSynx.Workers"] = Set([Core, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", .. StorageProviders]),
+            ["DataSynx.Workers"] = Set([Core, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", "DataSynx.Maintenance", .. StorageProviders]),
             ["DataSynx.Web"] = Set(Protocol, Hosting),
         };
 
     /// <summary>Server-side projects (G1.2): must never reach the user key hierarchy.</summary>
     public static IReadOnlySet<string> ServerSideProjects { get; } =
-        Set("DataSynx.Api", "DataSynx.Workers", "DataSynx.Web", "DataSynx.Storage.Registry");
+        Set("DataSynx.Api", "DataSynx.Workers", "DataSynx.Web", "DataSynx.Storage.Registry", "DataSynx.Maintenance");
 
     /// <summary>Client-side projects (G3.2): must never know which storage provider is in use.</summary>
     public static IReadOnlySet<string> ClientSideProjects { get; } =

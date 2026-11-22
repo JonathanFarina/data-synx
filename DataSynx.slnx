@@ -14,6 +14,7 @@
     <Project Path="src/DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />
     <Project Path="src/DataSynx.Data/DataSynx.Data.csproj" />
     <Project Path="src/DataSynx.Mail/DataSynx.Mail.csproj" />
+    <Project Path="src/DataSynx.Maintenance/DataSynx.Maintenance.csproj" />
     <Project Path="src/DataSynx.Secrets/DataSynx.Secrets.csproj" />
     <Project Path="src/DataSynx.Storage/DataSynx.Storage.csproj" />
     <Project Path="src/DataSynx.Sync/DataSynx.Sync.csproj" />
@@ -32,6 +33,7 @@
     <Project Path="tests/DataSynx.Storage.Conformance/DataSynx.Storage.Conformance.csproj" />
     <Project Path="tests/DataSynx.Data.Tests/DataSynx.Data.Tests.csproj" />
     <Project Path="tests/DataSynx.Mail.Tests/DataSynx.Mail.Tests.csproj" />
+    <Project Path="tests/DataSynx.Maintenance.Tests/DataSynx.Maintenance.Tests.csproj" />
     <Project Path="tests/DataSynx.Secrets.Tests/DataSynx.Secrets.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.Tests/DataSynx.Storage.Tests.csproj" />
     <Project Path="tests/DataSynx.Storage.FileSystem.Tests/DataSynx.Storage.FileSystem.Tests.csproj" />

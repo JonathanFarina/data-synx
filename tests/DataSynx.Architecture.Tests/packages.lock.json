@@ -914,6 +914,16 @@
           "Microsoft.Extensions.Hosting": "[10.0.14, )"
         }
       },
+      "datasynx.maintenance": {
+        "type": "Project",
+        "dependencies": {
+          "DataSynx.Core": "[1.0.0, )",
+          "DataSynx.Data": "[1.0.0, )",
+          "DataSynx.Storage": "[1.0.0, )",
+          "DataSynx.Storage.Registry": "[1.0.0, )",
+          "Microsoft.Extensions.Hosting": "[10.0.14, )"
+        }
+      },
       "datasynx.protocol": {
         "type": "Project",
         "dependencies": {
@@ -1009,10 +1019,12 @@
           "DataSynx.Data": "[1.0.0, )",
           "DataSynx.Hosting": "[1.0.0, )",
           "DataSynx.Mail": "[1.0.0, )",
+          "DataSynx.Maintenance": "[1.0.0, )",
           "DataSynx.Storage": "[1.0.0, )",
           "DataSynx.Storage.Azure": "[1.0.0, )",
           "DataSynx.Storage.FileSystem": "[1.0.0, )",
           "DataSynx.Storage.Gcs": "[1.0.0, )",
+          "DataSynx.Storage.Registry": "[1.0.0, )",
           "DataSynx.Storage.S3": "[1.0.0, )",
           "Microsoft.Extensions.Hosting": "[10.0.14, )"
         }

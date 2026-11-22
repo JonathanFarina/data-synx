@@ -146,6 +146,27 @@ Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `
   - purges trash items older than their account's tier retention, counted from the deletion, exactly as a user purge would.
   - It works in bounded batches and is safe on several workers at once: expired versions are claimed with `SKIP LOCKED`, and trash is re-checked under the account's journal lock before purging.
 
+**Garbage collection, compaction and the upload janitor (F-4.7).** These run in the Workers (`MaintenanceService`, every 10 minutes; `Maintenance:*` settings) with the same store registry as the API. Every step is a bounded transaction, safe on several workers at once.
+- **Chunks:** a chunk is deleted from the index when all of these hold:
+  - no version references it;
+  - its pin has passed (chunks reported present to an upload are pinned for 24 h);
+  - no open upload session declared it.
+
+  Its pack's live byte count drops by its size. Commits and GC lock the chunk row, so whichever gets it first wins. GC deletes a row only if it is still unreferenced once locked, and a commit counts the references it actually took. If a chunk vanished in between, the commit applies nothing (`UPLOAD_INCOMPLETE`, so the client uploads again). A restore also share-locks its source version, so retention can't delete it mid-commit. A randomised race test of commits, deletes, purges and retention sweeps against two collectors (including compaction) checks that no live chunk is lost: every referenced chunk is indexed, counted exactly and reads back byte for byte.
+- **Packs:** a confirmed pack with no chunks is retired. A pack whose live bytes fall below 50% of its size is compacted:
+  - a worker claims it for 30 minutes;
+  - it copies the live chunk envelopes byte for byte into a new Pack v1 in the account's write store (no keys are needed);
+  - it switches the chunk index over in one transaction;
+  - it retires the old pack.
+
+  A retired pack's objects are deleted after a 7-day grace period, because download tickets already issued may still read it.
+- **Uploads:**
+  - A planned pack that was never confirmed is forgotten once its session closes or after 24 h (deleting the row is what stops a late confirmation).
+  - Expired sessions are deleted, and so are committed ones after 7 days.
+  - Idempotency keys go after 7 days.
+  - Manifest pages are forgotten once no version needs them and no open session is writing them.
+- **Deleting objects:** a step that forgets an object queues it in `object_deletions` in the same transaction (migration 0016). The queue is then worked off store by store. A failure (store down or unknown) stays queued with an attempt count and the exception type, never its message, and doesn't hold up other stores. Nothing is ever left in a store untracked.
+
 **Two-factor sign-in (F-3.4, D-40).** TOTP (RFC 6238: SHA-1, 6 digits, 30 s, what every authenticator app supports) plus 10 single-use backup codes.
 - **Setup** (signed in): `BeginTotpEnrollment` returns a 160-bit secret (base32 and an `otpauth://` URI for a QR code); `ConfirmTotpEnrollment` checks a code from the app, turns two-factor on and returns the backup codes, shown once. Setup can't be restarted while two-factor is on, so a stolen session can't swap in its own secret.
 - **Login:** with two-factor on, a correct password returns only `mfa_required` and a challenge (`dsx_mfa_…`, stored as SHA-256, 5 minutes, 5 wrong codes). No device is stored and no wrapped keys leave until `CompleteMfa` succeeds with a TOTP or backup code. Device checks (revoked, hijacked ID) happen before the challenge is issued; suspension is checked again at completion.
@@ -237,11 +258,11 @@ The control plane runs **anywhere containers and PostgreSQL run**: any public cl
 | Worker | Purpose |
 |---|---|
 | Retention (F-4.6) | Expire versions past retention and purge old trash, decrementing refcounts |
-| GC | Collect unreferenced chunks, packs and manifest pages |
-| Compaction | Rewrite packs < 50% live; delete old packs after the 7-day grace period |
+| GC (F-4.7) | Collect unreferenced chunks, retire empty packs, delete the objects of retired packs after the 7-day grace period, collect unneeded manifest pages |
+| Compaction (F-4.7) | Rewrite packs < 50% live into new packs, byte for byte |
 | Scrub | Sample and verify pack existence, size and checksum; alert on any mismatch |
 | Store migration | Admin-triggered copy of an account's packs to another store, then location switch |
 | Usage metering | Daily `usage_daily` snapshot per account (logical/physical bytes, transfer and link bytes), kept 24 months (D-31) |
 | Re-encrypt (optional) | Owner-requested background re-upload after a revocation (runs on the owner's agent, not the server) |
-| Upload janitor | Remove packs uploaded but never confirmed (after 24 h) |
+| Upload janitor (F-4.7) | Remove packs planned but never confirmed (session closed, or after 24 h), expired and old sessions, idempotency keys after 7 days |
 | Quota | Recalculate usage nightly; reconcile against incremental counters |

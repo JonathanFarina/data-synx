@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Maintenance/DataSynx.Maintenance.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Storage.FileSystem/DataSynx.Storage.FileSystem.csproj" />
+    <ProjectReference Include="../DataSynx.Testing/DataSynx.Testing.csproj" />
+  </ItemGroup>
+</Project>

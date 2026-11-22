@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Server-only: storage garbage collection, pack compaction and the upload janitor (F-4.7). Never handles keys. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
+    <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
+    <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.Registry/DataSynx.Storage.Registry.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DataSynx.Maintenance.Tests" />
+  </ItemGroup>
+</Project>

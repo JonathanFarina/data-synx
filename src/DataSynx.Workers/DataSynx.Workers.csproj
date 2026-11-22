@@ -8,6 +8,8 @@
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
     <ProjectReference Include="../DataSynx.Mail/DataSynx.Mail.csproj" />
+    <ProjectReference Include="../DataSynx.Maintenance/DataSynx.Maintenance.csproj" />
+    <ProjectReference Include="../DataSynx.Storage.Registry/DataSynx.Storage.Registry.csproj" />
     <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
     <ProjectReference Include="../DataSynx.Storage.S3/DataSynx.Storage.S3.csproj" />
     <ProjectReference Include="../DataSynx.Storage.Azure/DataSynx.Storage.Azure.csproj" />

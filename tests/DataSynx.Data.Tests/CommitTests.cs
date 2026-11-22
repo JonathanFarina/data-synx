@@ -305,14 +305,7 @@ public sealed class CommitTests : IAsyncLifetime
         // A version with three chunks (as F-4.4 will record them), then a copy that reuses them.
         var (file, version, _) = await NewFile(_root);
         byte[][] chunks = [SecureRandom.GetBytes(32), SecureRandom.GetBytes(32), SecureRandom.GetBytes(32)];
-        await using (var cmd = Db.CreateCommand("UPDATE versions SET chunk_count = 3, chunk_set_digest = @d WHERE account_id = @a AND version_id = @v; INSERT INTO version_chunks SELECT @a, @v, unnest(@c)"))
-        {
-            cmd.Parameters.AddWithValue("a", _account);
-            cmd.Parameters.AddWithValue("v", version);
-            cmd.Parameters.AddWithValue("d", NamespaceCommitter.ChunkSetDigest(chunks));
-            cmd.Parameters.AddWithValue("c", chunks);
-            await cmd.ExecuteNonQueryAsync(Ct);
-        }
+        await TestNamespace.StoreChunksAsync(Db, _account, version, chunks);
 
         var copy = Guid.CreateVersion7();
         Conflicted(await Commit(new CreateFileOp(copy, Place(_root), _b.Version(copy, version))), 0, CommitConflictReason.UploadIncomplete); // declares no chunks
@@ -336,6 +329,32 @@ public sealed class CommitTests : IAsyncLifetime
         Assert.Equal(NamespaceCommitter.ChunkSetDigest(chunks), NamespaceCommitter.ChunkSetDigest([chunks[2], chunks[0], chunks[1], chunks[0]]));
         Assert.Equal(Blake3Hashing.Hash([]).AsSpan().ToArray(), EmptySetDigest);
         Assert.Equal(file, (await Node(file)).NodeId);
+    }
+
+    [Fact]
+    public async Task A_version_whose_chunks_were_collected_meanwhile_is_not_committed()
+    {
+        // GC (F-4.7) deletes unreferenced chunks concurrently with commits. A commit that finds one of its chunks gone
+        // when it takes the references applies nothing.
+        var (_, version, _) = await NewFile(_root);
+        byte[][] chunks = [SecureRandom.GetBytes(32), SecureRandom.GetBytes(32)];
+        await TestNamespace.StoreChunksAsync(Db, _account, version, chunks);
+        await using (var gc = Db.CreateCommand("DELETE FROM chunks WHERE account_id = @a AND chunk_id = @c"))
+        {
+            gc.Parameters.AddWithValue("a", _account);
+            gc.Parameters.AddWithValue("c", chunks[1]);
+            await gc.ExecuteNonQueryAsync(Ct);
+        }
+
+        var head = await Head();
+        var copy = Guid.CreateVersion7();
+        var v = _b.Version(copy, version, chunkCount: 2, digest: NamespaceCommitter.ChunkSetDigest(chunks));
+        Conflicted(await Commit(new CreateFileOp(copy, Place(_root), v)), 0, CommitConflictReason.UploadIncomplete);
+        Assert.Equal(head, await Head());
+        await using var refs = Db.CreateCommand("SELECT refcount FROM chunks WHERE account_id = @a AND chunk_id = @c");
+        refs.Parameters.AddWithValue("a", _account);
+        refs.Parameters.AddWithValue("c", chunks[0]);
+        Assert.Equal(1, await refs.ExecuteScalarAsync(Ct)); // unchanged: the attempt rolled back
     }
 
     [Fact]
