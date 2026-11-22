@@ -120,6 +120,13 @@ public static class NamespaceCommitter
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(ops);
         ArgumentNullException.ThrowIfNull(serialize);
+        return await Transient.RetryAsync(() => CommitOnceAsync(db, accountId, deviceId, idempotencyKey, requestHash, ops, serialize, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<(CommitOutcome? Outcome, byte[]? Replay)> CommitOnceAsync(
+        NpgsqlDataSource db, Guid accountId, Guid deviceId, byte[] idempotencyKey, byte[] requestHash, IReadOnlyList<CommitOp> ops,
+        Func<CommitOutcome, byte[]> serialize, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var run = new Run(c, tx, accountId, deviceId, now, cancellationToken);
@@ -780,6 +787,13 @@ public static class NamespaceCommitter
                 stored.Parameters.AddWithValue("b", bytes);
                 stored.Parameters.AddWithValue("v", v.VersionId);
                 await stored.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            // Chunk rows are locked in key order (as every writer does) before the counts change.
+            await using (var lockChunks = Command("SELECT 1 FROM chunks k JOIN version_chunks vc ON vc.account_id = k.account_id AND vc.chunk_id = k.chunk_id WHERE vc.account_id = @a AND vc.version_id = @v ORDER BY k.chunk_id FOR UPDATE OF k"))
+            {
+                lockChunks.Parameters.AddWithValue("v", v.VersionId);
+                await lockChunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
             await using (var refs = Command("UPDATE chunks k SET refcount = k.refcount + 1 FROM version_chunks vc WHERE vc.account_id = @a AND vc.version_id = @v AND k.account_id = @a AND k.chunk_id = vc.chunk_id"))

@@ -9,7 +9,7 @@ namespace DataSynx.Maintenance;
 
 /// <summary>What one compaction did.</summary>
 /// <param name="OldPack">The sparse pack (retired now, if all its live chunks moved).</param>
-/// <param name="NewPack">The pack its live chunks moved to.</param>
+/// <param name="NewPack">The pack its live chunks moved to (<see cref="Guid.Empty"/> if none were left to move).</param>
 /// <param name="Chunks">Chunks moved.</param>
 /// <param name="Bytes">Bytes of chunk envelopes moved.</param>
 public sealed record CompactionResult(Guid OldPack, Guid NewPack, int Chunks, long Bytes);
@@ -77,6 +77,16 @@ public static class PackCompactor
             }
         }
 
+        if (live.Count == 0)
+        {
+            // Everything in it was collected since the claim: there's nothing to copy, and retiring empty packs is GC's job.
+            await using var release = db.CreateCommand("UPDATE packs SET compact_until = NULL WHERE account_id = @a AND pack_id = @p");
+            release.Parameters.AddWithValue("a", account);
+            release.Parameters.AddWithValue("p", oldPack);
+            await release.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return new CompactionResult(oldPack, Guid.Empty, 0, 0);
+        }
+
         var source = await stores.GetAsync(sourceStoreId, ct).ConfigureAwait(false);
         var target = await stores.WriteStoreAsync(account, ct).ConfigureAwait(false);
         var newPack = Guid.CreateVersion7();
@@ -110,7 +120,13 @@ public static class PackCompactor
                 var (checksum, size) = await BlobChecksum.ComputeAsync(file, ct).ConfigureAwait(false);
                 file.Position = 0;
                 await target.WriteAsync(new BlobKey(newKey), file, size, checksum, ct).ConfigureAwait(false);
-                await RecordAsync(db, account, oldPack, newPack, target.Id.Value, newKey, size, checksum, indexHash, entries, now, ct).ConfigureAwait(false);
+                await Data.Transient.RetryAsync(
+                    async () =>
+                    {
+                        await RecordAsync(db, account, oldPack, newPack, target.Id.Value, newKey, size, checksum, indexHash, entries, now, ct).ConfigureAwait(false);
+                        return true;
+                    },
+                    ct).ConfigureAwait(false);
             }
 
             return new CompactionResult(oldPack, newPack, entries.Count, entries.Sum(e => (long)e.Length));
@@ -145,7 +161,14 @@ public static class PackCompactor
         }
 
         // Switch the chunks still homed in the old pack over; then fix both packs' live counts. Chunk rows are locked
-        // first and pack rows after, the same order as the collector, so the two never deadlock.
+        // first, in key order, and pack rows after, the same order as the collector and commits, so they never deadlock.
+        await using (var lockChunks = new NpgsqlCommand("""SELECT 1 FROM chunks WHERE account_id = @a AND pack_id = @old ORDER BY chunk_id FOR UPDATE""", c, tx))
+        {
+            lockChunks.Parameters.AddWithValue("a", account);
+            lockChunks.Parameters.AddWithValue("old", oldPack);
+            await lockChunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
         await using (var move = new NpgsqlCommand("""
             WITH moved AS (
                 UPDATE chunks k SET pack_id = @new, "offset" = m.o FROM unnest(@ids, @offsets) AS m(id, o)

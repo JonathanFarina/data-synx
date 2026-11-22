@@ -132,11 +132,16 @@ public static class NamespaceHistory
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(nodeIds);
-        await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var seq = await PurgeAsync(c, tx, accountId, deviceId, nodeIds, now, cancellationToken).ConfigureAwait(false);
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return seq;
+        return await Transient.RetryAsync(
+            async () =>
+            {
+                await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+                await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                var seq = await PurgeAsync(c, tx, accountId, deviceId, nodeIds, now, cancellationToken).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return seq;
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<long> PurgeAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid? deviceId, IReadOnlyList<Guid> nodeIds, DateTimeOffset now, CancellationToken ct)
@@ -180,18 +185,22 @@ public static class NamespaceHistory
         // ...and every version of theirs goes, with its chunk references, and off the owner's usage (F-4.8): their sizes,
         // and the stored length of chunks nothing references any more. (Manifest pages and unreferenced chunks are left
         // for GC, F-4.7, which deletes the objects too.)
-        await using (var versions = new NpgsqlCommand($"""
-            WITH sub AS (SELECT node_id FROM nodes WHERE account_id = @a AND trashed_by = ANY(@ids)),
-                 gone AS (DELETE FROM versions v USING sub WHERE v.account_id = @a AND v.node_id = sub.node_id RETURNING v.account_id, v.version_id, v.size_bytes),
-                 {ReleaseSql}
-            SELECT count(*) FROM gone
+        var doomed = new List<(Guid Account, Guid Version)>();
+        await using (var versions = new NpgsqlCommand("""
+            SELECT v.account_id, v.version_id FROM versions v JOIN nodes n ON n.account_id = v.account_id AND n.node_id = v.node_id
+            WHERE v.account_id = @a AND n.trashed_by = ANY(@ids) ORDER BY v.version_id FOR UPDATE OF v
             """, c, tx))
         {
             versions.Parameters.AddWithValue("a", accountId);
             versions.Parameters.AddWithValue("ids", distinct);
-            versions.Parameters.AddWithValue("now", now);
-            await versions.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await using var r = await versions.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                doomed.Add((r.GetGuid(0), r.GetGuid(1)));
+            }
         }
+
+        await DeleteVersionsAsync(c, tx, doomed, now, ct).ConfigureAwait(false);
 
         var seqs = await NamespaceJournal.AppendAsync(c, tx, accountId, deviceId, [.. distinct.Select(id => new JournalEntry(JournalOp.Purge, id))], now, ct).ConfigureAwait(false);
         await using (var stamp = new NpgsqlCommand("UPDATE nodes SET seq = s.seq FROM unnest(@ids, @seqs) AS s(id, seq) WHERE account_id = @a AND node_id = s.id", c, tx))
@@ -213,25 +222,33 @@ public static class NamespaceHistory
     public static async Task<(int Versions, int Nodes)> SweepAsync(NpgsqlDataSource db, DateTimeOffset now, int batch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        int versions;
-        await using (var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false))
-        await using (var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
-        {
-            await using var cmd = new NpgsqlCommand($"""
-                WITH due AS (
+        var versions = await Transient.RetryAsync(
+            async () =>
+            {
+                await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+                await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                var due = new List<(Guid Account, Guid Version)>();
+                await using (var find = new NpgsqlCommand("""
                     SELECT v.account_id, v.version_id FROM versions v
                     WHERE v.expires_at <= @now
                       AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.account_id = v.account_id AND n.current_version_id = v.version_id)
-                    ORDER BY v.expires_at LIMIT @batch FOR UPDATE SKIP LOCKED),
-                gone AS (DELETE FROM versions v USING due WHERE v.account_id = due.account_id AND v.version_id = due.version_id RETURNING v.account_id, v.version_id, v.size_bytes),
-                {ReleaseSql}
-                SELECT count(*) FROM gone
-                """, c, tx);
-            cmd.Parameters.AddWithValue("now", now);
-            cmd.Parameters.AddWithValue("batch", batch);
-            versions = (int)(long)(await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
+                    ORDER BY v.expires_at LIMIT @batch FOR UPDATE SKIP LOCKED
+                    """, c, tx))
+                {
+                    find.Parameters.AddWithValue("now", now);
+                    find.Parameters.AddWithValue("batch", batch);
+                    await using var r = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        due.Add((r.GetGuid(0), r.GetGuid(1)));
+                    }
+                }
+
+                var n = await DeleteVersionsAsync(c, tx, due, now, cancellationToken).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return n;
+            },
+            cancellationToken).ConfigureAwait(false);
 
         var due = new List<(Guid Account, Guid Node)>();
         await using (var find = db.CreateCommand("""
@@ -261,36 +278,79 @@ public static class NamespaceHistory
         var nodes = 0;
         foreach (var account in due.GroupBy(d => d.Account))
         {
-            await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-            await using (var lockHead = new NpgsqlCommand("SELECT 1 FROM namespace_heads WHERE account_id = @a FOR UPDATE", c, tx))
-            {
-                lockHead.Parameters.AddWithValue("a", account.Key);
-                await lockHead.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            var still = new List<Guid>();
-            await using (var recheck = new NpgsqlCommand("SELECT node_id FROM nodes WHERE account_id = @a AND node_id = ANY(@ids) AND trashed_by = node_id AND purged_at IS NULL", c, tx))
-            {
-                recheck.Parameters.AddWithValue("a", account.Key);
-                recheck.Parameters.AddWithValue("ids", account.Select(d => d.Node).ToArray());
-                await using var r = await recheck.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    still.Add(r.GetGuid(0));
-                }
-            }
-
-            if (still.Count > 0)
-            {
-                await PurgeAsync(c, tx, account.Key, null, still, now, cancellationToken).ConfigureAwait(false);
-                nodes += still.Count;
-            }
-
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            nodes += await Transient.RetryAsync(() => PurgeDueAccountAsync(db, account.Key, [.. account.Select(d => d.Node)], now, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
 
         return nodes;
+    }
+
+    private static async Task<int> PurgeDueAccountAsync(NpgsqlDataSource db, Guid account, Guid[] candidates, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (var lockHead = new NpgsqlCommand("SELECT 1 FROM namespace_heads WHERE account_id = @a FOR UPDATE", c, tx))
+        {
+            lockHead.Parameters.AddWithValue("a", account);
+            await lockHead.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var still = new List<Guid>();
+        await using (var recheck = new NpgsqlCommand("SELECT node_id FROM nodes WHERE account_id = @a AND node_id = ANY(@ids) AND trashed_by = node_id AND purged_at IS NULL", c, tx))
+        {
+            recheck.Parameters.AddWithValue("a", account);
+            recheck.Parameters.AddWithValue("ids", candidates);
+            await using var r = await recheck.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                still.Add(r.GetGuid(0));
+            }
+        }
+
+        if (still.Count > 0)
+        {
+            await PurgeAsync(c, tx, account, null, still, now, cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return still.Count;
+    }
+
+    /// <summary>
+    /// Deletes versions whose rows the caller has locked, with their chunk references, and releases their usage (F-4.8).
+    /// Chunk rows, then usage rows, are locked in key order first, the order every writer uses, so concurrent commits,
+    /// purges, sweeps and GC don't deadlock over them.
+    /// </summary>
+    private static async Task<int> DeleteVersionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, List<(Guid Account, Guid Version)> versions, DateTimeOffset now, CancellationToken ct)
+    {
+        if (versions.Count == 0)
+        {
+            return 0;
+        }
+
+        var accounts = versions.Select(v => v.Account).ToArray();
+        var ids = versions.Select(v => v.Version).ToArray();
+        await using (var lockChunks = new NpgsqlCommand("""
+            SELECT 1 FROM chunks k
+            WHERE (k.account_id, k.chunk_id) IN (SELECT vc.account_id, vc.chunk_id FROM version_chunks vc JOIN unnest(@accounts, @versions) AS t(a, v) ON vc.account_id = t.a AND vc.version_id = t.v)
+            ORDER BY k.account_id, k.chunk_id FOR UPDATE OF k;
+            SELECT 1 FROM usage_current WHERE account_id = ANY(@accounts) ORDER BY account_id FOR UPDATE;
+            """, c, tx))
+        {
+            lockChunks.Parameters.AddWithValue("accounts", accounts);
+            lockChunks.Parameters.AddWithValue("versions", ids);
+            await lockChunks.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        await using var delete = new NpgsqlCommand($"""
+            WITH gone AS (
+                     DELETE FROM versions v USING unnest(@accounts, @versions) AS t(a, v) WHERE v.account_id = t.a AND v.version_id = t.v
+                     RETURNING v.account_id, v.version_id, v.size_bytes),
+                 {ReleaseSql}
+            SELECT count(*) FROM gone
+            """, c, tx);
+        delete.Parameters.AddWithValue("accounts", accounts);
+        delete.Parameters.AddWithValue("versions", ids);
+        delete.Parameters.AddWithValue("now", now);
+        return (int)(long)(await delete.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
     }
 }

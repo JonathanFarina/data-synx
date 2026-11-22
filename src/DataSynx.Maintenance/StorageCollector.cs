@@ -33,7 +33,15 @@ public static partial class StorageCollector
     public static async Task<int> CollectChunksAsync(NpgsqlDataSource db, DateTimeOffset now, int batch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        await using var cmd = db.CreateCommand("""
+        return await Data.Transient.RetryAsync(() => CollectChunksOnceAsync(db, now, batch, cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<int> CollectChunksOnceAsync(NpgsqlDataSource db, DateTimeOffset now, int batch, CancellationToken ct)
+    {
+        await using var c = await db.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var gone = new List<(Guid Account, Guid Pack, int Length)>();
+        await using (var delete = new NpgsqlCommand("""
             WITH dead AS (
                 SELECT k.account_id, k.chunk_id FROM chunks k
                 WHERE k.refcount = 0 AND (k.pinned_until IS NULL OR k.pinned_until <= @now)
@@ -41,19 +49,36 @@ public static partial class StorageCollector
                       SELECT 1 FROM upload_session_chunks s JOIN upload_sessions u ON u.account_id = s.account_id AND u.upload_id = s.upload_id
                       WHERE s.account_id = k.account_id AND s.chunk_id = k.chunk_id AND u.committed_at IS NULL AND u.expires_at > @now)
                 ORDER BY k.pinned_until NULLS FIRST
-                LIMIT @batch FOR UPDATE OF k SKIP LOCKED),
-            gone AS (
-                DELETE FROM chunks k USING dead WHERE k.account_id = dead.account_id AND k.chunk_id = dead.chunk_id AND k.refcount = 0
-                RETURNING k.account_id, k.pack_id, k.length),
-            per_pack AS (SELECT account_id, pack_id, sum(length) AS bytes FROM gone GROUP BY account_id, pack_id),
-            live AS (
-                UPDATE packs p SET live_bytes = p.live_bytes - per_pack.bytes FROM per_pack
-                WHERE p.account_id = per_pack.account_id AND p.pack_id = per_pack.pack_id)
-            SELECT count(*) FROM gone
-            """);
-        cmd.Parameters.AddWithValue("now", now);
-        cmd.Parameters.AddWithValue("batch", batch);
-        return (int)(long)(await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+                LIMIT @batch FOR UPDATE OF k SKIP LOCKED)
+            DELETE FROM chunks k USING dead WHERE k.account_id = dead.account_id AND k.chunk_id = dead.chunk_id AND k.refcount = 0
+            RETURNING k.account_id, k.pack_id, k.length
+            """, c, tx))
+        {
+            delete.Parameters.AddWithValue("now", now);
+            delete.Parameters.AddWithValue("batch", batch);
+            await using var r = await delete.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                gone.Add((r.GetGuid(0), r.GetGuid(1), r.GetInt32(2)));
+            }
+        }
+
+        // Then their packs' live counts, pack rows locked in key order (as compaction does after its chunks).
+        var perPack = gone.GroupBy(g => (g.Account, g.Pack)).Select(g => (g.Key.Account, g.Key.Pack, Bytes: g.Sum(x => (long)x.Length))).OrderBy(p => p.Account).ThenBy(p => p.Pack).ToList();
+        if (perPack.Count > 0)
+        {
+            await using var live = new NpgsqlCommand("""
+                SELECT 1 FROM packs WHERE (account_id, pack_id) IN (SELECT * FROM unnest(@accounts, @packs)) ORDER BY account_id, pack_id FOR UPDATE;
+                UPDATE packs p SET live_bytes = p.live_bytes - t.b FROM unnest(@accounts, @packs, @bytes) AS t(a, p, b) WHERE p.account_id = t.a AND p.pack_id = t.p;
+                """, c, tx);
+            live.Parameters.AddWithValue("accounts", perPack.Select(p => p.Account).ToArray());
+            live.Parameters.AddWithValue("packs", perPack.Select(p => p.Pack).ToArray());
+            live.Parameters.AddWithValue("bytes", perPack.Select(p => p.Bytes).ToArray());
+            await live.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return gone.Count;
     }
 
     /// <summary>Retires confirmed packs that no chunk calls home any more (their objects go after the grace period).</summary>

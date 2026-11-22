@@ -159,6 +159,21 @@ public sealed class StorageMaintenanceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_pack_whose_last_chunks_go_while_it_is_claimed_is_released_not_rewritten()
+    {
+        // GC can collect every live chunk between a compactor's claim and its copy; the claim is let go and the empty
+        // pack is retired by GC as usual.
+        var pack = await _h.StorePackAsync([_h.NewChunk(500), _h.NewChunk(500)]);
+        await _h.ExecAsync("DELETE FROM chunks WHERE pack_id = @p; UPDATE packs SET live_bytes = 1 WHERE pack_id = @p", ("p", pack)); // as if just collected
+
+        var result = await PackCompactor.CompactNextAsync(_h.Source, _h, _now, 0.5, TimeSpan.FromMinutes(30), Ct);
+
+        Assert.Equal(new CompactionResult(pack, Guid.Empty, 0, 0), result);
+        Assert.True(await _h.ScalarAsync<bool>("SELECT compact_until IS NULL FROM packs WHERE pack_id = @p", ("p", pack)));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("SELECT count(*) FROM packs")); // no new pack
+    }
+
+    [Fact]
     public async Task A_claimed_pack_is_left_to_its_worker_until_the_claim_lapses()
     {
         var keep = _h.NewChunk(500);
