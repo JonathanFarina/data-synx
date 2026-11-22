@@ -5,16 +5,13 @@ using DataSynx.Sync.Secrets;
 namespace DataSynx.Sync.Tests;
 
 /// <summary>
-/// The real OS secret stores (F-5.2): the macOS Keychain and Windows DPAPI, each tested on its own platform. On other
-/// platforms these skip, unless <c>DSX_REQUIRE_PLATFORM_SECRETS=1</c> (set by the cross-platform CI run), which makes
-/// a store that can't be used a failure rather than a skip.
+/// The real OS secret stores (F-5.2): the macOS Keychain and Windows DPAPI, each tested on its own platform (the
+/// cross-platform CI run covers both) and skipped elsewhere. A store that can't be used on its own platform fails.
 /// </summary>
 public sealed class PlatformSecretStoreTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "dsx-secrets-" + Guid.NewGuid().ToString("N"));
     private readonly string _scope = "test-" + Guid.NewGuid().ToString("N")[..12];
-
-    private static bool Required => Environment.GetEnvironmentVariable("DSX_REQUIRE_PLATFORM_SECRETS") == "1";
 
     public void Dispose()
     {
@@ -31,7 +28,6 @@ public sealed class PlatformSecretStoreTests : IDisposable
     {
         if (!platform)
         {
-            Assert.False(Required && !OperatingSystem.IsLinux(), $"DSX_REQUIRE_PLATFORM_SECRETS is set but this isn't {name}.");
             Assert.Skip($"The {name} secret store is tested on {name} only.");
         }
     }

@@ -87,6 +87,36 @@ public sealed class SyncStateDb : IDisposable
         AccountId = accountId;
     }
 
+    /// <summary>
+    /// Opens the connection and recovers the WAL. Right after a crash, Windows (an anti-virus scan, or the dead
+    /// process's shared-memory mapping not yet released) can fail recovery with a transient I/O error; that's retried for
+    /// up to about two seconds before the database is reported unreadable.
+    /// </summary>
+    private static SqliteConnection Connect(string path)
+    {
+        const int SqliteIoErr = 10;
+        for (var attempt = 1; ; attempt++)
+        {
+            var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
+            try
+            {
+                connection.Open();
+                Exec(connection, "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+                return connection;
+            }
+            catch (SqliteException e) when (e.SqliteErrorCode == SqliteIoErr && attempt < 20)
+            {
+                connection.Dispose();
+                Thread.Sleep(100);
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
+        }
+    }
+
     /// <summary>The account this database belongs to.</summary>
     public Guid AccountId { get; }
 
@@ -116,9 +146,7 @@ public sealed class SyncStateDb : IDisposable
         SqliteConnection? connection = null;
         try
         {
-            connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
-            connection.Open();
-            Exec(connection, "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+            connection = Connect(path);
             var check = Scalar<string>(connection, "PRAGMA quick_check");
             if (check != "ok")
             {
