@@ -222,6 +222,7 @@ column nodes.seq bigint not null
 column nodes.deleted_at timestamp with time zone
 column nodes.trashed_by uuid
 column nodes.created_at timestamp with time zone not null default now()
+column nodes.purged_at timestamp with time zone
 column pack_locations.account_id uuid not null
 column pack_locations.pack_id uuid not null
 column pack_locations.store_id text not null
@@ -602,12 +603,12 @@ constraint nodes.nodes_account_id_parent_id_fkey FOREIGN KEY (account_id, parent
 constraint nodes.nodes_check CHECK ((parent_id IS NULL) = (enc_name IS NULL) AND (parent_id IS NULL) = (name_index IS NULL))
 constraint nodes.nodes_check1 CHECK ((wrapped_key IS NULL) = (parent_id IS NULL OR kind = 3))
 constraint nodes.nodes_check2 CHECK (parent_id IS NOT NULL OR kind = 1)
-constraint nodes.nodes_check3 CHECK ((kind = 2) = (current_version_id IS NOT NULL))
 constraint nodes.nodes_check4 CHECK ((kind = 3) = (mount_share_id IS NOT NULL))
 constraint nodes.nodes_check5 CHECK ((deleted_at IS NULL) = (trashed_by IS NULL))
 constraint nodes.nodes_check6 CHECK (parent_id IS NULL OR parent_id <> node_id)
 constraint nodes.nodes_created_at_not_null NOT NULL created_at
 constraint nodes.nodes_enc_name_check CHECK (octet_length(enc_name) >= 61 AND octet_length(enc_name) <= 285)
+constraint nodes.nodes_file_has_version CHECK ((kind = 2 AND purged_at IS NULL) = (current_version_id IS NOT NULL))
 constraint nodes.nodes_key_generation_check CHECK (key_generation >= 0 AND key_generation <= 255)
 constraint nodes.nodes_key_generation_not_null NOT NULL key_generation
 constraint nodes.nodes_kind_check CHECK (kind >= 1 AND kind <= 3)
@@ -615,6 +616,7 @@ constraint nodes.nodes_kind_not_null NOT NULL kind
 constraint nodes.nodes_name_index_check CHECK (octet_length(name_index) = 32)
 constraint nodes.nodes_node_id_not_null NOT NULL node_id
 constraint nodes.nodes_pkey PRIMARY KEY (account_id, node_id)
+constraint nodes.nodes_purged_from_trash CHECK (purged_at IS NULL OR deleted_at IS NOT NULL)
 constraint nodes.nodes_seq_check CHECK (seq >= 0)
 constraint nodes.nodes_seq_not_null NOT NULL seq
 constraint nodes.nodes_wrapped_key_check CHECK (octet_length(wrapped_key) = 61)
@@ -845,6 +847,8 @@ index CREATE INDEX nodes_children ON public.nodes USING btree (account_id, paren
 index CREATE UNIQUE INDEX nodes_live_name ON public.nodes USING btree (account_id, parent_id, name_index) WHERE (deleted_at IS NULL)
 index CREATE UNIQUE INDEX nodes_pkey ON public.nodes USING btree (account_id, node_id)
 index CREATE UNIQUE INDEX nodes_single_root ON public.nodes USING btree (account_id) WHERE (parent_id IS NULL)
+index CREATE INDEX nodes_trash ON public.nodes USING btree (account_id, deleted_at DESC, node_id DESC) WHERE ((trashed_by = node_id) AND (purged_at IS NULL))
+index CREATE INDEX nodes_trash_due ON public.nodes USING btree (deleted_at) WHERE ((trashed_by = node_id) AND (purged_at IS NULL))
 index CREATE UNIQUE INDEX pack_locations_pkey ON public.pack_locations USING btree (account_id, pack_id, store_id)
 index CREATE UNIQUE INDEX packs_pkey ON public.packs USING btree (account_id, pack_id)
 index CREATE UNIQUE INDEX rate_limits_pkey ON public.rate_limits USING btree (bucket)
@@ -870,4 +874,5 @@ index CREATE INDEX usage_daily_day_idx ON public.usage_daily USING btree (day)
 index CREATE UNIQUE INDEX usage_daily_pkey ON public.usage_daily USING btree (account_id, day)
 index CREATE UNIQUE INDEX version_chunks_pkey ON public.version_chunks USING btree (account_id, version_id, chunk_id)
 index CREATE INDEX versions_by_node ON public.versions USING btree (account_id, node_id, created_at DESC)
+index CREATE INDEX versions_expiry ON public.versions USING btree (expires_at) WHERE (expires_at IS NOT NULL)
 index CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (account_id, version_id)

@@ -22,4 +22,10 @@ internal static partial class Log
 
     [LoggerMessage(EventId = 3103, Level = LogLevel.Error, Message = "Usage metering run failed; retrying at the next interval.")]
     public static partial void UsageRunFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 3201, Level = LogLevel.Information, Message = "Retention sweep removed {Versions} expired versions and purged {Nodes} items from trash.")]
+    public static partial void RetentionSwept(ILogger logger, int versions, int nodes);
+
+    [LoggerMessage(EventId = 3202, Level = LogLevel.Error, Message = "Retention sweep failed; retrying at the next interval.")]
+    public static partial void RetentionRunFailed(ILogger logger, Exception exception);
 }

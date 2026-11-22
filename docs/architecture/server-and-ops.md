@@ -133,6 +133,19 @@ Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `
 - **Bounds:** a stream ends when its access token expires (`UNAUTHENTICATED`: refresh and watch again) and after 30 minutes at most (which also spreads streams across instances after a deploy). One account may hold 64 streams per instance (`RESOURCE_EXHAUSTED` beyond).
 - **Measured:** with two API instances, a commit on one reaches a watcher on the other with a 95th percentile under 500 ms (a test of 40 commits, from the start of the commit call to the signal).
 
+**Version history, trash and retention (F-4.6, D-25).**
+- **History:** `GetVersions` lists a file's versions newest first (keyset pages of up to 500). The current version never expires. A superseded version gets `expires_at` set to the moment it was superseded plus the account's tier retention (30 days by default; a later tier change doesn't move expiries already set). Restoring an old version is an ordinary `Commit` (`UpdateFile` whose new version reuses the old one's chunk set). Once the old version has left history, that commit is `UPLOAD_INCOMPLETE`.
+- **Trash:** `ListTrash` lists nodes deleted in their own right, newest deletion first (keyset pages of up to 1000). A deleted folder's contents come back with it, so they aren't listed separately. Restoring is a `Commit` (`Undelete`).
+- **Purging** (`PurgeFromTrash`, 1–1000 nodes, all or nothing) takes each top-level trash item with everything that went to trash with it.
+  - Every version of those nodes is deleted, and their chunks' reference counts drop, in one transaction under the account's journal lock.
+  - The node rows stay as tombstones (`purged_at`; a purged file has no current version). Each purged top gets a journal position (`Purge`), so devices see it through the change feed: still deleted, and gone from trash.
+  - A purged node can't be restored or purged again. Anything else is `FAILED_PRECONDITION`.
+  - Unreferenced chunks and the manifest pages of deleted versions are left for GC (F-4.7), which deletes the stored objects.
+- **Retention sweep** (Workers, `RetentionService`, hourly; `Retention:Interval`, `Retention:BatchSize`):
+  - deletes superseded versions past `expires_at`, lowering reference counts;
+  - purges trash items older than their account's tier retention, counted from the deletion, exactly as a user purge would.
+  - It works in bounded batches and is safe on several workers at once: expired versions are claimed with `SKIP LOCKED`, and trash is re-checked under the account's journal lock before purging.
+
 **Two-factor sign-in (F-3.4, D-40).** TOTP (RFC 6238: SHA-1, 6 digits, 30 s, what every authenticator app supports) plus 10 single-use backup codes.
 - **Setup** (signed in): `BeginTotpEnrollment` returns a 160-bit secret (base32 and an `otpauth://` URI for a QR code); `ConfirmTotpEnrollment` checks a code from the app, turns two-factor on and returns the backup codes, shown once. Setup can't be restarted while two-factor is on, so a stolen session can't swap in its own secret.
 - **Login:** with two-factor on, a correct password returns only `mfa_required` and a challenge (`dsx_mfa_…`, stored as SHA-256, 5 minutes, 5 wrong codes). No device is stored and no wrapped keys leave until `CompleteMfa` succeeds with a TOTP or backup code. Device checks (revoked, hijacked ID) happen before the challenge is issued; suspension is checked again at completion.
@@ -223,7 +236,8 @@ The control plane runs **anywhere containers and PostgreSQL run**: any public cl
 ## 6. Background workers
 | Worker | Purpose |
 |---|---|
-| GC | Expire versions past retention, decrement refcounts, mark dead chunks |
+| Retention (F-4.6) | Expire versions past retention and purge old trash, decrementing refcounts |
+| GC | Collect unreferenced chunks, packs and manifest pages |
 | Compaction | Rewrite packs < 50% live; delete old packs after the 7-day grace period |
 | Scrub | Sample and verify pack existence, size and checksum; alert on any mismatch |
 | Store migration | Admin-triggered copy of an account's packs to another store, then location switch |

@@ -1,4 +1,5 @@
 using DataSynx.Data;
+using DataSynx.Data.Nodes;
 using DataSynx.Data.Usage;
 using DataSynx.Hosting;
 using DataSynx.Mail;
@@ -25,10 +26,12 @@ if (args.Length > 0 && args[0] == "create-admin")
 var builder = Host.CreateApplicationBuilder(args);
 builder.AddDataSynxDefaults("datasynx-workers");
 
-// Background work: sending queued email (F-3.2) and usage metering (F-3.8). GC, compaction and scrub join later.
+// Background work: sending queued email (F-3.2), usage metering (F-3.8) and the retention sweep (F-4.6). GC, compaction
+// and scrub join later.
 builder.Services.AddDataSynxDatabase(builder.Configuration.GetSection("Database"));
 builder.Services.AddDataSynxMail(builder.Configuration.GetSection("Email"), runDispatcher: true);
 builder.Services.AddDataSynxUsageMetering(builder.Configuration.GetSection("Usage"), runSnapshots: true);
+builder.Services.AddDataSynxRetention(builder.Configuration.GetSection("Retention"));
 
 using var host = builder.Build();
 await host.RunAsync().ConfigureAwait(false);

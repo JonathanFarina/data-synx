@@ -14,8 +14,7 @@ namespace DataSynx.Api.Nodes;
 
 /// <summary>
 /// gRPC <c>NamespaceService</c>: reading the tree (F-4.2), committing changes (F-4.3), manifests (F-4.4) and the watch
-/// stream (F-4.5). Versions and trash are F-4.6; until then those calls answer UNIMPLEMENTED. Calls through a share (a
-/// non-empty scope) arrive with F-6.3.
+/// stream (F-4.5), and version history and trash (F-4.6). Calls through a share (a non-empty scope) arrive with F-6.3.
 /// </summary>
 [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
 public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinator transfers, ChangeNotifier notifier, TimeProvider time) : NamespaceService.NamespaceServiceBase
@@ -317,6 +316,89 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
         var root = await NamespaceReader.ManifestRootAsync(db, account, Uuid(request.VersionId, 0, "version_id"), context.CancellationToken).ConfigureAwait(false)
             ?? throw new RpcException(new Status(StatusCode.NotFound, "No such version."));
         return new GetManifestResponse { ManifestRoot = ByteString.CopyFrom(root) };
+    }
+
+    /// <inheritdoc />
+    public override async Task<GetVersionsResponse> GetVersions(GetVersionsRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = OwnNamespace(request.Scope, context);
+        var node = Uuid(request.NodeId, 0, "node_id");
+        var size = HistoryPageSize(request.PageSize, 100, 500);
+        var after = request.PageToken.Length == 0 ? ((DateTimeOffset, Guid)?)null : ParseHistoryToken(request.PageToken, "v1");
+        var page = await NamespaceHistory.VersionsAsync(db, account, node, size, after, context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.NotFound, "No such node."));
+        var response = new GetVersionsResponse();
+        response.Versions.AddRange(page.Versions.Select(ToProto));
+        if (page.Next is { } next)
+        {
+            response.NextPageToken = HistoryToken("v1", next.CreatedAt, next.VersionId);
+        }
+
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<ListTrashResponse> ListTrash(ListTrashRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = OwnNamespace(request.Scope, context);
+        var size = HistoryPageSize(request.PageSize, 200, 1000);
+        var after = request.PageToken.Length == 0 ? ((DateTimeOffset, Guid)?)null : ParseHistoryToken(request.PageToken, "t1");
+        var page = await NamespaceHistory.TrashAsync(db, account, size, after, context.CancellationToken).ConfigureAwait(false);
+        var response = new ListTrashResponse();
+        response.Nodes.AddRange(page.Nodes.Select(ToProto));
+        if (page.Next is { } next)
+        {
+            response.NextPageToken = HistoryToken("t1", next.DeletedAt, next.NodeId);
+        }
+
+        return response;
+    }
+
+    private const int MaxPurge = 1000;
+
+    /// <inheritdoc />
+    public override async Task<PurgeFromTrashResponse> PurgeFromTrash(PurgeFromTrashRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var account = OwnNamespace(request.Scope, context);
+        if (request.NodeIds.Count is 0 or > MaxPurge)
+        {
+            throw Invalid($"Purge 1–{MaxPurge} nodes at a time.");
+        }
+
+        var ids = request.NodeIds.Select((b, i) => Uuid(b, i, "node_ids")).ToList();
+        try
+        {
+            var seq = await NamespaceHistory.PurgeAsync(db, account, AccessTokenAuthenticationHandler.Claims(context).DeviceId, ids, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false);
+            return new PurgeFromTrashResponse { Seq = (ulong)seq };
+        }
+        catch (PurgeRefusedException e)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, e.Message));
+        }
+    }
+
+    private static int HistoryPageSize(uint requested, int fallback, int max) => requested switch
+    {
+        0 => fallback,
+        _ when requested <= max => (int)requested,
+        _ => throw Invalid($"At most {max} per page."),
+    };
+
+    // Keyset page tokens: "<kind>.<UTC ticks>.<id>" (PostgreSQL keeps microseconds, so ticks round-trip exactly).
+    private static string HistoryToken(string kind, DateTimeOffset at, Guid id) => FormattableString.Invariant($"{kind}.{at.UtcTicks}.{id:N}");
+
+    private static (DateTimeOffset, Guid) ParseHistoryToken(string token, string kind)
+    {
+        var parts = token.Split('.');
+        return parts.Length == 3 && parts[0] == kind
+            && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            && ticks <= DateTimeOffset.MaxValue.UtcTicks
+            && Guid.TryParseExact(parts[2], "N", out var id)
+            ? (new DateTimeOffset(ticks, TimeSpan.Zero), id)
+            : throw Invalid("Invalid page token.");
     }
 
     /// <summary>Files up to this size come with download tickets in the change feed, when asked.</summary>

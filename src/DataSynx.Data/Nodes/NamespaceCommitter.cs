@@ -770,7 +770,7 @@ public static class NamespaceCommitter
 
         private async Task<NodeRow?> NodeAsync(Guid nodeId)
         {
-            await using var cmd = Command("SELECT node_id, parent_id, kind, key_generation, seq, deleted_at IS NOT NULL, trashed_by, current_version_id FROM nodes WHERE account_id = @a AND node_id = @n");
+            await using var cmd = Command("SELECT node_id, parent_id, kind, key_generation, seq, deleted_at IS NOT NULL, trashed_by, current_version_id FROM nodes WHERE account_id = @a AND node_id = @n AND purged_at IS NULL"); // purged: gone for good
             cmd.Parameters.AddWithValue("n", nodeId);
             await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             return await r.ReadAsync(ct).ConfigureAwait(false)
