@@ -572,3 +572,16 @@ Newest entry at the bottom. Template:
   - **Deadlocks.** Commits, purges, retention, GC and compaction locked overlapping chunk, pack and usage rows in different orders. Nothing was lost, but the aborted side failed. Every writer now locks in one global order (head, nodes, versions, chunks, packs, usage, each by key), and any transaction PostgreSQL still aborts is retried whole.
   - Afterwards the race test passed 10 runs in a row.
 **Next:** F-4.10 encrypted namespace export for DR (deps F-4.3 ✓).
+
+## 2026-11-22 — Session 36 (F-4.10)
+**Done:**
+- **F-4.10 ✅** (d7d9b4e; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - `NamespaceExporter` exports an account's namespace and durable state from one consistent snapshot.
+  - The DSXE v1 encrypted format: AES-256-GCM frames under a per-export key wrapped by the server keyring.
+  - Daily exports of changed accounts to an export store, the newest 7 kept (migration 0019).
+  - `DataSynx.Workers restore-namespace`, plus a disaster-recovery runbook.
+  - Round trips are exact, into a fresh database and into the same database after losing the account. Every tampering case, a wrong keyring and a schema mismatch are refused, with nothing half-restored.
+- Mutation-checked: 12 of 12 caught. Three needed sharper tests first: swapped frames and a dropped final frame were refused, but by the decompressor rather than the frame authentication (the tests now require the specific refusal), and the export interval was masked by an unchanged account.
+**Problems found and fixed:** object keys must be lower case, and the first export key had upper-case `T` and `Z` in its timestamp; it now uses `yyyyMMdd-HHmmss`.
+**Phase 4 status:** every item is ticked. The phase closes only after a macOS/Windows CI run (D-48), which costs Jon's GitHub minutes. I've asked him.
+**Next:** Phase 5, starting with F-5.1 local state DB (deps F-0.3 ✓).
