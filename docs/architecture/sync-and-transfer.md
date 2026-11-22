@@ -96,6 +96,17 @@ flowchart LR
 - Stages are connected by **bounded `System.Threading.Channels`**. When the network is the bottleneck, back-pressure stops reading. **Memory is fixed no matter the file size** (target < 300 MB RSS at peak).
 - CPU stages (hash, compress, encrypt) run in parallel across cores. Chunking is sequential per file, but many files are chunked at once.
 - Throughput target for the local pipeline: **≥ 1 GB/s on Apple Silicon** (BLAKE3 and AES-GCM are hardware-fast; zstd-3 is the limiter, and it's skipped for incompressible data).
+- **As built (F-5.5, `DataSynx.Transfer.Upload.UploadPipeline`):**
+  - **Stages:** reader (chunk, BLAKE3, chunk IDs, manifest) → packer (one `PrepareUpload` per batch asks which chunks are missing; only those are compressed and encrypted, in parallel, then packed in file order) → PUT workers (a `PrepareUpload` for the pack's ticket, the PUT, `ConfirmPack`).
+  - **Fixed buffers:** every big buffer is allocated once, at its exact size, and reused:
+    - three batch buffers (`BatchBytes` plus one maximum chunk);
+    - one envelope area per packing upload;
+    - `Workers + 1` pack buffers;
+    - one compression scratch buffer per CPU worker.
+    
+    A stage that can't get a buffer waits. With the defaults (8 MiB batches and packs, 4 PUT workers) memory stays under 300 MB at any file size: CI checks 2 GiB; 8 GiB and 50 GiB were run by hand (`DSX_UPLOAD_MEMORY_GB`; nightly per D-25).
+  - **Packs:** they aim for `PackBytes` but never exceed the store's `max_pack_bytes`. A chunk too big for any pack is refused up front.
+  - **Result:** the caller gets the file's BLAKE3 hash, to check it uploaded what it meant to (an edit during the read is caught by the settle re-stat), and a `NewVersion` sealed with the file's MAC key and the author's identity key.
 - Downloads mirror this pipeline: ranged GET workers → verify tag → decrypt → decompress → verify chunk ID → positional write into a sparse temp file.
 
 ### 2.2 Maximising bandwidth

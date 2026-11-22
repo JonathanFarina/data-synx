@@ -662,4 +662,31 @@ Newest entry at the bottom. Template:
     - merge-base forgetting;
     - the deadlock-break continuation.
 **Problems found and fixed:** the first model runs left temporary `.dsx-move-*` entries behind. A file due for the trash still held a name that another entry was being moved into, so trash now runs right after the temporary moves.
-**Next:** a cross-platform batch run for F-5.3 and F-5.4 (D-49), then F-5.5. F-5.5's deps F-1.7, F-1.8 and F-4.4 are ticked; F-5.5 is the upload pipeline.
+**Batch run 45054304569 (F-5.3 and F-5.4) failed on two counts, both fixed in the F-5.5 commit:**
+- **macOS:** the NFD-resolve test expected the NFD spelling, but APFS doesn't distinguish the two forms, so the NFC path is the right answer there. The test now checks that the resolved path opens the file and matches up to normalisation.
+- **Linux:** the F-4.5 watch test gave 64 streams a fixed 500 ms to subscribe, and a slow runner lost the race. It now waits for the notifier's real subscriber count.
+- Windows passed, and so did the model test on macOS's case-insensitive filesystem.
+
+**Built (waiting for the next batch run, not ticked):**
+- **F-5.5 upload pipeline** (`DataSynx.Transfer.Upload`).
+  - **`UploadPipeline`:**
+    - **Stages:** read and chunk (FastCDC), BLAKE3 and chunk IDs, manifest; then one `PrepareUpload` per batch asks which chunks are missing; only those are compressed (zstd when it pays) and encrypted, in parallel, then packed in file order; then PUT workers ticket, PUT and `ConfirmPack`.
+    - **Bounds:** paged manifests; bounded channels; fixed buffers allocated once at exact sizes (three batch buffers, one envelope area, `Workers + 1` pack buffers, one compression scratch per CPU worker).
+    - **Packs** aim for 8 MiB and never exceed the store's limit; a chunk too big for any pack is refused up front.
+  - **`UploadedVersion.ToNewVersion`** seals the commit's version with the file's MAC key and the author's identity key. **`GrpcTransferApi`** makes the calls over gRPC.
+  - **The chunk-set digest** now lives in `Core.Formats.ChunkSet`, shared by client and server.
+  - **Tests:**
+    - round trips read back and decrypted;
+    - dedup: same content sends nothing; a one-byte edit sends only its new chunks; repeats within a file go once; a pack whose chunks arrived meanwhile isn't sent;
+    - an empty file, a paged manifest, store pack limits, a store failure, cancellation, and the sealed version;
+    - an end-to-end test against the real API and a file-system store (commit accepted, content decrypted back, an identical second version uploads nothing);
+    - memory under 300 MB uploading 2 GiB in CI, and 8 GiB and 50 GiB by hand.
+  - **Mutation-checked:** 18 of 19 caught. The survivor is the pack-buffer semaphore, which the bounded channel already limits (equivalent). Three needed sharper tests first: the missing-chunk filter (counted by confirmed pack entries), the arrived-meanwhile skip, and the repeat file hash. A redundant root-cause path was removed instead: `Task.WhenAll` already reports the failure ahead of the cancellations.
+
+**Problems found and fixed:**
+- **Memory:** the first version grew 780 MB on a 2 GiB upload.
+  - Part was the fake store: `ReadAsStreamAsync` buffers a custom content's whole body, so it now streams through like a socket.
+  - The rest was buffer churn and power-of-two pooling. Exact-size, reused, bounded buffers fixed it, and 8 MiB defaults left room for the GC's slack at 50 GiB.
+- **Pack limits:** stricter store emulation (refusing oversized PUTs) showed that packs could exceed the store's limit. Packs now aim for a target size and never pass the store's limit.
+
+**Next:** a cross-platform batch run for F-5.3, F-5.4 and F-5.5 (D-49), then F-5.6 download pipeline.

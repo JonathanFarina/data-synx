@@ -197,17 +197,7 @@ public static class NamespaceCommitter
     }
 
     /// <summary>The digest a version declares for its chunk set: BLAKE3 of its distinct chunk IDs, sorted bytewise, concatenated.</summary>
-    public static byte[] ChunkSetDigest(IEnumerable<byte[]> chunkIds)
-    {
-        ArgumentNullException.ThrowIfNull(chunkIds);
-        using var hasher = Blake3Hasher.Create();
-        foreach (var id in chunkIds.Select(Convert.ToHexString).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(Convert.FromHexString))
-        {
-            hasher.Append(id);
-        }
-
-        return hasher.GetHash().AsSpan().ToArray();
-    }
+    public static byte[] ChunkSetDigest(IEnumerable<byte[]> chunkIds) => Core.Formats.ChunkSet.Digest(chunkIds);
 
     private readonly record struct NodeRow(Guid NodeId, Guid? ParentId, short Kind, short KeyGeneration, long Seq, bool Deleted, Guid? TrashedBy, Guid? CurrentVersionId);
 

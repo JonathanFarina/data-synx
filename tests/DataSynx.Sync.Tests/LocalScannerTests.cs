@@ -326,7 +326,10 @@ public sealed class LocalScannerTests : IDisposable
     public async Task NFC_paths_find_entries_spelled_in_NFD_on_disk()
     {
         var onDisk = Write("Cafe\u0301/Re\u0301sume\u0301.txt", "x");
-        Assert.Equal(onDisk, LocalNames.Resolve(Root, "Caf\u00e9/R\u00e9sum\u00e9.txt"));
+        // The path that opens it (on APFS, which doesn't distinguish the two forms, the NFC spelling already does).
+        var resolved = LocalNames.Resolve(Root, "Caf\u00e9/R\u00e9sum\u00e9.txt");
+        Assert.True(File.Exists(resolved));
+        Assert.Equal(onDisk.Normalize(), resolved.Normalize());
         Assert.Equal(LocalNames.ToOsPath(Root, "Caf\u00e9/missing.txt"), LocalNames.Resolve(Root, "Caf\u00e9/missing.txt"));
         Assert.Equal(LocalNames.ToOsPath(Root, "plain.txt"), LocalNames.Resolve(Root, "plain.txt"));
 

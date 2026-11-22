@@ -216,6 +216,18 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.5 Upload pipeline** · deps: F-1.7, F-1.8, F-4.4, F-5.4
   - Memory under 300 MB during a 50 GB upload.
+  - *Status (Session 39):* built and proven on Linux:
+    - `UploadPipeline` (read, FastCDC, BLAKE3 → "which are missing?" per batch → zstd when it pays → AES-GCM envelopes → packs → ticket PUTs → `ConfirmPack`; paged manifests; bounded channels and fixed buffers; the root failure surfaced; packs within the store's limit);
+    - `UploadedVersion.ToNewVersion` (sealed with the version MAC and the author's signature);
+    - `GrpcTransferApi`;
+    - the chunk-set digest shared with the server (`Core.Formats.ChunkSet`).
+    - Tests:
+      - round trips read back and decrypted;
+      - dedup (same content sends nothing; a one-byte edit sends one or two chunks; repeats within a file go once);
+      - an empty file and a paged manifest;
+      - an end-to-end test against the real API and a file-system store (commit accepted, content decrypted back, an identical second version uploads nothing);
+      - memory under 300 MB uploading 2 GiB in CI, and 8 GiB and 50 GiB by hand (`DSX_UPLOAD_MEMORY_GB`).
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.6 Download pipeline** · deps: F-5.5
 - [ ] **F-5.7 Transfer scheduler** · deps: F-5.5, F-5.6
   - At least 90% of available link throughput on a shaped 1 Gbps link. Small-file sync unaffected by a concurrent 20 GB transfer.

@@ -252,7 +252,15 @@ public sealed partial class SignInTests
                 open.Add(new Watcher(Namespace, fresh, freshCursor));
             }
 
-            await Task.Delay(500, Ct); // let them all subscribe
+            // Let them all subscribe (not a fixed delay: a slow machine takes longer).
+            var notifierNow = _factory.Services.GetRequiredService<DataSynx.Api.Nodes.ChangeNotifier>();
+            var subscribing = Stopwatch.StartNew();
+            while (notifierNow.SubscriberCount(streams.AccountId) < 64)
+            {
+                Assert.True(subscribing.Elapsed < TimeSpan.FromSeconds(30), $"Only {notifierNow.SubscriberCount(streams.AccountId)} of 64 streams subscribed.");
+                await Task.Delay(50, Ct);
+            }
+
             Assert.Equal(StatusCode.ResourceExhausted, await Refused(plain, fresh));
         }
         finally
