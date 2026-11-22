@@ -96,17 +96,19 @@ public sealed class DownloadPipeline(IDownloadApi api, TicketExecutor executor, 
         }
 
         long downloaded = 0;
+        var progress = DownloadProgress.Open(tempPath, versionId, root.FileSize);
         try
         {
-            using (var file = File.OpenHandle(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
+            using (var file = File.OpenHandle(tempPath, progress.Resumed ? FileMode.Open : FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
             {
                 RandomAccess.SetLength(file, root.FileSize);
+                var todo = offsets.Keys.Where(c => !progress.Done.Contains(c)).ToList();
                 var workerCount = _options.Scheduler is { } scheduler ? Math.Max(_options.Workers, scheduler.MaxConcurrency) : Math.Max(1, _options.Workers);
                 var ranges = Channel.CreateBounded<DownloadRange>(new BoundedChannelOptions(workerCount) { SingleWriter = true });
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                var producer = Stage(() => ProduceRangesAsync(versionBytes, scope, offsets.Keys.ToList(), ranges.Writer, cts.Token), cts, e => ranges.Writer.TryComplete(e));
+                var producer = Stage(() => ProduceRangesAsync(versionBytes, scope, todo, ranges.Writer, cts.Token), cts, e => ranges.Writer.TryComplete(e));
                 var workers = Enumerable.Range(0, workerCount)
-                    .Select(_ => Stage(() => FetchRangesAsync(keys, ranges.Reader, offsets, file, cts.Token), cts)).ToList();
+                    .Select(_ => Stage(() => FetchRangesAsync(keys, versionBytes, scope, ranges.Reader, offsets, file, progress, cts.Token), cts)).ToList();
                 await Task.WhenAll([producer, .. workers]).ConfigureAwait(false);
                 downloaded = workers.Sum(w => w.Result);
                 RandomAccess.FlushToDisk(file);
@@ -119,11 +121,20 @@ public sealed class DownloadPipeline(IDownloadApi api, TicketExecutor executor, 
                 throw new DownloadVerificationException("The downloaded file doesn't match the version's file hash.");
             }
 
+            progress.Delete();
             return new DownloadedVersion(tempPath, root.FileSize, hash, root.Metadata, downloaded);
+        }
+        catch (DownloadVerificationException)
+        {
+            // Wrong content: nothing of it is worth keeping.
+            progress.Delete();
+            TryDelete(tempPath);
+            throw;
         }
         catch
         {
-            TryDelete(tempPath);
+            // Interrupted (network, cancellation, a crash to come): keep what's there, so the same call resumes it.
+            progress.Dispose();
             throw;
         }
     }
@@ -172,86 +183,121 @@ public sealed class DownloadPipeline(IDownloadApi api, TicketExecutor executor, 
         return true;
     }
 
-    private async Task<long> FetchRangesAsync(FileKeys keys, ChannelReader<DownloadRange> input, Dictionary<Hash256, List<(long Offset, int Length)>> offsets, SafeFileHandle file, CancellationToken ct)
+    private async Task<long> FetchRangesAsync(FileKeys keys, ByteString version, NamespaceScope? scope, ChannelReader<DownloadRange> input, Dictionary<Hash256, List<(long Offset, int Length)>> offsets, SafeFileHandle file, DownloadProgress progress, CancellationToken ct)
     {
         long bytes = 0;
-        // Each worker's buffers grow to the largest chunk it meets (chunks are 8 MiB at most by default), no further.
-        var envelope = new byte[1024 * 1024];
-        var payload = new byte[1024 * 1024];
-        byte[]? plain = null;
+        var buffers = new RangeBuffers();
         using var decompressor = new ChunkDecompressor();
-        await foreach (var range in input.ReadAllAsync(ct).ConfigureAwait(false))
+        await foreach (var first in input.ReadAllAsync(ct).ConfigureAwait(false))
         {
-            using var slot = _options.Scheduler is { } scheduler ? await scheduler.AcquireAsync(_options.Lane, ct).ConfigureAwait(false) : null;
-            var download = await executor.OpenDownloadAsync(UploadPipeline.ToTicket(range.Ticket), ct).ConfigureAwait(false);
-            await using (download.ConfigureAwait(false))
-            await using (var body = new Scheduling.ThrottledStream(download.Content, _options.Limiter, slot is null ? null : slot.Moved, leaveOpen: true))
+            var pending = new Queue<DownloadRange>([first]);
+            for (var refreshes = 0; pending.TryDequeue(out var range);)
             {
-                long at = 0;
-                foreach (var c in range.Chunks.OrderBy(c => c.Offset))
+                try
                 {
-                    // Skip to the chunk, then read its envelope.
-                    await SkipAsync(body, (long)c.Offset - at, envelope, ct).ConfigureAwait(false);
-                    var length = checked((int)c.Length);
-                    if (length > PackFormat.MaxEnvelopeLength)
+                    bytes += await FetchRangeAsync(keys, range, offsets, file, buffers, decompressor, ct).ConfigureAwait(false);
+                }
+                catch (TransferException e) when (e.Failure == TransferFailure.Expired && refreshes++ < 3)
+                {
+                    // The ticket ran out (a long queue, a paused transfer): ask for fresh ones for the same chunks.
+                    var request = new GetDownloadTicketsRequest { Scope = scope, VersionId = version };
+                    request.ChunkIds.AddRange(range.Chunks.Select(c => c.ChunkId));
+                    foreach (var fresh in (await api.GetDownloadTicketsAsync(request, ct).ConfigureAwait(false)).Ranges)
                     {
-                        throw new DownloadVerificationException("A chunk's envelope is longer than any can be.");
+                        pending.Enqueue(fresh);
                     }
 
-                    if (envelope.Length < length)
-                    {
-                        envelope = new byte[length];
-                        payload = new byte[length];
-                    }
-
-                    await body.ReadExactlyAsync(envelope.AsMemory(0, length), ct).ConfigureAwait(false);
-                    at = (long)c.Offset + length;
-
-                    var id = new Hash256(c.ChunkId.Span);
-                    if (!offsets.TryGetValue(id, out var targets))
-                    {
-                        continue; // a neighbour the range happened to cover
-                    }
-
-                    using var chunkKey = keys.DeriveChunkKey(id);
-                    if (!ChunkEnvelope.TryOpen(chunkKey, id, envelope.AsSpan(0, length), payload, out var written, out var header))
-                    {
-                        throw new DownloadVerificationException($"Chunk {id} failed authentication.");
-                    }
-
-                    var plainLength = targets[0].Length;
-                    ReadOnlyMemory<byte> content;
-                    if (header.Compressed)
-                    {
-                        if (plain is null || plain.Length < plainLength)
-                        {
-                            plain = new byte[Math.Max(plainLength, 1024 * 1024)];
-                        }
-
-                        decompressor.Decompress(payload.AsSpan(0, written), plain.AsSpan(0, plainLength));
-                        content = plain.AsMemory(0, plainLength);
-                    }
-                    else
-                    {
-                        content = payload.AsMemory(0, written);
-                    }
-
-                    if (content.Length != plainLength || keys.ComputeChunkId(content.Span) != id)
-                    {
-                        throw new DownloadVerificationException($"Chunk {id} isn't the content its ID names.");
-                    }
-
-                    foreach (var (offset, _) in targets)
-                    {
-                        await RandomAccess.WriteAsync(file, content, offset, ct).ConfigureAwait(false);
-                    }
+                    continue;
                 }
 
-                bytes += download.Length;
+                // On disk before it's recorded, so a crash never leaves the record ahead of the file.
+                RandomAccess.FlushToDisk(file);
+                progress.Record(range.Chunks.Select(c => new Hash256(c.ChunkId.Span)).Where(offsets.ContainsKey));
             }
         }
 
         return bytes;
+    }
+
+    private sealed class RangeBuffers
+    {
+        // Each worker's buffers grow to the largest chunk it meets (chunks are 8 MiB at most by default), no further.
+        public byte[] Envelope { get; set; } = new byte[1024 * 1024];
+
+        public byte[] Payload { get; set; } = new byte[1024 * 1024];
+
+        public byte[]? Plain { get; set; }
+    }
+
+    private async Task<long> FetchRangeAsync(FileKeys keys, DownloadRange range, Dictionary<Hash256, List<(long Offset, int Length)>> offsets, SafeFileHandle file, RangeBuffers buffers, ChunkDecompressor decompressor, CancellationToken ct)
+    {
+        using var slot = _options.Scheduler is { } scheduler ? await scheduler.AcquireAsync(_options.Lane, ct).ConfigureAwait(false) : null;
+        var download = await executor.OpenDownloadAsync(UploadPipeline.ToTicket(range.Ticket), ct).ConfigureAwait(false);
+        await using (download.ConfigureAwait(false))
+        await using (var body = new Scheduling.ThrottledStream(download.Content, _options.Limiter, slot is null ? null : slot.Moved, leaveOpen: true))
+        {
+            long at = 0;
+            foreach (var c in range.Chunks.OrderBy(c => c.Offset))
+            {
+                // Skip to the chunk, then read its envelope.
+                await SkipAsync(body, (long)c.Offset - at, buffers.Envelope, ct).ConfigureAwait(false);
+                var length = checked((int)c.Length);
+                if (length > PackFormat.MaxEnvelopeLength)
+                {
+                    throw new DownloadVerificationException("A chunk's envelope is longer than any can be.");
+                }
+
+                if (buffers.Envelope.Length < length)
+                {
+                    buffers.Envelope = new byte[length];
+                    buffers.Payload = new byte[length];
+                }
+
+                await body.ReadExactlyAsync(buffers.Envelope.AsMemory(0, length), ct).ConfigureAwait(false);
+                at = (long)c.Offset + length;
+
+                var id = new Hash256(c.ChunkId.Span);
+                if (!offsets.TryGetValue(id, out var targets))
+                {
+                    continue; // a neighbour the range happened to cover
+                }
+
+                using var chunkKey = keys.DeriveChunkKey(id);
+                if (!ChunkEnvelope.TryOpen(chunkKey, id, buffers.Envelope.AsSpan(0, length), buffers.Payload, out var written, out var header))
+                {
+                    throw new DownloadVerificationException($"Chunk {id} failed authentication.");
+                }
+
+                var plainLength = targets[0].Length;
+                ReadOnlyMemory<byte> content;
+                if (header.Compressed)
+                {
+                    if (buffers.Plain is null || buffers.Plain.Length < plainLength)
+                    {
+                        buffers.Plain = new byte[Math.Max(plainLength, 1024 * 1024)];
+                    }
+
+                    decompressor.Decompress(buffers.Payload.AsSpan(0, written), buffers.Plain.AsSpan(0, plainLength));
+                    content = buffers.Plain.AsMemory(0, plainLength);
+                }
+                else
+                {
+                    content = buffers.Payload.AsMemory(0, written);
+                }
+
+                if (content.Length != plainLength || keys.ComputeChunkId(content.Span) != id)
+                {
+                    throw new DownloadVerificationException($"Chunk {id} isn't the content its ID names.");
+                }
+
+                foreach (var (offset, _) in targets)
+                {
+                    await RandomAccess.WriteAsync(file, content, offset, ct).ConfigureAwait(false);
+                }
+            }
+
+            return download.Length;
+        }
     }
 
     private static async Task SkipAsync(Stream stream, long count, byte[] buffer, CancellationToken ct)

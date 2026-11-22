@@ -248,6 +248,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - The link is scaled from 1 Gbps (64 MiB/s, 8 connections needed) and the bulk transfer is unbounded in the test, so the runs take seconds. A run on a real shaped 1 Gbps line belongs in the F-5.13 suite.
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.8 Resume after crash / network loss** · deps: F-5.7
+  - *Status (Session 39):* built and proven on Linux:
+    - **Uploads:** an interrupted upload run again sends only what the server is still missing (the server is the source of truth), redoing at most the packs that were in flight; expired pack tickets are renewed.
+    - **Downloads:** a progress record next to the temporary file lists chunks whose data is already flushed to disk, so a download called again with the same file fetches only the rest. A record from another version or size means starting afresh. Expired range tickets are renewed. A verification failure discards file and record; any other failure keeps both for the resume.
+    - Tests: interrupted uploads and downloads with bounded rework, a stale or wrong record, expired tickets, and a fault-injection loop of repeated outages at random points.
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.9 Conflicts & safety rails** · deps: F-5.4, F-5.6
 - [ ] **F-5.10 Cross-platform naming, ignore list, symlink policy** · deps: F-5.3
 - [ ] **F-5.11 Selective sync** · deps: F-5.4

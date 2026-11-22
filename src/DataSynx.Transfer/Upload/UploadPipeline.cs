@@ -401,9 +401,33 @@ public sealed class UploadPipeline : IDisposable
                     continue; // everything in it arrived meanwhile (another device, or a retry)
                 }
 
-                await using (var body = new Scheduling.ThrottledStream(pack.Bytes, _options.Limiter, slot is null ? null : slot.Moved, leaveOpen: true))
+                var ticket = answer.PackTickets[0].Ticket;
+                for (var refreshes = 0; ; refreshes++)
                 {
-                    await _executor.UploadAsync(ToTicket(answer.PackTickets[0].Ticket), body, pack.Bytes.Length, ct).ConfigureAwait(false);
+                    try
+                    {
+                        pack.Bytes.Position = 0;
+                        await using var body = new Scheduling.ThrottledStream(pack.Bytes, _options.Limiter, slot is null ? null : slot.Moved, leaveOpen: true);
+                        await _executor.UploadAsync(ToTicket(ticket), body, pack.Bytes.Length, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (TransferException e) when (e.Failure == TransferFailure.Expired && refreshes < 3)
+                    {
+                        // The ticket ran out while the pack waited (a slow link, a pause): ask again.
+                        var again = await _api.PrepareUploadAsync(ask, ct).ConfigureAwait(false);
+                        if (again.PackTickets.Count == 0)
+                        {
+                            ticket = null;
+                            break; // its chunks arrived meanwhile
+                        }
+
+                        ticket = again.PackTickets[0].Ticket;
+                    }
+                }
+
+                if (ticket is null)
+                {
+                    continue;
                 }
 
                 var confirm = new ConfirmPackRequest { UploadId = uploadId, PackId = plan.PackId, IndexHash = ByteString.CopyFrom(pack.IndexHash) };

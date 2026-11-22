@@ -78,9 +78,9 @@ internal sealed partial class FakeTransferService : IDownloadApi
         return Task.FromResult(response);
     }
 
-    private static Ticket Get(string key, (long From, long To)? range)
+    private Ticket Get(string key, (long From, long To)? range)
     {
-        var t = new Ticket { Method = "GET", Url = "https://store.test/" + key, ExpiresUnixSeconds = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() };
+        var t = new Ticket { Method = "GET", Url = "https://store.test/" + key, ExpiresUnixSeconds = Expiry() };
         if (range is { } r)
         {
             t.Headers["Range"] = $"bytes={r.From}-{r.To}";

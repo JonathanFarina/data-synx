@@ -719,4 +719,10 @@ Newest entry at the bottom. Template:
     The link is scaled from 1 Gbps so the runs take seconds; a real shaped line belongs in F-5.13.
   - **Mutation-checked:** 17 of 18 caught. Three needed sharper tests first: reserved slots (acquires must complete at once, not hang), demand (the limit is now checked after every interval) and congestion reporting (an executor test). Not caught: the grant/cancel deadlock (below). Its race window is too narrow to hit on demand, so its stress test is best effort.
 **Problems found and fixed:** one test run hung, and the cause turned out to be a real deadlock. The scheduler granted a slot under its lock while disposing the waiter's cancellation registration, and `Dispose` waits for a cancellation callback that's already running, which was itself waiting for that lock. It now uses `Unregister()`.
-**Next:** a cross-platform batch run for F-5.6 and F-5.7 (D-49), then F-5.8 resume after crash or network loss.
+- **F-5.8 resume after crash or network loss**, built while the batch ran (not ticked).
+  - **Uploads** resume by construction: run again, the pipeline sends only what the server still lacks. Expired pack tickets are now renewed.
+  - **Downloads** keep a progress record (`DownloadProgress`). Chunks are recorded only after the data file is flushed to disk, and a record from another version or size is ignored. A verification failure discards the file and the record; any other failure keeps both for the resume. Expired range tickets are now renewed.
+  - **Fake store:** outage and expired-ticket knobs.
+  - **Tests:** interrupted upload and download with bounded rework; stale and wrong records; expired tickets; a fault-injection loop of repeated outages.
+  - **Mutation-checked:** 9 of 11 caught. Two are equivalent: the size check (the size is in the header too) and the pack rewind (an expired ticket is refused before any body is read). The stale-record test first survived because the two versions shared no chunks; the versions now share chunks at shifted offsets.
+**Next:** when batch run 45067303047 (F-5.6, F-5.7) is green, tick them. Then F-5.9 conflicts and safety rails.

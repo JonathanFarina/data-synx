@@ -30,6 +30,65 @@ internal sealed partial class FakeTransferService : HttpMessageHandler, ITransfe
     /// <summary>Pretend every chunk got stored by someone else just before pack tickets are asked for.</summary>
     public bool ChunksArriveBeforeTickets { get; init; }
 
+    /// <summary>After this many more successful PUTs, every PUT fails (the network goes away).</summary>
+    public int? PutsBeforeOutage { get; set; }
+
+    /// <summary>After this many more successful GETs, every GET fails.</summary>
+    public int? GetsBeforeOutage { get; set; }
+
+    /// <summary>The next this-many tickets handed out have already expired.</summary>
+    public int ExpiredTickets { get; set; }
+
+    /// <summary>Tickets handed out (PUT and GET).</summary>
+    public int TicketsIssued => Volatile.Read(ref _ticketsIssued);
+
+    private int _ticketsIssued;
+
+    /// <summary>Whether this request falls in an outage (and counts it towards one if not).</summary>
+    private bool Outage(bool get)
+    {
+        lock (_expected)
+        {
+            var left = get ? GetsBeforeOutage : PutsBeforeOutage;
+            if (left is null)
+            {
+                return false;
+            }
+
+            if (left <= 0)
+            {
+                return true;
+            }
+
+            if (get)
+            {
+                GetsBeforeOutage = left - 1;
+            }
+            else
+            {
+                PutsBeforeOutage = left - 1;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>A ticket's expiry: already past for the next <see cref="ExpiredTickets"/> tickets.</summary>
+    internal long Expiry()
+    {
+        Interlocked.Increment(ref _ticketsIssued);
+        lock (_expected)
+        {
+            if (ExpiredTickets > 0)
+            {
+                ExpiredTickets--;
+                return DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+            }
+        }
+
+        return DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+    }
+
     /// <summary>Fail every PUT with this status.</summary>
     public HttpStatusCode? FailPuts { get; set; }
 
@@ -108,9 +167,9 @@ internal sealed partial class FakeTransferService : HttpMessageHandler, ITransfe
 
     public byte[] Page(byte[] uploadId, int index) => _objects[$"pages/{Convert.ToHexString(uploadId)}/{index}"];
 
-    private static Ticket Ticket(string key)
+    private Ticket Ticket(string key)
     {
-        var t = new Ticket { Method = "PUT", Url = "https://store.test/" + key, ExpiresUnixSeconds = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() };
+        var t = new Ticket { Method = "PUT", Url = "https://store.test/" + key, ExpiresUnixSeconds = Expiry() };
         return t;
     }
 
@@ -119,7 +178,12 @@ internal sealed partial class FakeTransferService : HttpMessageHandler, ITransfe
         var key = request.RequestUri!.AbsolutePath.TrimStart('/');
         if (request.Method == HttpMethod.Get)
         {
-            return Serve(request, key);
+            return Outage(get: true) ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Serve(request, key);
+        }
+
+        if (Outage(get: false))
+        {
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         }
 
         if (FailPuts is { } status)

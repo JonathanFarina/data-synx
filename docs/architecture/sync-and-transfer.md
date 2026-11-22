@@ -157,6 +157,10 @@ Latency budget for a small edit (same region, ~30 ms RTT):
 - No size limit in the design. Manifests are paged (see encryption.md §4.3).
 - **Resumable at pack granularity:** at most 32 MiB is redone after an interruption. The agent's transfer journal in SQLite records completed packs. On restart it re-asks the server for the missing set (the server is the source of truth) and continues.
 - Downloads record completed ranges of the sparse temp file, and resume where they stopped.
+- **As built (F-5.8):**
+  - **Uploads** need no journal of their own: re-running the pipeline asks the server which chunks it still lacks, and the server is the source of truth.
+  - **Downloads** keep a `<temp>.progress` record of chunks already flushed to disk; a torn last line is ignored, and the final whole-file hash is the backstop.
+  - **Expired tickets** for packs and ranges are renewed and retried rather than failed.
 - The file can be edited mid-upload. Detection: re-stat after read. Chunks already uploaded are kept (dedup makes them useful), and the planner re-runs.
 - Test targets: **50 GB in nightly CI, 500 GB manual pre-release** (D-25).
 
