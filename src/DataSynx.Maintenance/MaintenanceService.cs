@@ -37,14 +37,20 @@ public sealed class MaintenanceOptions
 
     /// <summary>How long a worker's claim on a pack it's rewriting lasts.</summary>
     public TimeSpan CompactionClaim { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>Pack locations the scrub checks per pass (F-4.9).</summary>
+    public int ScrubBatchSize { get; set; } = 200;
+
+    /// <summary>How often each pack location's whole content is checksummed by the scrub (other passes check size and index).</summary>
+    public TimeSpan ScrubChecksumInterval { get; set; } = TimeSpan.FromDays(30);
 }
 
 /// <summary>What one maintenance pass did.</summary>
-public sealed record MaintenancePass(int Chunks, int PacksRetired, int Compactions, int PacksForgotten, int PlannedPacks, int Sessions, int IdempotencyKeys, int ManifestPages, int ObjectsDeleted, int DeleteFailures);
+public sealed record MaintenancePass(int Chunks, int PacksRetired, int Compactions, int PacksForgotten, int PlannedPacks, int Sessions, int IdempotencyKeys, int ManifestPages, int ObjectsDeleted, int DeleteFailures, int Scrubbed = 0, int ScrubProblems = 0);
 
 /// <summary>
 /// Runs in the Workers host (F-4.7): garbage collection, compaction and the upload janitor, then deletes the objects
-/// those steps queued. Every step is safe on several workers at once.
+/// those steps queued, then scrubs a batch of stored packs (F-4.9). Every step is safe on several workers at once.
 /// </summary>
 public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenanceStores stores, MaintenanceOptions options, TimeProvider time, ILogger<MaintenanceService> logger) : BackgroundService
 {
@@ -112,8 +118,11 @@ public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenance
             }
         }
 
-        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures);
-        if (pass != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        var scrub = options.ScrubBatchSize > 0
+            ? await PackScrubber.ScrubAsync(db, stores, time.GetUtcNow(), options.ScrubBatchSize, options.ScrubChecksumInterval, logger, cancellationToken).ConfigureAwait(false)
+            : new ScrubResult(0, 0, 0, 0);
+        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures, scrub.Checked, scrub.Problems);
+        if (pass with { Scrubbed = 0 } != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         {
             LogPass(logger, chunks, compactions, forgotten, planned, pages, deleted, failures);
         }

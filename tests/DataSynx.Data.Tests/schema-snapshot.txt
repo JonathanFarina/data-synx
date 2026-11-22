@@ -25,6 +25,7 @@ table packs
 table rate_limits
 table recovery_challenges
 table schema_migrations
+table scrub_findings
 table server_secrets
 table sessions
 table storage_profiles
@@ -236,6 +237,8 @@ column pack_locations.pack_id uuid not null
 column pack_locations.store_id text not null
 column pack_locations.object_key text not null
 column pack_locations.verified_at timestamp with time zone
+column pack_locations.scrub_attempted_at timestamp with time zone
+column pack_locations.checksum_verified_at timestamp with time zone
 column packs.account_id uuid not null
 column packs.pack_id uuid not null
 column packs.upload_id uuid not null
@@ -266,6 +269,14 @@ column schema_migrations.name text not null
 column schema_migrations.checksum text not null
 column schema_migrations.applied_at timestamp with time zone not null default now()
 column schema_migrations.duration_ms integer not null
+column scrub_findings.id bigint not null identity a
+column scrub_findings.account_id uuid not null
+column scrub_findings.pack_id uuid not null
+column scrub_findings.store_id text not null
+column scrub_findings.problem smallint not null
+column scrub_findings.found_at timestamp with time zone not null
+column scrub_findings.checked_at timestamp with time zone not null
+column scrub_findings.resolved_at timestamp with time zone
 column server_secrets.purpose text not null
 column server_secrets.envelope bytea not null
 column server_secrets.created_at timestamp with time zone not null default now()
@@ -695,6 +706,17 @@ constraint schema_migrations.schema_migrations_duration_ms_not_null NOT NULL dur
 constraint schema_migrations.schema_migrations_name_not_null NOT NULL name
 constraint schema_migrations.schema_migrations_pkey PRIMARY KEY (version)
 constraint schema_migrations.schema_migrations_version_not_null NOT NULL version
+constraint scrub_findings.scrub_findings_account_id_not_null NOT NULL account_id
+constraint scrub_findings.scrub_findings_check CHECK (resolved_at IS NULL OR resolved_at >= found_at)
+constraint scrub_findings.scrub_findings_checked_at_not_null NOT NULL checked_at
+constraint scrub_findings.scrub_findings_found_at_not_null NOT NULL found_at
+constraint scrub_findings.scrub_findings_id_not_null NOT NULL id
+constraint scrub_findings.scrub_findings_pack_id_not_null NOT NULL pack_id
+constraint scrub_findings.scrub_findings_pkey PRIMARY KEY (id)
+constraint scrub_findings.scrub_findings_problem_check CHECK (problem >= 1 AND problem <= 4)
+constraint scrub_findings.scrub_findings_problem_not_null NOT NULL problem
+constraint scrub_findings.scrub_findings_store_id_fkey FOREIGN KEY (store_id) REFERENCES stores(id)
+constraint scrub_findings.scrub_findings_store_id_not_null NOT NULL store_id
 constraint server_secrets.server_secrets_created_at_not_null NOT NULL created_at
 constraint server_secrets.server_secrets_envelope_check CHECK (octet_length(envelope) >= 32 AND octet_length(envelope) <= 70000)
 constraint server_secrets.server_secrets_envelope_not_null NOT NULL envelope
@@ -876,6 +898,7 @@ index CREATE INDEX nodes_trash_due ON public.nodes USING btree (deleted_at) WHER
 index CREATE UNIQUE INDEX object_deletions_pkey ON public.object_deletions USING btree (id)
 index CREATE INDEX object_deletions_queue ON public.object_deletions USING btree (attempts, id)
 index CREATE UNIQUE INDEX pack_locations_pkey ON public.pack_locations USING btree (account_id, pack_id, store_id)
+index CREATE INDEX pack_locations_scrub ON public.pack_locations USING btree (scrub_attempted_at NULLS FIRST)
 index CREATE INDEX packs_compactable ON public.packs USING btree (account_id) WHERE ((state = 2) AND (retired_at IS NULL))
 index CREATE UNIQUE INDEX packs_pkey ON public.packs USING btree (account_id, pack_id)
 index CREATE INDEX packs_planned ON public.packs USING btree (created_at) WHERE (state = 1)
@@ -885,6 +908,9 @@ index CREATE INDEX rate_limits_window_idx ON public.rate_limits USING btree (win
 index CREATE INDEX recovery_challenges_account_idx ON public.recovery_challenges USING btree (account_id)
 index CREATE UNIQUE INDEX recovery_challenges_pkey ON public.recovery_challenges USING btree (token_hash)
 index CREATE UNIQUE INDEX schema_migrations_pkey ON public.schema_migrations USING btree (version)
+index CREATE UNIQUE INDEX scrub_findings_open ON public.scrub_findings USING btree (account_id, pack_id, store_id) WHERE (resolved_at IS NULL)
+index CREATE UNIQUE INDEX scrub_findings_pkey ON public.scrub_findings USING btree (id)
+index CREATE INDEX scrub_findings_recent ON public.scrub_findings USING btree (found_at DESC)
 index CREATE UNIQUE INDEX server_secrets_pkey ON public.server_secrets USING btree (purpose)
 index CREATE INDEX sessions_account_idx ON public.sessions USING btree (account_id)
 index CREATE INDEX sessions_family_idx ON public.sessions USING btree (family_id)

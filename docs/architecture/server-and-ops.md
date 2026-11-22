@@ -167,6 +167,20 @@ Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `
   - Manifest pages are forgotten once no version needs them and no open session is writing them.
 - **Deleting objects:** a step that forgets an object queues it in `object_deletions` in the same transaction (migration 0016). The queue is then worked off store by store. A failure (store down or unknown) stays queued with an attempt count and the exception type, never its message, and doesn't hold up other stores. Nothing is ever left in a store untracked.
 
+**Scrub (F-4.9).** Part of each maintenance pass, 200 pack locations at a time (`Maintenance:ScrubBatchSize`), least recently attempted first, so every stored copy is visited in turn; multi-worker safe through claims. Each check:
+- confirms the object exists at the recorded size;
+- reads its trailer to confirm it carries the recorded index hash (a few bytes);
+- when the copy's last full check is older than `Maintenance:ScrubChecksumInterval` (30 days), also streams the whole object and compares its SHA-256 and MD5 with the pack's.
+
+When a check finds a problem:
+- it records a finding in `scrub_findings` (migration 0018): one open finding per copy, refreshed by later checks;
+- it logs an error (event 4205, with the store, account and pack IDs, never object keys);
+- it counts the problem on `datasynx.scrub.problems`, tagged with the problem and store, for alerting.
+
+A clean check marks the copy verified and resolves its open finding. A store that can't be reached is skipped and logged (event 4206), never reported as damage. Retired packs aren't scrubbed. The scrub never repairs or deletes anything; repair is an operator action (see the stores runbook).
+
+**Concurrency (F-4.6 to F-4.9).** Every writer takes row locks in one global order: namespace head, nodes, versions, chunks (by account and chunk ID), packs, then usage counters (by account). Commits, purges, retention, GC and compaction therefore don't deadlock with each other. Any transaction PostgreSQL still aborts as a deadlock or serialization conflict is retried whole (`Transient.RetryAsync`), since it applied nothing.
+
 **Two-factor sign-in (F-3.4, D-40).** TOTP (RFC 6238: SHA-1, 6 digits, 30 s, what every authenticator app supports) plus 10 single-use backup codes.
 - **Setup** (signed in): `BeginTotpEnrollment` returns a 160-bit secret (base32 and an `otpauth://` URI for a QR code); `ConfirmTotpEnrollment` checks a code from the app, turns two-factor on and returns the backup codes, shown once. Setup can't be restarted while two-factor is on, so a stolen session can't swap in its own secret.
 - **Login:** with two-factor on, a correct password returns only `mfa_required` and a challenge (`dsx_mfa_…`, stored as SHA-256, 5 minutes, 5 wrong codes). No device is stored and no wrapped keys leave until `CompleteMfa` succeeds with a TOTP or backup code. Device checks (revoked, hijacked ID) happen before the challenge is issued; suspension is checked again at completion.

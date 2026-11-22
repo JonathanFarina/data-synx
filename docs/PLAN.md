@@ -184,6 +184,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - From F-4.6: purges and the retention sweep lower the usage counters by what they remove.
   - *Status (Session 34):* built and tested: live usage counters (migration 0017) charged by commits and released by purges and retention; largest-file and quota limits at commit (`QUOTA_EXCEEDED`) and at ticket time (`RESOURCE_EXHAUSTED`); a daily reconcile in the Workers; counters checked exact after the GC race.
 - [ ] **F-4.9 Scrub worker** · deps: F-4.4
+  - *Status (Session 35):* built and tested: `PackScrubber` in each maintenance pass (existence, size and index every visit; full SHA-256/MD5 every 30 days), findings recorded once and resolved by a clean check (migration 0018), error log and metric per problem, unreachable stores skipped.
 - [ ] **F-4.10 Encrypted namespace export for DR** · deps: F-4.3
 
 ## Phase 5 — Sync agent (`DataSynx.Sync`, `DataSynx.Transfer`, `DataSynx.Agent`)

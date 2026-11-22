@@ -49,6 +49,31 @@ Every instance of the API and workers picks a change up within seconds (and with
 
 `ListStores` reports a store whose definition can't be read, typically because its credentials can't be decrypted (the master key that encrypted them was removed from the keyring too early). The other stores are unaffected. Repair it with `UpdateStore` and fresh credentials: they replace the old ones without reading them. Then check the master-key rotation steps in [server-master-keys.md](server-master-keys.md).
 
+## If the scrub reports a damaged pack
+
+The Workers' scrub (F-4.9) checks every stored pack copy in turn. A problem shows up three ways:
+- an error log, event 4205, naming the store, the account and the pack;
+- the `datasynx.scrub.problems` metric, tagged with the problem and the store (alert on any increase);
+- an open row in `scrub_findings`. To list them: `SELECT * FROM scrub_findings WHERE resolved_at IS NULL ORDER BY found_at`.
+
+The problem is one of:
+
+| Problem | Meaning |
+|---|---|
+| 1 `Missing` | The object isn't in the store. |
+| 2 `WrongSize` | The object is a different size from the pack. |
+| 3 `WrongIndex` | The object doesn't end with the pack's index. |
+| 4 `ChecksumMismatch` | The object's content doesn't match the pack's SHA-256/MD5. |
+
+To repair one:
+1. Check the store itself first: provider incidents, lifecycle rules that delete or tier objects, a bucket restored from an older state.
+2. Restore the object to the same key (`packs/<account>/<pack>`, from `pack_locations`) from the provider's versioning or replication, or from a backup.
+3. The next scrub of that copy marks it verified and resolves the finding. To get there sooner, set `scrub_attempted_at = NULL` on its `pack_locations` row.
+
+If the pack can't be recovered, the files whose versions reference its chunks are damaged. Clients detect this when they download (every chunk is authenticated). Owners can restore those files from another device or an earlier version. Never delete the finding or the pack rows by hand.
+
+A store that can't be reached is logged as event 4206 and retried; it isn't reported as damage.
+
 ## Audit
 
 Every call is in the admin audit trail with target `store:<id>`, `profile:<id>`, `tier:<id>` or `account:<id>`. Adding or updating a store records the provider, the plain settings, which credential keys were given (never their values) and the probe's first error.
