@@ -88,7 +88,7 @@ public static partial class FileIdentity
 
     private static byte[]? Windows(string path)
     {
-        using var handle = CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FlagBackupSemantics | FlagOpenReparsePoint, IntPtr.Zero);
+        using var handle = CreateFileW(Win32Path(path), FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FlagBackupSemantics | FlagOpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastPInvokeError();
@@ -109,6 +109,21 @@ public static partial class FileIdentity
         }
 
         return info;
+    }
+
+    /// <summary>
+    /// The path as Win32 takes it: past 260 characters, only with the <c>\\?\</c> prefix (.NET's own file APIs add it
+    /// themselves; a direct call has to).
+    /// </summary>
+    internal static string Win32Path(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (full.Length < 260 || full.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            return full;
+        }
+
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
     }
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]

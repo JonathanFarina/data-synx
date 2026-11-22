@@ -61,7 +61,11 @@ Both versions are kept. The incoming remote version takes the original name. The
 - Names are stored **NFC-normalised**. macOS paths are NFD on disk, so they're mapped on read and write. NTFS and Linux don't normalise names, so a name created in NFD is found by matching each path component's normalised form against its parent's entries.
 - Folders are **case-insensitive / case-preserving** across the namespace. The server enforces uniqueness via the `nameIndex` HMAC.
 - Names illegal on Windows (`<>:"/\|?*`, trailing dot or space, `CON`, `PRN`, `AUX`, `NUL`, `COM1`…) are synced, but **not materialised** on Windows. The UI lists them as "can't sync on this device" rather than renaming the user's files.
-- Windows long paths (> 260 chars) are supported via `\\?\` paths.
+- Windows long paths (> 260 chars) are supported via `\\?\` paths: .NET adds the prefix in its own file APIs, and the agent's one direct Win32 call (`FileIdentity`) adds it itself.
+- **As built (F-5.10):**
+  - **`NameRules`** decides what each platform can hold.
+  - **The planner** leaves unmaterialisable nodes (and their contents) untouched on both sides and reports them in `SyncPlan.Unmaterializable`.
+  - **The agent** passes `NameRules.CanMaterialize` as the planner's `CanMaterialize`.
 - **Default ignore list**: `.DS_Store`, `Thumbs.db`, `desktop.ini`, `~$*` (Office lock files), `.~lock.*`, `*.tmp` inside the sync root, and `Icon\r`. The list is user-extendable.
 - **Symlinks** are not followed. They're shown as unsynced in v1 (D-15).
 

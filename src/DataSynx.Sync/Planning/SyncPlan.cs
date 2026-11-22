@@ -82,6 +82,9 @@ public sealed record SyncPlan(
     IReadOnlyList<RemoteOp> Remote,
     IReadOnlyList<string> Pending)
 {
+    /// <summary>Paths (as the server has them) of nodes this device can't hold, with whatever is inside: "can't sync on this device".</summary>
+    public IReadOnlyList<string> Unmaterializable { get; init; } = [];
+
     /// <summary>Conflicts the plan resolves: recorded for the UI when their local move is done.</summary>
     public IReadOnlyList<PlannedConflict> Conflicts { get; init; } = [];
 
@@ -96,4 +99,11 @@ public sealed record SyncSnapshot(Guid RootId, IReadOnlyCollection<RemoteNode> R
 /// <param name="DeviceName">This device's name, for conflicted copies.</param>
 /// <param name="Today">The date in conflicted copies' names.</param>
 /// <param name="NewId">Makes node IDs for new nodes (UUIDv7 in the agent).</param>
-public sealed record PlannerOptions(string DeviceName, DateOnly Today, Func<Guid> NewId);
+public sealed record PlannerOptions(string DeviceName, DateOnly Today, Func<Guid> NewId)
+{
+    /// <summary>
+    /// Whether a name can exist on this device's file system (<see cref="Local.NameRules.CanMaterialize"/> in the agent).
+    /// Nodes whose names can't are left alone on both sides and listed in <see cref="SyncPlan.Unmaterializable"/>.
+    /// </summary>
+    public Func<string, bool> CanMaterialize { get; init; } = _ => true;
+}

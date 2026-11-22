@@ -734,4 +734,9 @@ Newest entry at the bottom. Template:
   - **Missing root:** a missing sync folder now stops the scan instead of reading as a total delete.
   - **The model test** runs through `LocalTrash` and records conflicts (60 seeds green).
   - **Mutation-checked:** 14 of 15 caught. Not caught here: clearing read-only attributes before a purge, which only matters on Windows, where the test runs in CI.
-**Next:** a cross-platform batch run for F-5.8 and F-5.9 (D-49), then F-5.10 cross-platform naming, ignore list and symlink policy.
+- **F-5.10 cross-platform naming, ignore list and symlink policy**, built while the batch ran (not ticked).
+  - **`NameRules`:** per-platform rules, with Windows' forbidden characters, trailing dots and spaces, and reserved device names.
+  - **Planner:** nodes this device can't hold, and their contents, are left alone on both sides and listed for the UI. A node renamed remotely to an impossible name is kept here as it was.
+  - **Long paths:** the direct `CreateFileW` call in `FileIdentity` would have failed past 260 characters, because only .NET's own APIs add the `\\?\` prefix. It now adds it too, and there's a test with a path over 300 characters.
+  - **Mutation-checked:** 8 of 8 caught.
+**Next:** when batch run 45070618177 (F-5.8, F-5.9) is green, tick them. Then F-5.11 selective sync.

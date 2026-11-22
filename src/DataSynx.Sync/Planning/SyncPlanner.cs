@@ -134,12 +134,13 @@ public static class SyncPlanner
             KeepNeeded();
             BreakCycles();
             ResolveCollisions();
+            var unmaterializable = LeaveUnmaterializable();
             var agreed = new List<SyncedNode>();
             var forgotten = new List<Guid>();
             Agreements(agreed, forgotten);
             var local = LocalOps();
             var remote = RemoteOps();
-            return new SyncPlan(_links, agreed, forgotten, local, remote, _pending) { Conflicts = PlannedConflicts() };
+            return new SyncPlan(_links, agreed, forgotten, local, remote, _pending) { Conflicts = PlannedConflicts(), Unmaterializable = unmaterializable };
         }
 
         private Item Get(Guid id)
@@ -658,6 +659,47 @@ public static class SyncPlanner
         private static bool SameSynced(SyncedNode a, SyncedNode? b) =>
             b is not null && a.ParentId == b.ParentId && a.Name == b.Name && a.VersionId == b.VersionId && a.ModifiedAt == b.ModifiedAt && a.Kind == b.Kind
             && (a.FileId ?? []).AsSpan().SequenceEqual(b.FileId ?? []);
+
+        /// <summary>
+        /// Nodes whose names this device can't hold (on Windows, say, <c>a:b.txt</c> or <c>CON</c>) are left alone on both
+        /// sides, with everything inside them: never materialised here, and never deleted there for not being here.
+        /// Returns their paths for the UI (top-most only).
+        /// </summary>
+        private List<string> LeaveUnmaterializable()
+        {
+            var top = _items.Values.Where(i => i.Exists && !i.Frozen && !options.CanMaterialize(i.TName)).ToList();
+            if (top.Count == 0)
+            {
+                return [];
+            }
+
+            var paths = top.Select(i => TargetPath(i.Id)).Order(StringComparer.Ordinal).ToList();
+            var frozen = top.Select(i => i.Id).ToHashSet();
+            bool grew;
+            do
+            {
+                grew = false;
+                foreach (var item in _items.Values.Where(i => i.Exists && !frozen.Contains(i.Id) && frozen.Contains(Map(i.TParent))))
+                {
+                    frozen.Add(item.Id);
+                    grew = true;
+                }
+            }
+            while (grew);
+
+            foreach (var id in frozen)
+            {
+                var item = _items[id];
+                item.Frozen = true;
+                if (item.L is not null)
+                {
+                    _pending.Add(item.L.Path); // here locally (it was renamed there): kept as it is
+                }
+            }
+
+            _paths.Clear(); // target paths are computed afresh for the operations
+            return paths;
+        }
 
         /// <summary>Conflicts: every local version that ends up under another name than it has now, because of a clash.</summary>
         private List<PlannedConflict> PlannedConflicts() =>
