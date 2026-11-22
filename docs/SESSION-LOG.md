@@ -523,3 +523,21 @@ Newest entry at the bottom. Template:
 - Migration 0015 replaces a CHECK constraint (files have a current version until purged). The migration lint treats any dropped constraint as destructive, so the migration is marked as a contract step, with a note that it only loosens the rule for the previous release.
 - My first concurrent-sweep test expected an exact count of versions removed by the version step. That count legitimately varies: a trashed file's expired versions go with its purge when the purge gets there first. The test now checks what remains, which is the real invariant.
 **Next:** F-4.7 GC, compaction & upload janitor (deps F-4.4 ✓).
+
+## 2026-11-22 — Session 33 (F-4.7)
+**Done:**
+- **F-4.7 ✅** (8000927; full local check green; server-side only, so no cross-platform run needed under D-48).
+  - New server-only project `DataSynx.Maintenance`, placed in the architecture allow-list. The Workers run it (`MaintenanceService`) with the store registry, like the API.
+  - Chunk garbage collection.
+  - Empty packs are retired; their objects are deleted after a 7-day grace period.
+  - Compaction: packs under 50% live are rewritten byte for byte into Pack v1, multi-worker safe through claims.
+  - The upload janitor: abandoned planned packs, expired and old sessions, idempotency keys after 7 days.
+  - Manifest pages no version needs are collected.
+  - An object-deletion queue (migration 0016): objects are queued in the same transaction that forgets them and retried per store.
+  - Commits made safe against concurrent GC: a commit counts the references it actually took and applies nothing if a chunk vanished; restores share-lock their source version.
+  - The randomised GC-vs-upload race test passes repeatedly: no live chunk lost, reference counts exact, bytes identical.
+- Mutation-checked: 25 of 27 caught. The two survivors each remove one of two redundant "still unreferenced" checks in chunk GC; removing both is caught. A pack-location mutation first needed a test with a second store holding a copy.
+**Problems found and fixed:**
+- Before this item, a commit could have referenced a chunk that GC deleted between the commit's check and its reference update. Nothing deleted chunks until now, so it was latent, not live. Fixed as above, with a deterministic test plus the race test.
+- The existing copy test referenced chunks that were never stored. It now stores them through a shared test helper.
+**Next:** F-4.8 quota accounting (deps F-4.3 ✓, F-3.8 ✓).

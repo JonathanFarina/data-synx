@@ -173,7 +173,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-4.6 Version history, trash & restore** · deps: F-4.3
   - 30-day default retention, configurable per tier.
   - *Status (Session 32):* built and tested: `GetVersions`, `ListTrash` and `PurgeFromTrash`; purged nodes kept as tombstones (migration 0015); restore through `Commit`; and the Workers' retention sweep, which removes expired versions and trash past the tier's retention and is safe on several instances.
-- [ ] **F-4.7 GC, compaction & upload janitor** · deps: F-4.4
+- [x] **F-4.7 GC, compaction & upload janitor** · deps: F-4.4
   - Workers use the store registry (F-2.7) and listen for its changes like the API.
   - The janitor also removes idempotency keys older than 7 days (`commit_requests`, F-4.3).
   - From F-4.6: manifest pages whose version was deleted (purge or retention) are collected with their objects.
