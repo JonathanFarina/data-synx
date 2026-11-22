@@ -205,9 +205,10 @@ public sealed partial class SyncEngine : IDisposable
                 await WaitAsync(watcher, untilFullScan > TimeSpan.Zero ? untilFullScan : TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (Exception e) when (cancellationToken.IsCancellationRequested && IsCancellation(e))
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            // stopping
+            // Stopping: whatever the interrupted call ended with (a cancellation, or a server-side error from the call
+            // being torn down) no longer matters.
         }
         finally
         {
@@ -216,7 +217,7 @@ public sealed partial class SyncEngine : IDisposable
             {
                 await serverWatch.ConfigureAwait(false);
             }
-            catch (Exception e) when (IsCancellation(e))
+            catch (Exception) when (stop.IsCancellationRequested)
             {
                 // stopped with the engine
             }
@@ -231,8 +232,6 @@ public sealed partial class SyncEngine : IDisposable
         RpcException r => r.Status.DebugException is HttpRequestException or System.Net.Sockets.SocketException or IOException,
         _ => false,
     };
-
-    private static bool IsCancellation(Exception e) => e is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled };
 
     private static bool IsTransient(Exception e) => e is RpcException or HttpRequestException or IOException or TimeoutException or UnauthorizedAccessException;
 

@@ -780,4 +780,8 @@ Newest entry at the bottom. Template:
   - **Two things found while testing:**
     - Refresh-token reuse inside the server's grace window returns the successor, so a quick replay isn't a sign-out. That's by design (F-3.3), and the test doesn't assume otherwise.
     - The Agent's old `Program` (hosting defaults) became the CLI. Client telemetry stays opt-in (F-8.14).
-**Next:** a batch run for F-5.12 to F-5.14, then the M1 and 50 GB questions to Jon.
+**Batch run 45080622789** (commit 3bd7f61, F-5.12 to F-5.14): macOS green, Windows red. Two failures:
+- **The named pipe:** Kestrel's `CurrentUserOnly` can't be combined with an explicit `PipeSecurity`. Fix: the explicit ACL (the user's SID only, network logons denied), with `CurrentUserOnly` off on the server. The client still checks that the pipe belongs to the current user.
+- **A settle test's writer** hit the settler's share-deny-write lock and crashed instead of retrying. That's a test bug (the settler is right to lock), and the writer now retries.
+- **The local full check then caught a shutdown race:** stopping a running engine mid-call can surface the server's torn-down call as `Unknown`, not `Cancelled`. Anything thrown once a stop is requested now counts as stopping.
+**Next:** run the batch again; then the M1 and 50 GB questions to Jon.

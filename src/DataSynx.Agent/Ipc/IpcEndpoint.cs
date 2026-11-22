@@ -124,8 +124,9 @@ public sealed class IpcEndpoint : IAsyncDisposable
             // Only this user: an ACL with the user's SID alone (no Everyone, no other users, no network).
             var security = new PipeSecurity();
             security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User!, PipeAccessRights.FullControl, AccessControlType.Allow));
+            security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
             o.PipeSecurity = security;
-            o.CurrentUserOnly = true;
+            o.CurrentUserOnly = false; // the explicit ACL above replaces it (the two can't be combined)
         });
         builder.WebHost.ConfigureKestrel(k => k.ListenNamedPipe(pipe, l => l.Protocols = HttpProtocols.Http2));
     }

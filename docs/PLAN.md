@@ -279,7 +279,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-5.12 Local IPC API** · deps: F-5.1
   - *Status (Session 39):* built and proven on Linux:
     - **`datasynx.agent.v1.AgentService`:** status (and a live stream), pause and resume, conflicts (list, seen, dismiss), "can't sync" items, selective sync, the local trash, the mass-delete decision, bandwidth caps.
-    - **Served by the agent** (`DataSynx.Agent.Ipc`): Kestrel gRPC on a Unix domain socket (folder 0700, socket 0600) or a named pipe (an ACL for the user's SID only, current-user-only).
+    - **Served by the agent** (`DataSynx.Agent.Ipc`): Kestrel gRPC on a Unix domain socket (folder 0700, socket 0600) or a named pipe (an ACL that allows only the user's SID and denies network logons; the client checks the pipe belongs to the current user).
     - **Token:** every call must carry the per-boot token in `x-dsx-agent-token`, made at start, kept in the user's secret store, and compared in constant time.
     - **`AgentControl`** holds what the API shows, which the sync engine publishes to; `IpcEndpoint.Connect` is the UI's client.
     - Waiting for the next macOS/Windows batch run (D-49).

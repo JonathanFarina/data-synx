@@ -122,7 +122,15 @@ public sealed class SettleAndWatchTests : IDisposable
         {
             while (!stop.IsCancellationRequested)
             {
-                await File.AppendAllTextAsync(path, "x", CancellationToken.None);
+                try
+                {
+                    await File.AppendAllTextAsync(path, "x", CancellationToken.None);
+                }
+                catch (IOException)
+                {
+                    // the settler holds the file share-deny-write while it reads (Windows): the writer tries again
+                }
+
                 await Task.Delay(40, CancellationToken.None);
             }
         }, Ct);
