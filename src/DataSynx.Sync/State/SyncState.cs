@@ -92,3 +92,13 @@ public sealed class SyncStateCorruptException(string message, Exception? inner =
 
 /// <summary>Another agent is already using this state database.</summary>
 public sealed class SyncStateLockedException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>A conflict sync resolved, as recorded for the UI.</summary>
+/// <param name="Id">Its row.</param>
+/// <param name="Kind">What clashed.</param>
+/// <param name="Path">The local path it was at.</param>
+/// <param name="CopyPath">Where the local version went.</param>
+/// <param name="CopyNode">The node the local version is now.</param>
+/// <param name="DetectedAt">When it was resolved.</param>
+/// <param name="Seen">The user has seen it.</param>
+public sealed record SyncConflict(long Id, Planning.ConflictKind Kind, string Path, string CopyPath, Guid CopyNode, DateTimeOffset DetectedAt, bool Seen);

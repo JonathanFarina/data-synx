@@ -2,6 +2,9 @@ using DataSynx.Sync.State;
 
 namespace DataSynx.Sync.Local;
 
+/// <summary>The sync root itself is missing (an unmounted drive, a moved or deleted folder): sync must stop, not delete.</summary>
+public sealed class SyncRootMissingException(string message) : Exception(message);
+
 /// <summary>What a scan found.</summary>
 /// <param name="Folders">Folders visited.</param>
 /// <param name="Added">Entries new to the Local tree.</param>
@@ -29,6 +32,12 @@ public sealed class LocalScanner(SyncStateDb state, string root, IReadOnlyCollec
     public ScanResult Scan(string relativePath, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(relativePath);
+        if (!Directory.Exists(root))
+        {
+            // An unmounted drive or a moved folder is not "everything was deleted".
+            throw new SyncRootMissingException($"The sync folder isn't there: {root}");
+        }
+
         var totals = new int[4];
         var osPath = LocalNames.Resolve(root, relativePath);
         var observed = Observe(osPath, relativePath);

@@ -21,7 +21,7 @@ namespace DataSynx.Sync.State;
 public sealed class SyncStateDb : IDisposable
 {
     /// <summary>The schema version this build writes.</summary>
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     private static readonly string[] Migrations =
     [
@@ -73,6 +73,19 @@ public sealed class SyncStateDb : IDisposable
         CREATE INDEX local_file_id ON local (file_id) WHERE file_id IS NOT NULL;
         CREATE INDEX local_node ON local (node_id) WHERE node_id IS NOT NULL;
         CREATE INDEX local_dirty ON local (path) WHERE dirty = 1;
+        """,
+
+        // 2: conflicts resolved, for the UI (F-5.9). One row per conflicted copy (or renamed node).
+        """
+        CREATE TABLE conflicts (
+            id            INTEGER PRIMARY KEY,
+            kind          INTEGER NOT NULL CHECK (kind IN (1, 2)),
+            path          TEXT NOT NULL,
+            copy_path     TEXT NOT NULL,
+            copy_node_id  BLOB NOT NULL UNIQUE CHECK (length(copy_node_id) = 16),
+            detected_at   INTEGER NOT NULL,
+            seen          INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1))
+        ) STRICT;
         """,
     ];
 
@@ -251,6 +264,21 @@ public sealed class SyncStateDb : IDisposable
         {
             Active = null;
         }
+    }
+
+    /// <summary>Conflicts recorded (newest first), for the UI.</summary>
+    public IReadOnlyList<SyncConflict> Conflicts()
+    {
+        using var cmd = Command("SELECT id, kind, path, copy_path, copy_node_id, detected_at, seen FROM conflicts ORDER BY detected_at DESC, id DESC");
+        using var r = cmd.ExecuteReader();
+        var list = new List<SyncConflict>();
+        while (r.Read())
+        {
+            list.Add(new SyncConflict(r.GetInt64(0), (Planning.ConflictKind)r.GetInt32(1), r.GetString(2), r.GetString(3), FromBytes((byte[])r[4]),
+                DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(5)), r.GetInt64(6) == 1));
+        }
+
+        return list;
     }
 
     /// <summary>Paths a watcher marked dirty and no scan has confirmed yet.</summary>

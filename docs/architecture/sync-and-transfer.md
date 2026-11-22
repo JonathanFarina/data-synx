@@ -71,6 +71,12 @@ Both versions are kept. The incoming remote version takes the original name. The
 - **Mass-delete guard:** if a local change set would delete more than 1,000 files or more than 25% of the namespace, sync pauses and the UI asks the user to confirm. This protects against an unmounted drive or a script gone wrong.
 - Downloads are written to a temp file on the same volume, verified against the manifest's whole-file hash, then swapped in atomically (`rename`/`ReplaceFile`).
 
+- **As built (F-5.9):**
+  - **Conflict log:** conflicts the planner resolves go into the state database's `conflicts` table once their local move is done.
+  - **Local trash:** `.dsx-trash` at the top of the sync root, kept 7 days.
+  - **Mass-delete guard (`MassDeleteGuard`):** the share rule applies from 50 files up, so deleting one of two files isn't a "mass" delete.
+  - **Missing sync root:** an error, never a delete.
+
 ### 1.8 Selective sync
 Users can exclude folders on a device. Excluded folders stay in the Remote tree but are never materialised locally. Local deletion of a folder because it was excluded is not a "delete".
 

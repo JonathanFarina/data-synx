@@ -46,6 +46,23 @@ public sealed record DownloadFile(string Path, Guid Node, Guid VersionId, byte[]
 /// <summary>Moves what's at <paramref name="Path"/> (expected to be <paramref name="Expected"/>) to the local trash.</summary>
 public sealed record TrashLocal(string Path, LocalEntry Expected) : LocalOp;
 
+/// <summary>What kind of conflict the planner resolved.</summary>
+public enum ConflictKind
+{
+    /// <summary>Both sides changed a file's content differently: the local version became a conflicted copy.</summary>
+    Content = 1,
+
+    /// <summary>Two different nodes wanted the same name in a folder: the local one was renamed.</summary>
+    Name = 2,
+}
+
+/// <summary>A conflict the plan resolves (sync-and-transfer.md §1.4), for the UI once its operations are done.</summary>
+/// <param name="Kind">What clashed.</param>
+/// <param name="Path">The local path it was at.</param>
+/// <param name="CopyPath">Where the local version goes (the conflicted copy, or the new name).</param>
+/// <param name="CopyNode">The node the local version is (a new one for a conflicted copy).</param>
+public sealed record PlannedConflict(ConflictKind Kind, string Path, string CopyPath, Guid CopyNode);
+
 /// <summary>Links a Local entry to the node it is (a move found by file identity, or a new node's ID chosen ahead of its creation).</summary>
 public sealed record LocalLink(string Path, Guid Node);
 
@@ -65,6 +82,9 @@ public sealed record SyncPlan(
     IReadOnlyList<RemoteOp> Remote,
     IReadOnlyList<string> Pending)
 {
+    /// <summary>Conflicts the plan resolves: recorded for the UI when their local move is done.</summary>
+    public IReadOnlyList<PlannedConflict> Conflicts { get; init; } = [];
+
     /// <summary>Whether there's nothing to transfer or change on either side.</summary>
     public bool IsQuiet => Local.Count == 0 && Remote.Count == 0;
 }

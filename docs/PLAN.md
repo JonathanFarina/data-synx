@@ -254,6 +254,13 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - Tests: interrupted uploads and downloads with bounded rework, a stale or wrong record, expired tickets, and a fault-injection loop of repeated outages at random points.
     - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.9 Conflicts & safety rails** · deps: F-5.4, F-5.6
+  - *Status (Session 39):* built and proven on Linux:
+    - **Conflicts:** content and name clashes are reported in each plan (`SyncPlan.Conflicts`) and recorded once in the state database's conflict log (schema v2) when their local move is done, for the UI (seen, dismissed).
+    - **`LocalTrash`:** sync-caused removals go to `.dsx-trash` in the sync root (same volume, never synced), kept 7 days, with restore that never overwrites.
+    - **`MassDeleteGuard`:** a plan whose remote deletes take more than 1,000 files, or more than 25% of the namespace from 50 files up, needs the user's confirmation.
+    - **Missing root:** a missing sync folder stops the scan (`SyncRootMissingException`) instead of reading as "everything deleted".
+    - The download path's verify-then-swap is F-5.6. The model test now trashes through `LocalTrash` and records conflicts.
+    - Waiting for the next macOS/Windows batch run (D-49).
 - [ ] **F-5.10 Cross-platform naming, ignore list, symlink policy** · deps: F-5.3
 - [ ] **F-5.11 Selective sync** · deps: F-5.4
 - [ ] **F-5.12 Local IPC API** · deps: F-5.1

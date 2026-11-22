@@ -36,6 +36,26 @@ public static class MergeBase
         tx.Commit();
     }
 
+    /// <summary>
+    /// After a local move of <paramref name="plan"/> is done: if it put a conflict's local version in place, records the
+    /// conflict for the UI. Returns whether it did.
+    /// </summary>
+    public static bool RecordConflict(SyncStateDb state, SyncPlan plan, MoveLocal done, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(done);
+        if (plan.Conflicts.FirstOrDefault(c => c.CopyNode == done.Node && c.CopyPath == done.To) is not { } conflict)
+        {
+            return false;
+        }
+
+        using var tx = state.Begin();
+        tx.RecordConflict(conflict, at);
+        tx.Commit();
+        return true;
+    }
+
     /// <summary>Brings one node's merge base up to date with its Local and Remote state (one transaction).</summary>
     public static void Reconcile(SyncStateDb state, Guid rootId, Guid node)
     {

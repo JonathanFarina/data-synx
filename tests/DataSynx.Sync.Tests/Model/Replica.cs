@@ -17,26 +17,25 @@ internal sealed class Replica : IDisposable
     private readonly LocalScanner _scanner;
     private readonly FileSettler _settler;
     private readonly PlannerOptions _options;
+    private readonly LocalTrash _trash;
+    private SyncPlan? _current;
 
     public Replica(string dir, string name, FakeServer server)
     {
         Name = name;
         Root = Path.Combine(dir, name, "root");
-        Trash = Path.Combine(dir, name, "trash");
         Directory.CreateDirectory(Root);
-        Directory.CreateDirectory(Trash);
         _server = server;
         State = SyncStateDb.Open(Path.Combine(dir, name, "state.db"), Guid.CreateVersion7());
         _scanner = new LocalScanner(State, Root);
         _settler = new FileSettler(Root, new SettleOptions { Window = TimeSpan.Zero });
         _options = new PlannerOptions(name, new DateOnly(2026, 11, 22), Guid.CreateVersion7);
+        _trash = new LocalTrash(Root);
     }
 
     public string Name { get; }
 
     public string Root { get; }
-
-    public string Trash { get; }
 
     public SyncStateDb State { get; }
 
@@ -59,6 +58,7 @@ internal sealed class Replica : IDisposable
         var plan = Plan();
         MergeBase.Apply(State, plan);
         plan = Plan(); // with links applied, so the operations' expectations hold
+        _current = plan;
         var busy = !plan.IsQuiet;
         foreach (var op in plan.Local)
         {
@@ -171,6 +171,7 @@ internal sealed class Replica : IDisposable
 
                 Relocate(m.From, m.To, m.Node);
                 MergeBase.Reconcile(State, _server.RootId, m.Node);
+                MergeBase.RecordConflict(State, _current!, m, DateTimeOffset.UtcNow);
                 break;
 
             case MakeLocalFolder f:
@@ -211,15 +212,7 @@ internal sealed class Replica : IDisposable
                 }
 
                 var node = State.GetLocal(t.Path)?.NodeId;
-                var into = Path.Combine(Trash, Guid.NewGuid().ToString("N"));
-                if (t.Expected.Kind == LocalKind.Folder)
-                {
-                    Directory.Move(Os(t.Path), into);
-                }
-                else
-                {
-                    File.Move(Os(t.Path), into);
-                }
+                _trash.Trash(Os(t.Path), t.Path);
 
                 using (var tx = State.Begin())
                 {
@@ -352,6 +345,11 @@ internal sealed class Replica : IDisposable
         foreach (var e in new DirectoryInfo(Root).EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
         {
             var path = Path.GetRelativePath(Root, e.FullName).Replace(Path.DirectorySeparatorChar, '/');
+            if (path.StartsWith(LocalTrash.FolderName, StringComparison.Ordinal))
+            {
+                continue; // the local trash isn't synced
+            }
+
             tree[path] = e is FileInfo f ? File.ReadAllText(f.FullName) : null;
         }
 

@@ -81,6 +81,12 @@ public sealed class SyncModelTests : IDisposable
         Assert.True(Same(expected, a.Tree()), $"A doesn't match the server (seed {seed}).\nserver: {Show(expected)}\nA: {Show(a.Tree())}\n{log}");
         Assert.True(Same(expected, b.Tree()), $"B doesn't match the server (seed {seed}).\nserver: {Show(expected)}\nB: {Show(b.Tree())}\n{log}");
 
+        // Every conflict recorded names a conflicted copy (or a renamed clash) made by the device that recorded it.
+        foreach (var r in replicas)
+        {
+            Assert.All(r.State.Conflicts(), c => Assert.Contains($"({r.Name} conflicted copy", c.CopyPath, StringComparison.Ordinal));
+        }
+
         var live = expected.Values.Where(v => v is not null).ToHashSet();
         var lost = world.Written.Except(world.Superseded).Where(c => !live.Contains(c)).ToList();
         Assert.True(lost.Count == 0, $"Lost {string.Join(", ", lost)} (seed {seed}).\nserver: {Show(expected)}\n{log}");
@@ -109,9 +115,10 @@ public sealed class SyncModelTests : IDisposable
 
         public void Act(Replica r)
         {
+            var trash = Path.Combine(r.Root, DataSynx.Sync.Local.LocalTrash.FolderName);
             var folders = new List<string> { r.Root };
-            folders.AddRange(Directory.EnumerateDirectories(r.Root, "*", SearchOption.AllDirectories));
-            var files = Directory.EnumerateFiles(r.Root, "*", SearchOption.AllDirectories).ToList();
+            folders.AddRange(Directory.EnumerateDirectories(r.Root, "*", SearchOption.AllDirectories).Where(d => !d.StartsWith(trash, StringComparison.Ordinal)));
+            var files = Directory.EnumerateFiles(r.Root, "*", SearchOption.AllDirectories).Where(f => !f.StartsWith(trash, StringComparison.Ordinal)).ToList();
             switch (Random.Next(10))
             {
                 case 0 or 1 or 2:

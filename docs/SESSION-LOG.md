@@ -726,4 +726,12 @@ Newest entry at the bottom. Template:
   - **Tests:** interrupted upload and download with bounded rework; stale and wrong records; expired tickets; a fault-injection loop of repeated outages.
   - **Mutation-checked:** 9 of 11 caught. Two are equivalent: the size check (the size is in the header too) and the pack rewind (an expired ticket is refused before any body is read). The stale-record test first survived because the two versions shared no chunks; the versions now share chunks at shifted offsets.
 **Batch run 45067303047** (commit d357c12, F-5.6 and F-5.7) passed on Linux, macOS and Windows: F-5.6 and F-5.7 are ticked. F-5.8 goes in the next batch.
-**Next:** F-5.9 conflicts and safety rails.
+**Built (waiting for the next batch run, not ticked):**
+- **F-5.9 conflicts and safety rails.**
+  - **Conflicts:** `SyncPlan.Conflicts` lists the content and name clashes the plan resolves. `MergeBase.RecordConflict` records one into the new conflict log (state schema v2, `conflicts` table, upgraded from v1) when the move that puts its local version in place is done; conflicts can be listed, marked seen and dismissed.
+  - **`LocalTrash`:** `.dsx-trash` in the sync root, 7 days, restore that never overwrites, and purge that copes with read-only files.
+  - **`MassDeleteGuard`:** more than 1,000 files, or more than 25% of the namespace from 50 files up. That floor is my reading of the 25% rule, so deleting one of two files doesn't prompt.
+  - **Missing root:** a missing sync folder now stops the scan instead of reading as a total delete.
+  - **The model test** runs through `LocalTrash` and records conflicts (60 seeds green).
+  - **Mutation-checked:** 14 of 15 caught. Not caught here: clearing read-only attributes before a purge, which only matters on Windows, where the test runs in CI.
+**Next:** a cross-platform batch run for F-5.8 and F-5.9 (D-49), then F-5.10 cross-platform naming, ignore list and symlink policy.

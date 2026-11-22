@@ -104,6 +104,9 @@ public static class SyncPlanner
         /// <summary>For a conflicted copy: the name it's a copy of.</summary>
         public string? CopyOf { get; set; }
 
+        /// <summary>Renamed because its name clashed with another node's.</summary>
+        public bool Renamed { get; set; }
+
         /// <summary>Absent unless something inside has to survive.</summary>
         public bool Candidate { get; set; }
 
@@ -136,7 +139,7 @@ public static class SyncPlanner
             Agreements(agreed, forgotten);
             var local = LocalOps();
             var remote = RemoteOps();
-            return new SyncPlan(_links, agreed, forgotten, local, remote, _pending);
+            return new SyncPlan(_links, agreed, forgotten, local, remote, _pending) { Conflicts = PlannedConflicts() };
         }
 
         private Item Get(Guid id)
@@ -606,6 +609,7 @@ public static class SyncPlanner
                         if (taken.Add(NodeNames.IndexForm(candidate)))
                         {
                             loser.TName = candidate;
+                            loser.Renamed = true;
                             break;
                         }
                     }
@@ -654,6 +658,13 @@ public static class SyncPlanner
         private static bool SameSynced(SyncedNode a, SyncedNode? b) =>
             b is not null && a.ParentId == b.ParentId && a.Name == b.Name && a.VersionId == b.VersionId && a.ModifiedAt == b.ModifiedAt && a.Kind == b.Kind
             && (a.FileId ?? []).AsSpan().SequenceEqual(b.FileId ?? []);
+
+        /// <summary>Conflicts: every local version that ends up under another name than it has now, because of a clash.</summary>
+        private List<PlannedConflict> PlannedConflicts() =>
+            [.. _items.Values
+                .Where(i => i.Exists && !i.Frozen && i.L is not null && (i.CopyOf is not null || i.Renamed))
+                .OrderBy(i => i.L!.Path, StringComparer.Ordinal)
+                .Select(i => new PlannedConflict(i.CopyOf is not null ? ConflictKind.Content : ConflictKind.Name, i.L!.Path, TargetPath(i.Id), i.Id))];
 
         // ---- operations ----
 

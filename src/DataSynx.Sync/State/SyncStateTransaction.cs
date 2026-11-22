@@ -107,6 +107,21 @@ public sealed class SyncStateTransaction : IDisposable
         }
     }
 
+    /// <summary>Records a resolved conflict (once: recording the same conflicted copy again changes nothing).</summary>
+    public void RecordConflict(Planning.PlannedConflict conflict, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(conflict);
+        Exec(
+            "INSERT INTO conflicts (kind, path, copy_path, copy_node_id, detected_at) VALUES ($kind, $path, $copy, $node, $at) ON CONFLICT (copy_node_id) DO NOTHING",
+            ("$kind", (int)conflict.Kind), ("$path", conflict.Path), ("$copy", conflict.CopyPath), ("$node", SyncStateDb.Bytes(conflict.CopyNode)), ("$at", at.ToUnixTimeMilliseconds()));
+    }
+
+    /// <summary>Marks a conflict as seen by the user.</summary>
+    public void MarkConflictSeen(long id) => Exec("UPDATE conflicts SET seen = 1 WHERE id = $id", ("$id", id));
+
+    /// <summary>Forgets a conflict (dismissed).</summary>
+    public void ForgetConflict(long id) => Exec("DELETE FROM conflicts WHERE id = $id", ("$id", id));
+
     /// <summary>Marks a path dirty (a watcher saw something there). An unknown path gets a placeholder entry.</summary>
     public void MarkDirty(string path) => Exec(
         "INSERT INTO local (path, parent_path, kind, dirty) VALUES ($p, $parent, 4, 1) ON CONFLICT (path) DO UPDATE SET dirty = 1",
