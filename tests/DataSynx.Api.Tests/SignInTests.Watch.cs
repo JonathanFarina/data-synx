@@ -197,8 +197,11 @@ public sealed partial class SignInTests
         await NewFolderViaApiAsync(Namespace, auth, root);
         Assert.NotNull(await watcher.NextAsync(SignalWait)); // listening
 
-        // Kill the instance's listening connection: once it's back, every watcher gets a signal (changes may have been missed).
+        // Kill the instance's listening connection and change something while it may be down: the notification can be
+        // lost, but once the connection is back every watcher is checked, so the change still reaches the device.
+        watcher.Drain();
         Assert.True(await Count("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = current_database() AND query = 'LISTEN dsx_namespace_changed'") >= 1);
+        await NewFolderViaApiAsync(Namespace, auth, root);
         Assert.NotNull(await watcher.NextAsync(TimeSpan.FromSeconds(10)));
 
         // And signals keep flowing afterwards.

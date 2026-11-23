@@ -579,6 +579,8 @@ field datasynx.sharing.v1.ListLinksRequest 2 name=page_size type=uint32 label=si
 field datasynx.sharing.v1.ListLinksRequest 3 name=page_token type=string label=singular oneof=-
 field datasynx.sharing.v1.ListLinksResponse 1 name=links type=datasynx.sharing.v1.Link label=repeated oneof=-
 field datasynx.sharing.v1.ListLinksResponse 2 name=next_page_token type=string label=singular oneof=-
+field datasynx.sharing.v1.ListShareGrantsRequest 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.ListShareGrantsResponse 1 name=grants type=datasynx.sharing.v1.ShareGrantRecord label=repeated oneof=-
 field datasynx.sharing.v1.ListSharesRequest 1 name=direction type=datasynx.sharing.v1.ShareDirection label=singular oneof=-
 field datasynx.sharing.v1.ListSharesRequest 2 name=node_id type=bytes label=singular oneof=-
 field datasynx.sharing.v1.ListSharesRequest 3 name=page_size type=uint32 label=singular oneof=-
@@ -624,6 +626,9 @@ field datasynx.sharing.v1.Share 6 name=recipient_account_id type=bytes label=sin
 field datasynx.sharing.v1.Share 7 name=recipient_email type=string label=singular oneof=-
 field datasynx.sharing.v1.Share 8 name=role type=datasynx.sharing.v1.ShareRole label=singular oneof=-
 field datasynx.sharing.v1.Share 9 name=can_reshare type=bool label=singular oneof=-
+field datasynx.sharing.v1.ShareGrantRecord 1 name=grant type=bytes label=singular oneof=-
+field datasynx.sharing.v1.ShareGrantRecord 2 name=signature type=bytes label=singular oneof=-
+field datasynx.sharing.v1.ShareGrantRecord 3 name=status type=datasynx.sharing.v1.ShareStatus label=singular oneof=-
 field datasynx.sharing.v1.UpdateLinkRequest 1 name=link_id type=bytes label=singular oneof=-
 field datasynx.sharing.v1.UpdateLinkRequest 2 name=expires_unix_seconds type=int64 label=optional oneof=-
 field datasynx.sharing.v1.UpdateLinkRequest 3 name=download_only type=bool label=optional oneof=-
@@ -890,6 +895,8 @@ message datasynx.sharing.v1.ListLinkFolderRequest
 message datasynx.sharing.v1.ListLinkFolderResponse
 message datasynx.sharing.v1.ListLinksRequest
 message datasynx.sharing.v1.ListLinksResponse
+message datasynx.sharing.v1.ListShareGrantsRequest
+message datasynx.sharing.v1.ListShareGrantsResponse
 message datasynx.sharing.v1.ListSharesRequest
 message datasynx.sharing.v1.ListSharesResponse
 message datasynx.sharing.v1.NewLinkSecret
@@ -903,6 +910,7 @@ message datasynx.sharing.v1.RevokeShareRequest
 message datasynx.sharing.v1.RevokeShareResponse
 message datasynx.sharing.v1.SealedGrant
 message datasynx.sharing.v1.Share
+message datasynx.sharing.v1.ShareGrantRecord
 message datasynx.sharing.v1.UpdateLinkRequest
 message datasynx.sharing.v1.UpdateLinkResponse
 message datasynx.sharing.v1.UpdateShareRequest
@@ -1031,6 +1039,7 @@ rpc datasynx.sharing.v1.SharingService.AcceptShare in=datasynx.sharing.v1.Accept
 rpc datasynx.sharing.v1.SharingService.CompletePendingShare in=datasynx.sharing.v1.CompletePendingShareRequest out=datasynx.sharing.v1.CompletePendingShareResponse stream=none
 rpc datasynx.sharing.v1.SharingService.CreateShares in=datasynx.sharing.v1.CreateSharesRequest out=datasynx.sharing.v1.CreateSharesResponse stream=none
 rpc datasynx.sharing.v1.SharingService.DeclineShare in=datasynx.sharing.v1.DeclineShareRequest out=datasynx.sharing.v1.DeclineShareResponse stream=none
+rpc datasynx.sharing.v1.SharingService.ListShareGrants in=datasynx.sharing.v1.ListShareGrantsRequest out=datasynx.sharing.v1.ListShareGrantsResponse stream=none
 rpc datasynx.sharing.v1.SharingService.ListShares in=datasynx.sharing.v1.ListSharesRequest out=datasynx.sharing.v1.ListSharesResponse stream=none
 rpc datasynx.sharing.v1.SharingService.RevokeShare in=datasynx.sharing.v1.RevokeShareRequest out=datasynx.sharing.v1.RevokeShareResponse stream=none
 rpc datasynx.sharing.v1.SharingService.UpdateShare in=datasynx.sharing.v1.UpdateShareRequest out=datasynx.sharing.v1.UpdateShareResponse stream=none

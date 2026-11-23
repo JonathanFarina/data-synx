@@ -146,11 +146,11 @@ public sealed partial class SignInTests
     private sealed record UploadResult(Guid Node, Guid Version, Guid UploadId, IReadOnlyList<TestChunk> Chunks, long PackBytes);
 
     /// <summary>The full upload path for a new file whose content is <paramref name="chunks"/>, in one pack.</summary>
-    private async Task<UploadResult> UploadFileAsync(Metadata auth, CommitBuilder builder, Guid parent, IReadOnlyList<TestChunk> chunks)
+    private async Task<UploadResult> UploadFileAsync(Metadata auth, CommitBuilder builder, Guid parent, IReadOnlyList<TestChunk> chunks, NamespaceScope? scope = null)
     {
         var node = Guid.CreateVersion7();
         var version = Guid.CreateVersion7();
-        var begun = await Transfer.BeginUploadAsync(new BeginUploadRequest { NodeId = IdOf(node), VersionId = IdOf(version) }, auth, cancellationToken: Ct);
+        var begun = await Transfer.BeginUploadAsync(new BeginUploadRequest { Scope = scope, NodeId = IdOf(node), VersionId = IdOf(version) }, auth, cancellationToken: Ct);
         Assert.True(begun.MaxPackBytes > 0);
         var (pack, index) = await BuildPackAsync(chunks);
         var packId = Guid.CreateVersion7();
@@ -173,10 +173,12 @@ public sealed partial class SignInTests
         await Transfer.ConfirmPackAsync(confirm, auth, cancellationToken: Ct);
 
         var v = UploadedVersion(builder, node, version, begun.UploadId, chunks);
-        var commit = await Namespace.CommitAsync(Request(new Operation
+        var request = Request(new Operation
         {
             CreateFile = new CreateFile { NodeId = IdOf(node), ParentId = IdOf(parent), EncName = B(Name()), NameIndex = B(Index()), WrappedKey = B(Key()), NewVersion = v },
-        }), auth, cancellationToken: Ct);
+        });
+        request.Scope = scope;
+        var commit = await Namespace.CommitAsync(request, auth, cancellationToken: Ct);
         Assert.Equal(CommitResponse.OutcomeOneofCase.Committed, commit.OutcomeCase);
         return new UploadResult(node, version, new Guid(begun.UploadId.Span, bigEndian: true), chunks, pack.Length);
     }
@@ -471,7 +473,7 @@ public sealed partial class SignInTests
         // Bad shapes, shared scopes and anonymous callers.
         Assert.Equal(StatusCode.InvalidArgument, await Status(() => Transfer.GetDownloadTicketsAsync(new GetDownloadTicketsRequest { VersionId = IdOf(up.Version) }, auth, cancellationToken: Ct).ResponseAsync));
         Assert.Equal(StatusCode.InvalidArgument, await Status(() => Transfer.BeginUploadAsync(new BeginUploadRequest { NodeId = ByteString.CopyFrom(new byte[3]), VersionId = begin.VersionId }, auth, cancellationToken: Ct).ResponseAsync));
-        Assert.Equal(StatusCode.Unimplemented, await Status(() => Transfer.BeginUploadAsync(new BeginUploadRequest { Scope = new NamespaceScope { ShareId = IdOf(Guid.CreateVersion7()) }, NodeId = begin.NodeId, VersionId = begin.VersionId }, auth, cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.PermissionDenied, await Status(() => Transfer.BeginUploadAsync(new BeginUploadRequest { Scope = new NamespaceScope { ShareId = IdOf(Guid.CreateVersion7()) }, NodeId = begin.NodeId, VersionId = begin.VersionId }, auth, cancellationToken: Ct).ResponseAsync));
         Assert.Equal(StatusCode.Unauthenticated, await Status(() => Transfer.BeginUploadAsync(begin, cancellationToken: Ct).ResponseAsync));
 
         // With no store for the account, uploads wait (UNAVAILABLE) rather than fail for good.

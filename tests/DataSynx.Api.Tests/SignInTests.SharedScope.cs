@@ -139,7 +139,7 @@ public sealed partial class SignInTests
         Assert.Equal(StatusCode.PermissionDenied, await Status(() => Namespace.GetSnapshotAsync(new GetSnapshotRequest { Scope = scope }, outsiderAuth, cancellationToken: Ct).ResponseAsync));
         Assert.Equal(StatusCode.PermissionDenied, await Status(() => Namespace.ListChangesAsync(new ListChangesRequest { Scope = scope, Cursor = cursor }, ownerAuth, cancellationToken: Ct).ResponseAsync));
         Assert.Equal(StatusCode.PermissionDenied, await Status(() => Namespace.ListTrashAsync(new ListTrashRequest { Scope = scope }, recipientAuth, cancellationToken: Ct).ResponseAsync));
-        Assert.Equal(StatusCode.Unimplemented, await Status(() => Namespace.CommitAsync(new CommitRequest { Scope = scope, IdempotencyKey = B(new byte[16]) }, recipientAuth, cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(StatusCode.PermissionDenied, await Status(() => Namespace.CommitAsync(new CommitRequest { Scope = scope, IdempotencyKey = B(new byte[16]) }, recipientAuth, cancellationToken: Ct).ResponseAsync)); // a viewer
 
         // The feed: a device that applies it to its snapshot ends up with exactly the subtree, whatever moves in, out or
         // around, gets created or goes to trash meanwhile.
@@ -280,7 +280,6 @@ public sealed partial class SignInTests
         Assert.NotEmpty((await Transfer.GetDownloadTicketsAsync(Tickets(inside.Version, insideChunks[0], scope), recipientAuth, cancellationToken: Ct)).Ranges);
         Assert.Equal(StatusCode.NotFound, await Status(() => Transfer.GetDownloadTicketsAsync(Tickets(outside.Version, outsideChunks[0], scope), recipientAuth, cancellationToken: Ct).ResponseAsync));
         Assert.Equal(StatusCode.NotFound, await Status(() => Transfer.GetDownloadTicketsAsync(Tickets(inside.Version, insideChunks[0], null), recipientAuth, cancellationToken: Ct).ResponseAsync));
-        Assert.Equal(StatusCode.Unimplemented, await Status(() => Transfer.BeginUploadAsync(new BeginUploadRequest { Scope = scope, NodeId = IdOf(Guid.CreateVersion7()), VersionId = IdOf(Guid.CreateVersion7()) }, recipientAuth, cancellationToken: Ct).ResponseAsync));
 
         // A watch over the share signals the owner's changes under that scope, and reports when the share ends.
         var head = (await Namespace.GetSnapshotAsync(new GetSnapshotRequest { Scope = scope }, recipientAuth, cancellationToken: Ct)).Cursor;

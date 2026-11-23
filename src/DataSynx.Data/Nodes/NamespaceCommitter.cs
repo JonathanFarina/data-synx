@@ -93,7 +93,18 @@ public enum CommitConflictReason
 public sealed record CommitConflict(int OperationIndex, CommitConflictReason Reason, NodeRecord? Current);
 
 /// <summary>A request the client should never have sent (not a conflict with someone else's change). Safe to show.</summary>
-public sealed class CommitRefusedException(string message) : Exception(message);
+public class CommitRefusedException(string message) : Exception(message);
+
+/// <summary>An operation through a share that reaches outside it, or that only the owner may do (F-6.4).</summary>
+public sealed class CommitForbiddenException(string message) : CommitRefusedException(message);
+
+/// <summary>
+/// A commit through a share by an editor (F-6.4): it may only touch the shared node's subtree (not the shared node's own
+/// place), and its versions are the editor's, signed with the editor's identity key, while the owner's quota pays.
+/// </summary>
+/// <param name="Root">The shared node.</param>
+/// <param name="Author">The editor.</param>
+public sealed record CommitScope(Guid Root, Guid Author);
 
 /// <summary>The result of a commit: either applied (position and touched nodes) or not (the first conflict).</summary>
 public sealed record CommitOutcome(long Seq, IReadOnlyList<NodeRecord> Nodes, CommitConflict? Conflict)
@@ -120,25 +131,26 @@ public static class NamespaceCommitter
     /// <param name="serialize">Turns a successful outcome into the reply to keep for retries.</param>
     /// <param name="now">The time to record.</param>
     /// <param name="cancellationToken">Cancellation.</param>
+    /// <param name="scope">For an editor's commit through a share (F-6.4): the subtree it may touch, and its author.</param>
     /// <returns>The outcome, or, for a retry of an earlier successful commit, the reply kept from it.</returns>
     /// <exception cref="CommitRefusedException">An invalid request (e.g. operating on the root, a forged signature).</exception>
     public static async Task<(CommitOutcome? Outcome, byte[]? Replay)> CommitAsync(
         NpgsqlDataSource db, Guid accountId, Guid deviceId, byte[] idempotencyKey, byte[] requestHash, IReadOnlyList<CommitOp> ops,
-        Func<CommitOutcome, byte[]> serialize, DateTimeOffset now, CancellationToken cancellationToken)
+        Func<CommitOutcome, byte[]> serialize, DateTimeOffset now, CancellationToken cancellationToken, CommitScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(ops);
         ArgumentNullException.ThrowIfNull(serialize);
-        return await Transient.RetryAsync(() => CommitOnceAsync(db, accountId, deviceId, idempotencyKey, requestHash, ops, serialize, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return await Transient.RetryAsync(() => CommitOnceAsync(db, accountId, deviceId, idempotencyKey, requestHash, ops, serialize, now, scope, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<(CommitOutcome? Outcome, byte[]? Replay)> CommitOnceAsync(
         NpgsqlDataSource db, Guid accountId, Guid deviceId, byte[] idempotencyKey, byte[] requestHash, IReadOnlyList<CommitOp> ops,
-        Func<CommitOutcome, byte[]> serialize, DateTimeOffset now, CancellationToken cancellationToken)
+        Func<CommitOutcome, byte[]> serialize, DateTimeOffset now, CommitScope? scope, CancellationToken cancellationToken)
     {
         await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var run = new Run(c, tx, accountId, deviceId, now, cancellationToken);
+        var run = new Run(c, tx, accountId, deviceId, now, scope, cancellationToken);
 
         // One commit per account at a time: everything below sees a stable namespace.
         await using (var lockHead = run.Command("SELECT seq FROM namespace_heads WHERE account_id = @a FOR UPDATE"))
@@ -165,6 +177,7 @@ public static class NamespaceCommitter
         long seq = 0;
         for (var i = 0; i < ops.Count; i++)
         {
+            await run.CheckScopeAsync(ops[i]).ConfigureAwait(false);
             var (reason, conflictNode, positions) = ops[i] switch
             {
                 CreateFolderOp op => await run.CreateFolderAsync(op).ConfigureAwait(false),
@@ -212,8 +225,55 @@ public static class NamespaceCommitter
     private readonly record struct NodeRow(Guid NodeId, Guid? ParentId, short Kind, short KeyGeneration, long Seq, bool Deleted, Guid? TrashedBy, Guid? CurrentVersionId);
 
     /// <summary>One commit's transaction and the operations' SQL.</summary>
-    private sealed class Run(NpgsqlConnection c, NpgsqlTransaction tx, Guid account, Guid device, DateTimeOffset now, CancellationToken ct)
+    private sealed class Run(NpgsqlConnection c, NpgsqlTransaction tx, Guid account, Guid device, DateTimeOffset now, CommitScope? scope, CancellationToken ct)
     {
+        /// <summary>Whose versions these are: the editor through a share, else the owner.</summary>
+        private Guid Author => scope?.Author ?? account;
+
+        /// <summary>
+        /// Through a share, every node an operation touches must be inside the shared subtree, and the shared node's own
+        /// place (move, trash) and keys are the owner's. Commits to one account run one at a time, so this can't race.
+        /// </summary>
+        public async Task CheckScopeAsync(CommitOp op)
+        {
+            if (scope is null)
+            {
+                return;
+            }
+
+            var (nodes, places) = op switch
+            {
+                CreateFolderOp o => (Array.Empty<Guid>(), new[] { o.Place.ParentId }),
+                CreateFileOp o => ([], [o.Place.ParentId]),
+                UpdateFileOp o => ([o.NodeId], []),
+                MoveOp o => (new[] { o.NodeId }, new[] { o.Place.ParentId }),
+                DeleteOp o => ([o.NodeId], []),
+                UndeleteOp o => ([o.NodeId], o.NewPlace is { } p ? [p.ParentId] : []),
+                _ => throw new CommitForbiddenException("Only the owner re-keys or places shares."),
+            };
+            if (nodes.Contains(scope.Root) && op is not UpdateFileOp)
+            {
+                throw new CommitForbiddenException("The shared item itself can only be moved or trashed by its owner.");
+            }
+
+            foreach (var id in nodes.Concat(places))
+            {
+                await using var cmd = Command("""
+                    WITH RECURSIVE up(node_id, parent_id, kind) AS (
+                        SELECT node_id, parent_id, kind FROM nodes WHERE account_id = @a AND node_id = @n AND purged_at IS NULL
+                        UNION ALL
+                        SELECT p.node_id, p.parent_id, p.kind FROM nodes p JOIN up ON p.node_id = up.parent_id WHERE p.account_id = @a AND up.node_id <> @root)
+                    SELECT EXISTS (SELECT 1 FROM up WHERE node_id = @root) AND NOT EXISTS (SELECT 1 FROM up WHERE kind = 3)
+                    """);
+                cmd.Parameters.AddWithValue("n", id);
+                cmd.Parameters.AddWithValue("root", scope.Root);
+                if (await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)
+                {
+                    throw new CommitForbiddenException("That's outside the share.");
+                }
+            }
+        }
+
         public NpgsqlCommand Command(string sql)
         {
             var cmd = new NpgsqlCommand(sql, c, tx);
@@ -656,14 +716,15 @@ public static class NamespaceCommitter
             }
 
             byte[] authorKey;
-            await using (var key = Command("SELECT identity_ed25519_pub FROM accounts WHERE id = @a"))
+            await using (var key = Command("SELECT identity_ed25519_pub FROM accounts WHERE id = @author"))
             {
+                key.Parameters.AddWithValue("author", Author);
                 authorKey = (byte[])(await key.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
             }
 
             try
             {
-                VersionIntegrity.VerifySignature(authorKey, new VersionFields(nodeId, v.VersionId, new Hash256(v.ManifestHash), v.BaseVersionId, account), v.AuthorSig);
+                VersionIntegrity.VerifySignature(authorKey, new VersionFields(nodeId, v.VersionId, new Hash256(v.ManifestHash), v.BaseVersionId, Author), v.AuthorSig);
             }
             catch (InvalidDataException)
             {
@@ -699,8 +760,9 @@ public static class NamespaceCommitter
         /// </summary>
         private async Task<CommitConflictReason?> CheckUploadAsync(Guid nodeId, NewVersionSpec v, Guid upload)
         {
-            await using (var session = Command("SELECT node_id = @n AND version_id = @v, committed_at IS NULL AND expires_at > @now FROM upload_sessions WHERE account_id = @a AND upload_id = @u FOR UPDATE"))
+            await using (var session = Command("SELECT node_id = @n AND version_id = @v AND uploader_account_id IS NOT DISTINCT FROM @uploader, committed_at IS NULL AND expires_at > @now FROM upload_sessions WHERE account_id = @a AND upload_id = @u FOR UPDATE"))
             {
+                session.Parameters.Add(new NpgsqlParameter<Guid?>("uploader", scope?.Author) { NpgsqlDbType = NpgsqlDbType.Uuid });
                 session.Parameters.AddWithValue("n", nodeId);
                 session.Parameters.AddWithValue("v", v.VersionId);
                 session.Parameters.AddWithValue("now", now);
@@ -713,7 +775,7 @@ public static class NamespaceCommitter
 
                 if (!r.GetBoolean(0))
                 {
-                    throw new CommitRefusedException("The upload session belongs to another version.");
+                    throw new CommitRefusedException("The upload session belongs to another version, or to someone else.");
                 }
 
                 if (!r.GetBoolean(1))
@@ -774,9 +836,10 @@ public static class NamespaceCommitter
             await using (var cmd = Command("""
                 INSERT INTO versions (account_id, version_id, node_id, base_version_id, size_bytes, stored_bytes, manifest_hash, manifest_root, manifest_pages,
                                       version_mac, author_account_id, author_sig, device_id, key_generation, created_at, chunk_count, chunk_set_digest)
-                VALUES (@a, @v, @n, @base, @size, 0, @hash, @root, @pages, @mac, @a, @sig, @d, @g, @now, @count, @digest)
+                VALUES (@a, @v, @n, @base, @size, 0, @hash, @root, @pages, @mac, @author, @sig, @d, @g, @now, @count, @digest)
                 """))
             {
+                cmd.Parameters.AddWithValue("author", Author);
                 cmd.Parameters.AddWithValue("v", v.VersionId);
                 cmd.Parameters.AddWithValue("n", nodeId);
                 cmd.Parameters.Add(new NpgsqlParameter<Guid?>("base", v.BaseVersionId) { NpgsqlDbType = NpgsqlDbType.Uuid });

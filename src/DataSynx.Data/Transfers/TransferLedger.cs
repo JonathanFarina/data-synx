@@ -57,14 +57,16 @@ public static class TransferLedger
     /// <summary>
     /// Opens a session for one new version, or returns the open one for the same version and node (a retried call).
     /// </summary>
-    public static async Task<UploadSession> BeginAsync(NpgsqlDataSource db, Guid accountId, Guid? deviceId, Guid nodeId, Guid versionId, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    public static async Task<UploadSession> BeginAsync(
+        NpgsqlDataSource db, Guid accountId, Guid? deviceId, Guid nodeId, Guid versionId, DateTimeOffset expiresAt, CancellationToken cancellationToken, Guid? editor = null, Guid? shareId = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         await using var cmd = db.CreateCommand("""
-            INSERT INTO upload_sessions (account_id, upload_id, node_id, version_id, device_id, expires_at)
-            VALUES (@a, @u, @n, @v, @d, @exp)
+            INSERT INTO upload_sessions (account_id, upload_id, node_id, version_id, device_id, expires_at, uploader_account_id, share_id)
+            VALUES (@a, @u, @n, @v, @d, @exp, @editor, @share)
             ON CONFLICT (account_id, version_id) DO UPDATE SET expires_at = greatest(upload_sessions.expires_at, EXCLUDED.expires_at)
                 WHERE upload_sessions.node_id = EXCLUDED.node_id AND upload_sessions.committed_at IS NULL
+                  AND upload_sessions.uploader_account_id IS NOT DISTINCT FROM EXCLUDED.uploader_account_id
             RETURNING upload_id, node_id, version_id, expires_at, committed_at
             """);
         cmd.Parameters.AddWithValue("a", accountId);
@@ -73,10 +75,29 @@ public static class TransferLedger
         cmd.Parameters.AddWithValue("v", versionId);
         cmd.Parameters.Add(new NpgsqlParameter<Guid?>("d", deviceId) { NpgsqlDbType = NpgsqlDbType.Uuid });
         cmd.Parameters.AddWithValue("exp", expiresAt);
+        cmd.Parameters.Add(new NpgsqlParameter<Guid?>("editor", editor) { NpgsqlDbType = NpgsqlDbType.Uuid });
+        cmd.Parameters.Add(new NpgsqlParameter<Guid?>("share", shareId) { NpgsqlDbType = NpgsqlDbType.Uuid });
         await using var r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await r.ReadAsync(cancellationToken).ConfigureAwait(false)
             ? ReadSession(r)
             : throw new TransferRefusedException(TransferRefusal.Conflict, "This version already has an upload session (for another file, or already committed).");
+    }
+
+    /// <summary>
+    /// Whose account an upload session is in, for the caller: their own sessions, and those they started as an editor
+    /// through a share (with that share's ID, to check again). Null if the caller has no such session.
+    /// </summary>
+    public static async Task<(Guid Account, Guid? ShareId)?> SessionHolderAsync(NpgsqlDataSource db, Guid caller, Guid uploadId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        await using var cmd = db.CreateCommand("""
+            SELECT account_id, share_id FROM upload_sessions
+            WHERE upload_id = @u AND ((account_id = @me AND uploader_account_id IS NULL) OR uploader_account_id = @me)
+            """);
+        cmd.Parameters.AddWithValue("u", uploadId);
+        cmd.Parameters.AddWithValue("me", caller);
+        await using var r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await r.ReadAsync(cancellationToken).ConfigureAwait(false) ? (r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1)) : null;
     }
 
     /// <summary>The session, if it's open (not committed, not expired) in this account.</summary>

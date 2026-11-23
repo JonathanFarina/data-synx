@@ -113,7 +113,8 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<CommitResponse> Commit(CommitRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = (await AccessAsync(request.Scope, context, write: true).ConfigureAwait(false)).Owner;
+        var access = await AccessAsync(request.Scope, context, write: true).ConfigureAwait(false);
+        var account = access.Owner;
         var claims = AccessTokenAuthenticationHandler.Claims(context);
         if (request.IdempotencyKey.Length != 16)
         {
@@ -144,8 +145,13 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
         {
             var (outcome, replay) = await NamespaceCommitter.CommitAsync(
                 db, account, claims.DeviceId, request.IdempotencyKey.ToByteArray(), Sha256.Hash(request.ToByteArray()).AsSpan().ToArray(), ops,
-                o => ToProto(o).ToByteArray(), time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false);
+                o => ToProto(o).ToByteArray(), time.GetUtcNow(), context.CancellationToken,
+                access.Root is { } root ? new CommitScope(root, claims.AccountId) : null).ConfigureAwait(false);
             return replay is not null ? CommitResponse.Parser.ParseFrom(replay) : ToProto(outcome!);
+        }
+        catch (CommitForbiddenException e)
+        {
+            throw new RpcException(new Status(StatusCode.PermissionDenied, e.Message));
         }
         catch (CommitRefusedException e)
         {
@@ -305,6 +311,9 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
 
         // Subscribe before looking at the heads, so a change in between is never missed.
         using var subscription = notifier.Subscribe(claims.AccountId, [claims.AccountId, .. watched.Where(w => w.Access is not null).Select(w => w.Access!.Owner)]);
+        // Each live scope remembers the head position it was last told about, so a late or repeated notification for a
+        // position the device already knows of signals nothing.
+        var live = new List<(NamespaceScope Scope, NamespaceAccess Access, long Known)>();
         foreach (var (scope, access, cursor) in watched)
         {
             if (access is null)
@@ -319,9 +328,10 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             {
                 await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
             }
+
+            live.Add((scope, access, head.Seq));
         }
 
-        var live = watched.Where(w => w.Access is not null).Select(w => (w.Scope, Access: w.Access!)).ToList();
         var ends = time.GetUtcNow() + MaxWatchLifetime;
         var nextShareCheck = time.GetUtcNow() + ShareRecheckInterval;
         while (!context.CancellationToken.IsCancellationRequested)
@@ -349,7 +359,7 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
 
             for (var i = live.Count - 1; recheck && i >= 0; i--)
             {
-                var (scope, access) = live[i];
+                var (scope, access, _) = live[i];
                 if (access.ShareId is { } share && await ShareScopes.ResolveAsync(db, claims.AccountId, share, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false) is null)
                 {
                     live.RemoveAt(i);
@@ -357,11 +367,20 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
                 }
             }
 
-            foreach (var (scope, access) in live)
+            foreach (var owner in changed)
             {
-                if (changed.Contains(access.Owner))
+                if (!live.Any(w => w.Access.Owner == owner) || await NamespaceReader.HeadAsync(db, owner, context.CancellationToken).ConfigureAwait(false) is not { } head)
                 {
-                    await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                for (var i = 0; i < live.Count; i++)
+                {
+                    if (live[i].Access.Owner == owner && head.Seq > live[i].Known)
+                    {
+                        live[i] = live[i] with { Known = head.Seq };
+                        await responseStream.WriteAsync(new ChangeSignal { Scope = live[i].Scope }, context.CancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -475,7 +494,7 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
 
     /// <summary>
     /// What a call may reach (F-6.3): the caller's own namespace, or a share the caller holds, checked on every call (it
-    /// must be theirs, active and unexpired). Writes through a share arrive with editor writes (F-6.4).
+    /// must be theirs, active and unexpired). Writing through a share needs the Editor role (F-6.4).
     /// </summary>
     private async Task<NamespaceAccess> AccessAsync(NamespaceScope? scope, ServerCallContext context, bool write = false)
     {
@@ -488,8 +507,8 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
         var shareId = Uuid(scope.ShareId, 0, "scope.share_id");
         var access = await ShareScopes.ResolveAsync(db, caller, shareId, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false)
             ?? throw new RpcException(new Status(StatusCode.PermissionDenied, "No access through that share: it isn't yours, or it has ended."));
-        return write
-            ? throw new RpcException(new Status(StatusCode.Unimplemented, "Writes through a share arrive with editor writes (F-6.4)."))
+        return write && access.Role != ScopeRole.Editor
+            ? throw new RpcException(new Status(StatusCode.PermissionDenied, "You can view this share but not change it."))
             : access;
     }
 

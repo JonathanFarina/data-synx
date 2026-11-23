@@ -54,6 +54,9 @@
  ],
  "links": [
   {
+   "metadataName": "Holiday photos",
+   "metadataKind": 1,
+   "sealedMetadata": "01c0cddae7f4010e1b2835424f7f3151340b6de723b48d8c7f24eb48e0744f1d9b09ea8ec5ea50304677c6e4ce21f2995d377f378ec07caf3bf778473d",
    "label": "no-password",
    "secret": "808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613",
    "fragment": "gI2ap7TBztvo9QIPHCk2Q1BdaneEkZ6ruMXS3-z5BhM",
@@ -70,6 +73,9 @@
    "wrappedNodeKey": "01b0bdcad7e4f1fe0b1825323fee0d158fef52bf5901835ba19dcd5992933eecc24149156a39596c771ba86229cf705c8cc671aa4f497cf4893dac9a7e"
   },
   {
+   "metadataName": "Report été.pdf",
+   "metadataKind": 2,
+   "sealedMetadata": "01c1cedbe8f5020f1c2936435038a9f257a5437f922a5872fb4f6af579135e2dcc5af58018a04aa0ec8bf904ceae22ff1464ac6ceb64205ef55dacf56f",
    "label": "password",
    "secret": "818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714",
    "fragment": "gY6bqLXCz9zp9gMQHSo3RFFea3iFkp-sucbT4O36BxQ",

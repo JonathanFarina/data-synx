@@ -34,6 +34,11 @@ service SharingService {
 
   // Completes a pending invite once the invitee has an account (ListShares shows their account ID).
   rpc CompletePendingShare(CompletePendingShareRequest) returns (CompletePendingShareResponse);
+
+  // Every grant (of any status) on the shared node, the nodes above it, and the nodes inside it, so a client can check
+  // for itself that each version's author was given the right to write it (F-6.4, encryption.md §4.5). For the share's
+  // recipient while it is active, and for the owner.
+  rpc ListShareGrants(ListShareGrantsRequest) returns (ListShareGrantsResponse);
 }
 
 enum ShareRole {
@@ -163,4 +168,18 @@ message CompletePendingShareRequest {
 
 message CompletePendingShareResponse {
   Share share = 1;
+}
+
+message ListShareGrantsRequest {
+  bytes share_id = 1;
+}
+
+message ShareGrantRecord {
+  bytes grant = 1;       // Share grant v1 (121 bytes)
+  bytes signature = 2;   // by the granter's identity key
+  ShareStatus status = 3;
+}
+
+message ListShareGrantsResponse {
+  repeated ShareGrantRecord grants = 1;   // at most 10,000
 }

@@ -353,6 +353,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - Placing a mount under `Shared with me` is the client's choice of parent, made in F-6.5.
 - [ ] **F-6.4 Editor writes** · deps: F-6.3, F-4.3
   - Commits into the owner's namespace, charged to the owner's quota, author-signed. Viewer writes are rejected. Clients reject versions whose author lacked edit rights.
+  - *Status (Session 39):* built and tested (not ticked; waits for the batch run):
+    - **Server:** editor commits and uploads through a share stay inside it, are signed as the editor and are charged to the owner (migration 0022). Viewers are refused.
+    - **Clients:** `ListShareGrants` lets a client fetch a share's grants, and `EditRights` checks an author's chain of grants. The agent applies it to every version in F-6.5.
+    - **Mutation-checked:** 18 of 18 caught (one after adding a check that the owner can't commit an editor's upload).
 - [ ] **F-6.5 Agent sharing support** · deps: F-6.3, F-5.13
   - Syncs mounts. Viewer mounts are read-only on disk. A local edit in a viewer mount is saved as a copy in the user's own space, with a notification. Permission changes apply live.
 - [ ] **F-6.6 Revocation & re-key** · deps: F-6.3

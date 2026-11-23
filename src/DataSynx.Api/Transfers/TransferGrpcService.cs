@@ -32,11 +32,11 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
     public override async Task<BeginUploadResponse> BeginUpload(BeginUploadRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = await UploaderAsync(request.Scope, context).ConfigureAwait(false);
+        var (account, editor, shareId) = await UploaderAsync(request.Scope, context).ConfigureAwait(false);
         var store = await Run(() => transfers.WriteStoreAsync(account, context.CancellationToken)).ConfigureAwait(false);
         var now = time.GetUtcNow();
         var session = await Run(() => TransferLedger.BeginAsync(
-            db, account, AccessTokenAuthenticationHandler.Claims(context).DeviceId, Uuid(request.NodeId, "node_id"), Uuid(request.VersionId, "version_id"), now + SessionTtl, context.CancellationToken)).ConfigureAwait(false);
+            db, account, AccessTokenAuthenticationHandler.Claims(context).DeviceId, Uuid(request.NodeId, "node_id"), Uuid(request.VersionId, "version_id"), now + SessionTtl, context.CancellationToken, editor, shareId)).ConfigureAwait(false);
         return new BeginUploadResponse
         {
             UploadId = Id(session.UploadId),
@@ -49,7 +49,7 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
     public override async Task<PrepareUploadResponse> PrepareUpload(PrepareUploadRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = await UploaderAsync(null, context).ConfigureAwait(false);
+        var account = await SessionAccountAsync(request.UploadId, context).ConfigureAwait(false);
         var ct = context.CancellationToken;
         if (request.ChunkIds.Count > MaxChunkIds || request.Packs.Count > MaxPlans || request.ManifestPages.Count > MaxPlans)
         {
@@ -130,7 +130,7 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
     public override async Task<ConfirmPackResponse> ConfirmPack(ConfirmPackRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = await UploaderAsync(null, context).ConfigureAwait(false);
+        var account = await SessionAccountAsync(request.UploadId, context).ConfigureAwait(false);
         var ct = context.CancellationToken;
         var now = time.GetUtcNow();
         var session = await Run(() => TransferLedger.OpenSessionAsync(db, account, Uuid(request.UploadId, "upload_id"), now, ct)).ConfigureAwait(false);
@@ -213,15 +213,51 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
 
     // ---- Helpers ----
 
-    /// <summary>The caller, if they may upload: own namespace (writes through shares arrive with F-6.4), verified email, not suspended.</summary>
-    private async Task<Guid> UploaderAsync(NamespaceScope? scope, ServerCallContext context)
+    /// <summary>
+    /// Where the caller may upload: their own account, or through a share as its editor (F-6.4), into the owner's account.
+    /// The uploader needs a verified address and an active account, and so does the owner whose storage it uses.
+    /// </summary>
+    private async Task<(Guid Account, Guid? Editor, Guid? ShareId)> UploaderAsync(NamespaceScope? scope, ServerCallContext context)
     {
-        var account = scope is { ShareId.Length: > 0 }
-            ? throw new RpcException(new Status(StatusCode.Unimplemented, "Writes through a share arrive with editor writes (F-6.4)."))
-            : AccessTokenAuthenticationHandler.Claims(context).AccountId;
-        return await registration.MayUploadAsync(account, context.CancellationToken).ConfigureAwait(false)
-            ? account
+        var caller = AccessTokenAuthenticationHandler.Claims(context).AccountId;
+        var (account, editor, shareId) = (caller, (Guid?)null, (Guid?)null);
+        if (scope is { ShareId.Length: > 0 })
+        {
+            var access = await ReaderAsync(scope, context).ConfigureAwait(false);
+            if (access.Role != ScopeRole.Editor)
+            {
+                throw new RpcException(new Status(StatusCode.PermissionDenied, "You can view this share but not change it."));
+            }
+
+            (account, editor, shareId) = (access.Owner, caller, access.ShareId);
+        }
+
+        return await registration.MayUploadAsync(caller, context.CancellationToken).ConfigureAwait(false)
+            && (editor is null || await registration.MayUploadAsync(account, context.CancellationToken).ConfigureAwait(false))
+            ? (account, editor, shareId)
             : throw new RpcException(new Status(StatusCode.FailedPrecondition, "Verify your email address before uploading."));
+    }
+
+    /// <summary>The account an upload session is in, if it's the caller's to continue (a share it went through must still allow it).</summary>
+    private async Task<Guid> SessionAccountAsync(ByteString uploadId, ServerCallContext context)
+    {
+        var caller = AccessTokenAuthenticationHandler.Claims(context).AccountId;
+        var holder = await TransferLedger.SessionHolderAsync(db, caller, Uuid(uploadId, "upload_id"), context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.NotFound, "No such upload session."));
+        if (holder.ShareId is { } share)
+        {
+            var access = await ShareScopes.ResolveAsync(db, caller, share, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false);
+            if (access is not { Role: ScopeRole.Editor })
+            {
+                throw new RpcException(new Status(StatusCode.PermissionDenied, "The share this upload goes through no longer lets you change it."));
+            }
+        }
+        else if (!await registration.MayUploadAsync(caller, context.CancellationToken).ConfigureAwait(false))
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "Verify your email address before uploading."));
+        }
+
+        return holder.Account;
     }
 
     /// <summary>What the caller may read: their own namespace, or a share they hold (checked on every call, F-6.3).</summary>

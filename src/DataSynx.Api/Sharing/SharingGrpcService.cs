@@ -293,6 +293,66 @@ public sealed class SharingGrpcService(NpgsqlDataSource db, RateLimiter limits, 
         return new CompletePendingShareResponse { Share = (await ReadAsync(caller, "s.share_id = @id", [("id", shareId)], ct).ConfigureAwait(false))[0].Share };
     }
 
+    /// <summary>Most grants <see cref="ListShareGrants"/> returns.</summary>
+    public const int MaxGrantsListed = 10_000;
+
+    /// <inheritdoc />
+    public override async Task<ListShareGrantsResponse> ListShareGrants(ListShareGrantsRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var caller = AccessTokenAuthenticationHandler.Claims(context).AccountId;
+        var shareId = Ids.Parse(request.ShareId, "share_id");
+        Guid owner, root;
+        await using (var who = db.CreateCommand("""
+            SELECT owner_account_id, node_id FROM shares WHERE share_id = @s
+              AND (owner_account_id = @me OR (recipient_account_id = @me AND status = 3 AND (expires_at IS NULL OR expires_at > @now)))
+            """))
+        {
+            who.Parameters.AddWithValue("s", shareId);
+            who.Parameters.AddWithValue("me", caller);
+            who.Parameters.AddWithValue("now", time.GetUtcNow());
+            await using var r = await who.ExecuteReaderAsync(context.CancellationToken).ConfigureAwait(false);
+            if (!await r.ReadAsync(context.CancellationToken).ConfigureAwait(false))
+            {
+                throw new RpcException(new Status(StatusCode.PermissionDenied, "No access through that share."));
+            }
+
+            (owner, root) = (r.GetGuid(0), r.GetGuid(1));
+        }
+
+        await using var cmd = db.CreateCommand($"""
+            WITH RECURSIVE up(node_id, parent_id) AS (
+                SELECT node_id, parent_id FROM nodes WHERE account_id = @a AND node_id = @root
+                UNION ALL
+                SELECT p.node_id, p.parent_id FROM nodes p JOIN up ON p.node_id = up.parent_id WHERE p.account_id = @a),
+            sub(node_id) AS (
+                SELECT node_id FROM nodes WHERE account_id = @a AND node_id = @root
+                UNION ALL
+                SELECT c.node_id FROM nodes c JOIN sub ON c.parent_id = sub.node_id WHERE c.account_id = @a AND c.kind <> 3)
+            SELECT grant_bytes, grant_signature, status, expires_at FROM shares
+            WHERE owner_account_id = @a AND grant_bytes IS NOT NULL AND (node_id IN (SELECT node_id FROM up) OR node_id IN (SELECT node_id FROM sub))
+            ORDER BY created_at, share_id LIMIT {MaxGrantsListed}
+            """);
+        cmd.Parameters.AddWithValue("a", owner);
+        cmd.Parameters.AddWithValue("root", root);
+        var now = time.GetUtcNow();
+        var response = new ListShareGrantsResponse();
+        await using var rd = await cmd.ExecuteReaderAsync(context.CancellationToken).ConfigureAwait(false);
+        while (await rd.ReadAsync(context.CancellationToken).ConfigureAwait(false))
+        {
+            var status = rd.GetInt16(2);
+            DateTimeOffset? expires = rd.IsDBNull(3) ? null : rd.GetFieldValue<DateTimeOffset>(3);
+            response.Grants.Add(new ShareGrantRecord
+            {
+                Grant = ByteString.CopyFrom((byte[])rd[0]),
+                Signature = ByteString.CopyFrom((byte[])rd[1]),
+                Status = status is Pending or Active && expires <= now ? ShareStatus.Expired : (ShareStatus)status,
+            });
+        }
+
+        return response;
+    }
+
     // ---- Checks ----
 
     /// <summary>What a new grant may give: everything for the owner; no more than the parent share for a re-share.</summary>

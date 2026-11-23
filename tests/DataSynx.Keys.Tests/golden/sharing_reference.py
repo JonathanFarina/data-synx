@@ -16,6 +16,9 @@ Safety number v1: see safety_number() below.
 Public link: S (32 bytes, URL fragment base64url); with a password S' = HKDF(S || Argon2id(pw, salt, 32), "dsx/link/password/v1" || 0 || linkId)
   LinkKEK = HKDF(S', "dsx/link/kek/v1" || 0 || linkId); LinkAuth = HKDF(S', "dsx/link/auth/v1" || 0 || linkId); verifier = SHA-256(LinkAuth)
   wrapped node key = key wrap v1 (purpose 8 NodeByLink, subject nodeId, generation, wrapper linkId)
+Link metadata v1 (F-6.7): what a link points at, for the viewer (the name lives under the parent's key, outside the link).
+  key = HKDF(S', "dsx/link/meta/v1" || 0 || linkId); plaintext = kind (1 folder, 2 file) || UTF-8 NFC name || 0x80 || zeros to a multiple of 32
+  sealed = 1 || nonce || AES-256-GCM(key, plaintext, AAD = 1 || "dsx/link/meta/v1\0" || linkId || nodeId)
 """
 import base64, hashlib, json, struct, uuid
 from argon2.low_level import hash_secret_raw, Type
@@ -77,7 +80,13 @@ for i, (label, password) in enumerate([("no-password", None), ("password", "corr
     kek = hkdf(root, "dsx/link/kek/v1", lid)
     auth = hkdf(root, "dsx/link/auth/v1", lid)
     node_key = seq(0xa0 + i, 32)
-    links.append(dict(label=label, secret=S.hex(), fragment=base64.urlsafe_b64encode(S).rstrip(b"=").decode(), linkId=link_id,
+    meta_name, meta_kind = ["Holiday photos", "Report \u00e9t\u00e9.pdf"][i], [1, 2][i]
+    name_bytes = meta_name.encode()
+    meta_plain = bytes([meta_kind]) + name_bytes + b"\x80" + bytes((32 - (len(name_bytes) + 2) % 32) % 32)
+    meta_nonce = seq(0xc0 + i, 12)
+    meta_aad = bytes([1]) + b"dsx/link/meta/v1\x00" + lid + gid(node_id)
+    sealed_meta = bytes([1]) + meta_nonce + AESGCM(hkdf(root, "dsx/link/meta/v1", lid)).encrypt(meta_nonce, meta_plain, meta_aad)
+    links.append(dict(metadataName=meta_name, metadataKind=meta_kind, sealedMetadata=sealed_meta.hex(), label=label, secret=S.hex(), fragment=base64.urlsafe_b64encode(S).rstrip(b"=").decode(), linkId=link_id,
                       nodeId=node_id, generation=1, password=password, salt=salt.hex() if salt else None,
                       memoryKiB=64 * 1024 if password else None, iterations=2 if password else None,
                       linkAuth=auth.hex(), verifier=hashlib.sha256(auth).hexdigest(), nodeKey=node_key.hex(),

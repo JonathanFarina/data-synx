@@ -359,6 +359,8 @@ column upload_sessions.device_id uuid
 column upload_sessions.created_at timestamp with time zone not null default now()
 column upload_sessions.expires_at timestamp with time zone not null
 column upload_sessions.committed_at timestamp with time zone
+column upload_sessions.uploader_account_id uuid
+column upload_sessions.share_id uuid
 column usage_current.account_id uuid not null
 column usage_current.logical_bytes bigint not null default 0
 column usage_current.physical_bytes bigint not null default 0
@@ -859,6 +861,7 @@ constraint upload_session_chunks.upload_session_chunks_upload_id_not_null NOT NU
 constraint upload_sessions.upload_sessions_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 constraint upload_sessions.upload_sessions_account_id_not_null NOT NULL account_id
 constraint upload_sessions.upload_sessions_account_id_version_id_key UNIQUE (account_id, version_id)
+constraint upload_sessions.upload_sessions_check CHECK ((uploader_account_id IS NULL) = (share_id IS NULL))
 constraint upload_sessions.upload_sessions_created_at_not_null NOT NULL created_at
 constraint upload_sessions.upload_sessions_expires_at_not_null NOT NULL expires_at
 constraint upload_sessions.upload_sessions_node_id_not_null NOT NULL node_id
@@ -1003,6 +1006,7 @@ index CREATE UNIQUE INDEX stores_pkey ON public.stores USING btree (id)
 index CREATE UNIQUE INDEX tiers_pkey ON public.tiers USING btree (id)
 index CREATE UNIQUE INDEX upload_session_chunks_pkey ON public.upload_session_chunks USING btree (account_id, upload_id, chunk_id)
 index CREATE UNIQUE INDEX upload_sessions_account_id_version_id_key ON public.upload_sessions USING btree (account_id, version_id)
+index CREATE INDEX upload_sessions_by_uploader ON public.upload_sessions USING btree (upload_id, uploader_account_id) WHERE (uploader_account_id IS NOT NULL)
 index CREATE INDEX upload_sessions_committed ON public.upload_sessions USING btree (committed_at) WHERE (committed_at IS NOT NULL)
 index CREATE INDEX upload_sessions_expiry ON public.upload_sessions USING btree (expires_at) WHERE (committed_at IS NULL)
 index CREATE UNIQUE INDEX upload_sessions_pkey ON public.upload_sessions USING btree (account_id, upload_id)

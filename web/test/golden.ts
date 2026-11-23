@@ -5,7 +5,7 @@ import { equal, fromBase64Url, fromHex, guidBytes, toBase64Url, toHex } from "..
 import { hkdf } from "../src/formats/crypto.js";
 import { openEnvelope } from "../src/formats/envelope.js";
 import { chunkKey, fileKeys, folderKeys, unwrapKey, WrapPurpose } from "../src/formats/keys.js";
-import { linkKeys, linkVerifier, openLinkedNodeKey, parseFragment } from "../src/formats/links.js";
+import { linkKeys, linkVerifier, openLinkedNodeKey, openLinkMetadata, parseFragment } from "../src/formats/links.js";
 import { openManifest, openManifestPage } from "../src/formats/manifest.js";
 import { openName } from "../src/formats/names.js";
 
@@ -133,6 +133,9 @@ export function cases(v: Vectors): [string, () => Promise<void>][] {
       const keys = await linkKeys(secret, id, l.password ?? undefined, params);
       check(toHex(keys.linkAuth) === l.linkAuth && toHex(await linkVerifier(keys.linkAuth)) === l.verifier, "LinkAuth and verifier");
       check(toHex(await openLinkedNodeKey(keys.linkKek, fromHex(l.wrappedNodeKey), guidBytes(l.nodeId), l.generation, id)) === l.nodeKey, "node key");
+      const meta = await openLinkMetadata(keys.metaKey, fromHex(l.sealedMetadata), id, guidBytes(l.nodeId));
+      check(meta.name === l.metadataName && meta.folder === (l.metadataKind === 1), "metadata");
+      await rejects(() => openLinkMetadata(keys.metaKey, fromHex(l.sealedMetadata), id, id), "metadata for another node");
       if (l.password) {
         const wrong = await linkKeys(secret, id, l.password + "!", params);
         await rejects(() => openLinkedNodeKey(wrong.linkKek, fromHex(l.wrappedNodeKey), guidBytes(l.nodeId), l.generation, id), "a wrong password");
