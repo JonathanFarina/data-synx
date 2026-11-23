@@ -816,3 +816,7 @@ Newest entry at the bottom. Template:
   - **The gap:** B lost 6 files. The guard's figures ("100 of 104" with 6 recent) showed the very first round had sent 6 deletes while the rest were still happening. That was legitimately under the floor on its own; the 5-minute window only catches later slices.
   - **Fix:** while running, a plan with remote deletes waits for the folder to stay quiet for `DeleteQuietPeriod` (2 s). If the watcher reports more changes, the round plans again first.
   - **Test:** a running engine with 60 deletions trickled over about a second; the guard is asked once with all 60, and nothing reaches the server. Its mutant is caught.
+- **Fifth M1 run (45189376289): passed.** Every check passed, with 104 files identical on both devices; the mass delete was held with nothing deleted on B, and the bucket was cleaned.
+- **CI run 45191070326** (commit a8d5680) passed on Linux, macOS and Windows: **F-5.13 is ticked, Phase 5 is closed, and M1 is reached** (one machine, D-52).
+
+**Next:** Phase 6 (sharing and public links), starting with F-6.1 (identity key directory, pinning and fingerprints).

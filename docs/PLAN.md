@@ -26,6 +26,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
+  - **Reached 2026-11-23** (D-52): two agents on one CI machine, with a deployed server and real S3, M1 run 45189376289. A two-machine run over the internet waits for a staging server ([runbook](runbooks/m1-run.md)).
 - **M2 — Sharing works:** Phases 6–7. Users share with each other with permissions, and public links open in a browser.
 - **M3 — Installable apps:** Phase 8. Signed, auto-updating macOS and Windows apps.
 - **M4 — v1.0:** Phase 9.
@@ -283,7 +284,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Token:** every call must carry the per-boot token in `x-dsx-agent-token`, made at start, kept in the user's secret store, and compared in constant time.
     - **`AgentControl`** holds what the API shows, which the sync engine publishes to; `IpcEndpoint.Connect` is the UI's client.
     - Proven on Linux, macOS and Windows in CI run 45083020256 (Session 39).
-- [ ] **F-5.13 Multi-device E2E suite** · deps: F-5.9
+- [x] **F-5.13 Multi-device E2E suite** · deps: F-5.9
   - Concurrent edits, rename storms, deletes, offline, crash-kill, clock skew, 50 GB nightly, latency targets (G4.4).
   - **→ M1** once this passes against a deployed staging server and real cloud storage.
   - *Status (Session 39):* the engine and the suite are built and pass on Linux (not ticked):
@@ -294,7 +295,12 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Suite:** `SignInTests.Sync.cs` with 13 scenarios, including small-edit latency at p50 0.23 s and p95 0.25 s. `RemoteFetcherTests` and `RemoteKeyringTests` add unit tests.
     - **Mutation-checked:** 25 of 27 caught. Two are equivalent: the commit's per-node reconcile (the round's closing merge-base step does the same), and the pre-download disk check (the check before the swap catches it).
     - **Large transfer (D-51):** 1 GB between two devices instead of 50 GB, run in every full check and in CI (43 s locally).
-    - **Still to do:** the M1 run, done in GitHub Actions (D-52): `.github/workflows/m1.yml` with `scripts/m1/m1-ci.sh` (server, two agents, real S3 through OIDC, the runbook's checks automated).
+    - **M1 run (D-52):** `.github/workflows/m1.yml` with `scripts/m1/m1-ci.sh` (server, two agents, real S3 through OIDC). It passed in run 45189376289 (Session 39):
+      - every runbook check, including 1 GB intact, a conflict, offline catch-up, kill and resume, and a held mass delete;
+      - 104 files identical on both devices.
+
+      The four runs before it found and fixed: the local API taking Kestrel settings from the environment, a pipe connect without a timeout, deletes slipping past the mass-delete guard in slices (5-minute window, plus a 2-second quiet period while running), and two script issues.
+    - Proven on Linux, macOS and Windows in CI run 45191070326 (Session 39).
 - [x] **F-5.14 Headless agent host** · deps: F-5.12, F-5.13
   - `datasynx-agent` signs in (password, MFA), keeps the session (`SessionStore`, refreshed access tokens, rotated refresh token), runs the engine and the local API on a chosen folder, and signs out. This is what runs on each machine for the M1 run.
   - *Status (Session 39):* built; proven on Linux where it can be (not ticked):
