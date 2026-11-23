@@ -143,4 +143,74 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
         control.SetBandwidthLimits(request.UploadBytesPerSecond, request.DownloadBytesPerSecond);
         return Task.FromResult(new SetBandwidthLimitsResponse());
     }
+
+    /// <inheritdoc />
+    public override Task<ListSharesResponse> ListShares(ListSharesRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Shares().ListAsync(context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override async Task<AcceptShareResponse> AcceptShare(AcceptShareRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var id = ShareId(request.ShareId);
+        return new AcceptShareResponse { MountPath = await Shares().AcceptAsync(id, request.Name, context.CancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc />
+    public override async Task<DeclineShareResponse> DeclineShare(DeclineShareRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var id = ShareId(request.ShareId);
+        await Shares().DeclineAsync(id, context.CancellationToken).ConfigureAwait(false);
+        return new DeclineShareResponse();
+    }
+
+    /// <inheritdoc />
+    public override async Task<TrustNewKeysResponse> TrustNewKeys(TrustNewKeysRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var id = ShareId(request.ShareId);
+        return new TrustNewKeysResponse { SafetyNumber = await Shares().TrustNewKeysAsync(id, context.CancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc />
+    public override Task<ShareFolderResponse> ShareFolder(ShareFolderRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        if (request.Path.Length == 0 || request.Email.Length == 0)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Give the folder's path and the address to share it with."));
+        }
+
+        return Shares().ShareFolderAsync(request.Path, request.Email, request.CanEdit, request.CanReshare, request.ExpiresUnixSeconds, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<ListOwnedSharesResponse> ListOwnedShares(ListOwnedSharesRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Shares().ListOwnedAsync(context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<RevokeShareResponse> RevokeShare(RevokeShareRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var id = ShareId(request.ShareId);
+        return Shares().RevokeAsync(id, context.CancellationToken);
+    }
+
+    private Sharing.ShareActions Shares() =>
+        control.Shares ?? throw new RpcException(new Status(StatusCode.Unavailable, "Sharing isn't available until the agent has started."));
+
+    private static Guid ShareId(Google.Protobuf.ByteString id) =>
+        id.Length == 16 ? new Guid(id.Span, bigEndian: true) : throw new RpcException(new Status(StatusCode.InvalidArgument, "A share ID is 16 bytes."));
 }

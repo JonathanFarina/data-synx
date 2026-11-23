@@ -165,6 +165,22 @@ export class Writer {
     return this.uint(field, v ? 1 : 0);
   }
 
+  /** A field with presence (proto3 <c>optional</c>): written even when it holds a zero value. */
+  present(field: number, v: number | bigint | boolean | string): this {
+    if (typeof v === "string") {
+      const b = utf8.encode(v);
+      this.key(field, 2);
+      this.varint(BigInt(b.length));
+      for (const x of b) {
+        this.parts.push(x);
+      }
+    } else {
+      this.key(field, 0);
+      this.varint(BigInt(typeof v === "boolean" ? (v ? 1 : 0) : v));
+    }
+    return this;
+  }
+
   message(field: number, w: Writer | null): this {
     if (w) {
       const inner = w.finish();

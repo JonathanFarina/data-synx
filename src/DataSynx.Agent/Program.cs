@@ -134,6 +134,32 @@ internal static class AgentCli
                         var status = await client.GetStatusAsync(new GetStatusRequest(), cancellationToken: cancel.Token).ConfigureAwait(false);
                         await output.WriteLineAsync($"{status.State}: {status.FilesPending} files pending, {status.Conflicts} conflicts, {status.Unsyncable} can't sync" +
                             (status.Error.Length > 0 ? $" ({status.Error})" : string.Empty)).ConfigureAwait(false);
+                        foreach (var m in status.Mounts)
+                        {
+                            await output.WriteLineAsync($"  {m.Path} — shared by {m.OwnerEmail}{(m.ReadOnly ? ", view only" : string.Empty)}: {m.State}").ConfigureAwait(false);
+                        }
+
+                        foreach (var n in status.Notices)
+                        {
+                            await output.WriteLineAsync($"  ! {n}").ConfigureAwait(false);
+                        }
+                    }
+
+                    return 0;
+                }
+
+                case "shares":
+                case "accept":
+                case "decline":
+                case "trust-keys":
+                case "share":
+                case "shared":
+                case "revoke":
+                {
+                    var (client, channel) = IpcEndpoint.Connect(IpcAddress.ForCurrentUser(data), secrets);
+                    using (channel)
+                    {
+                        await SharesAsync(args[0], options, client, output, cancel.Token).ConfigureAwait(false);
                     }
 
                     return 0;
@@ -174,9 +200,9 @@ internal static class AgentCli
                     return 2;
             }
         }
-        catch (Exception e) when (e is SignInFailedException or ArgumentException or InvalidOperationException or Grpc.Core.RpcException or DataSynx.Sync.Local.SyncRootMissingException or UriFormatException)
+        catch (Exception e) when (e is SignInFailedException or ArgumentException or InvalidOperationException or Grpc.Core.RpcException or DataSynx.Sync.Local.SyncRootMissingException or UriFormatException or FormatException)
         {
-            await error.WriteLineAsync(e.Message).ConfigureAwait(false);
+            await error.WriteLineAsync(e is Grpc.Core.RpcException r && r.Status.Detail.Length > 0 ? r.Status.Detail : e.Message).ConfigureAwait(false);
             return 1;
         }
         catch (OperationCanceledException)
@@ -191,8 +217,93 @@ internal static class AgentCli
         datasynx-agent signin --server <url> --email <email> [--name <device name>] [--data <dir>]
         datasynx-agent run --folder <path> [--data <dir>]
         datasynx-agent status [--data <dir>]
+        datasynx-agent shares [--data <dir>]
+        datasynx-agent accept --share <id> [--name <folder name>] [--data <dir>]
+        datasynx-agent decline --share <id> [--data <dir>]
+        datasynx-agent trust-keys --share <id> [--data <dir>]
+        datasynx-agent share --path <folder> --email <address> [--edit] [--reshare] [--days <n>] [--data <dir>]
+        datasynx-agent shared [--data <dir>]
+        datasynx-agent revoke --share <id> [--data <dir>]
         datasynx-agent signout [--data <dir>]
         """;
+
+    /// <summary>The share commands (F-6.5), through the running agent's local API.</summary>
+    private static async Task SharesAsync(string command, Dictionary<string, string> options, AgentService.AgentServiceClient client, TextWriter output, CancellationToken cancellationToken)
+    {
+        Google.Protobuf.ByteString ShareId() => Google.Protobuf.ByteString.CopyFrom(Guid.Parse(Required(options, "share")).ToByteArray(bigEndian: true));
+        switch (command)
+        {
+            case "shares":
+                var list = await client.ListSharesAsync(new ListSharesRequest(), cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (list.Shares.Count == 0)
+                {
+                    await output.WriteLineAsync("Nobody has shared anything with you yet.").ConfigureAwait(false);
+                }
+
+                foreach (var s in list.Shares)
+                {
+                    var id = new Guid(s.ShareId.Span, bigEndian: true);
+                    var what = s.Folder ? "folder" : "file (not synced by the agent)";
+                    var via = s.GranterEmail.Length > 0 && s.GranterEmail != s.OwnerEmail ? $" via {s.GranterEmail}" : string.Empty;
+                    var expires = s.ExpiresUnixSeconds == 0 ? string.Empty : $", until {DateTimeOffset.FromUnixTimeSeconds(s.ExpiresUnixSeconds):yyyy-MM-dd HH:mm} UTC";
+                    await output.WriteLineAsync($"{id}  {s.Status.ToString().ToLowerInvariant()}  a {what} from {s.OwnerEmail}{via}, {(s.CanEdit ? "can edit" : "view only")}{expires}" +
+                        (s.MountPath.Length > 0 ? $" — in {s.MountPath}" : string.Empty)).ConfigureAwait(false);
+                    await output.WriteLineAsync($"    safety number {s.SafetyNumber}{(s.Verified ? " (verified)" : string.Empty)}" +
+                        (s.KeysChanged ? " — THEIR KEYS HAVE CHANGED: compare safety numbers, then run trust-keys" : string.Empty)).ConfigureAwait(false);
+                }
+
+                break;
+            case "accept":
+                var accepted = await client.AcceptShareAsync(new AcceptShareRequest { ShareId = ShareId(), Name = options.GetValueOrDefault("name") ?? string.Empty }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await output.WriteLineAsync($"Accepted: it will appear in {accepted.MountPath}.").ConfigureAwait(false);
+                break;
+            case "decline":
+                await client.DeclineShareAsync(new DeclineShareRequest { ShareId = ShareId() }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await output.WriteLineAsync("Declined.").ConfigureAwait(false);
+                break;
+            case "share":
+                var days = options.TryGetValue("days", out var d) ? int.Parse(d, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                var shared = await client.ShareFolderAsync(new ShareFolderRequest
+                {
+                    Path = Required(options, "path"),
+                    Email = Required(options, "email"),
+                    CanEdit = options.ContainsKey("edit"),
+                    CanReshare = options.ContainsKey("reshare"),
+                    ExpiresUnixSeconds = days > 0 ? DateTimeOffset.UtcNow.AddDays(days).ToUnixTimeSeconds() : 0,
+                }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await output.WriteLineAsync(shared.Invited
+                    ? $"Invited (share {new Guid(shared.ShareId.Span, bigEndian: true)}). They'll get it once they sign up; keep this agent running to complete it."
+                    : $"Shared (share {new Guid(shared.ShareId.Span, bigEndian: true)}). Safety number with them: {shared.SafetyNumber}").ConfigureAwait(false);
+                break;
+            case "shared":
+                var owned = await client.ListOwnedSharesAsync(new ListOwnedSharesRequest(), cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (owned.Shares.Count == 0)
+                {
+                    await output.WriteLineAsync("You haven't shared anything yet.").ConfigureAwait(false);
+                }
+
+                foreach (var s in owned.Shares)
+                {
+                    await output.WriteLineAsync($"{new Guid(s.ShareId.Span, bigEndian: true)}  {s.Status.ToString().ToLowerInvariant()}  {(s.Path.Length > 0 ? s.Path : "(not in this folder)")} with {s.RecipientEmail}, " +
+                        $"{(s.CanEdit ? "can edit" : "view only")}{(s.CanReshare ? ", can share onward" : string.Empty)}{(s.ByMe ? string.Empty : ", shared onward by a recipient")}").ConfigureAwait(false);
+                }
+
+                break;
+            case "revoke":
+                var revoked = await client.RevokeShareAsync(new RevokeShareRequest { ShareId = ShareId() }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await output.WriteLineAsync("Revoked." + (revoked.Rekeyed ? $" The folder has a new key; {revoked.Renewed} other share{(revoked.Renewed == 1 ? " was" : "s were")} given it." : string.Empty)).ConfigureAwait(false);
+                foreach (var n in revoked.Notes)
+                {
+                    await output.WriteLineAsync($"  ! {n}").ConfigureAwait(false);
+                }
+
+                break;
+            default:
+                var trusted = await client.TrustNewKeysAsync(new TrustNewKeysRequest { ShareId = ShareId() }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await output.WriteLineAsync($"Trusted their new keys. Safety number now: {trusted.SafetyNumber}").ConfigureAwait(false);
+                break;
+        }
+    }
 
     internal static Dictionary<string, string> Options(IEnumerable<string> args)
     {

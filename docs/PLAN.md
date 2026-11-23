@@ -339,7 +339,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Mutation-checked:** 6 of 6 caught.
 - [ ] **F-6.2 Share grants API** · deps: F-6.1, F-4.2
   - Create, accept, decline, list, change permission, set expiry, revoke. Viewer/Editor plus can-reshare. Pending invites for non-users (email), completed automatically after sign-up.
-  - *Status (Session 39):* the server API is built and tested (D-54). Not ticked: the owner's client completing invites automatically arrives with the agent's sharing support (F-6.5), and the batch run is still to come.
+  - *Status (Session 39):* the server API is built and tested (D-54). The owner's agent completes invites since Session 41 (`InviteCompleter`, F-6.5); revoking an invite needed migration 0024 (its status checks assumed every ended share once had a grant). Not ticked: waits for the batch run.
     - **`SharingService`:** grants checked against current keys, node, kind, key generation, time and re-share limits; invites with emails that never name the item.
     - **Accept:** creates a mount through the commit protocol (`CreateMount`, also usable later to place a share again).
     - **Ending a share:** decline, revoke and narrowing cascade to re-shares, and the ended shares' mounts go to trash.
@@ -359,8 +359,20 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Mutation-checked:** 18 of 18 caught (one after adding a check that the owner can't commit an editor's upload).
 - [ ] **F-6.5 Agent sharing support** · deps: F-6.3, F-5.13
   - Syncs mounts. Viewer mounts are read-only on disk. A local edit in a viewer mount is saved as a copy in the user's own space, with a notification. Permission changes apply live.
+  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-57:
+    - **Accepting:** `datasynx-agent shares | accept | decline | trust-keys` through new local API calls. A share is checked first (the granter's pinned keys, then the grant), placed in `Shared with me` under a name sealed like any other, and accepted with its new mount. Folders only; shared files are listed.
+    - **Syncing (`ShareMounts`):** one engine per mount through the share, with its own state database (schema 5 adds the mount's share). Shares are checked after each round and every 30 seconds, and an ended share, a role change or a renewed grant stops or restarts the engine at once, with a notice in `status`.
+    - **Viewer mounts:** read-only files; edits and new files are copied to `<mount> (my changes)` and the share's version comes back.
+    - **Authors (`GrantAuthors`):** every version by another account, in the own tree or a share, needs its author's pinned key and a chain of verified Editor grants from the owner. Otherwise sync stops with an error.
+    - **Invites:** the owner's agent completes them once the invitee has signed up.
+    - **Tests:** real agents on both sides (editor and viewer mounts, copies, a role change, revocation, leaving, name clashes, changed keys, file shares, invites), `GrantAuthorsTests` and fetcher tests. Mutation-checked: 24 of 27 caught, and two of the three gaps now have tests. The third is equivalent: a renewed grant is also picked up when the old key fails, which restarts the engine the same way.
 - [ ] **F-6.6 Revocation & re-key** · deps: F-6.3
   - Revocation is immediate. Re-key of the shared node. Optional "re-encrypt existing content" job.
+  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-58:
+    - **From the owner's agent:** `share`, `shared` and `revoke`. Revoking ends the share on the server, then re-keys the folder in one `RekeyNode` commit and gives the folder's other shares grants for the new key.
+    - **Links:** a link stops when its node is re-keyed and is listed as needing a new secret; a new secret brings it back.
+    - **Proof:** the revoked recipient's old key opens none of the re-sealed names; the remaining recipient keeps syncing; links stop and come back; mutation-checked with F-6.5.
+    - **"Re-encrypt existing content"** moves to the backlog (D-58): it means uploading everything again and would orphan old versions.
 - [ ] **F-6.7 Public links** · deps: F-1.10, F-6.3
   - Create links to files and folders with expiry, optional password and download-only. LinkAuth verification. Live folder links. Owner-visible access log. Revoke. Admin takedown.
   - Admin takedown is an `AdminService` call (operator+, audited), moved from F-3.10 because links don't exist before this item.
@@ -373,6 +385,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Link secrets never reach server logs (tested).
 - [ ] **F-6.8 Sharing E2E suite** · deps: F-6.4, F-6.5, F-6.6, F-6.7
   - Multi-user scenarios: share/accept, editor edits, viewer write rejected, revoke mid-sync, re-share rules, link open/expire/revoke/password. "Server is blind" checks extended to shares and links.
+  - *Status (Session 41):* built (not ticked; waits for the batch run). `SignInTests.SharingE2E` runs owner, editor and viewer agents through sharing by address, an editor's edit everywhere, a viewer refused by the server itself, a password link opened and decrypted anonymously, a revocation while the editor is writing, and links that are revoked or expire. Then a canary in every name, file and link name must be in no database table, no stored byte and no server log. Re-share rules are covered by the sharing suite (F-6.2).
 
 ## Phase 7 — Web (`DataSynx.Web`)
 
@@ -392,6 +405,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **End-to-end test (`test/viewer-e2e.ts`):** drives the real page in a browser against a fake link server sealed with the real formats. In Chromium every check passed, including a 5 GB download, byte-for-byte, with the page's memory peaking at 78 MiB. CI repeats it in Firefox, WebKit and Edge.
 - [ ] **F-7.3 Admin console** · deps: F-7.1, F-3.10, F-2.7
   - Web UI over the admin API: stores (with "test connection"), profiles, tiers, users, feature flags, usage export, link takedown, system health.
+  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-59:
+    - **`/admin` (`web/src/admin`):** first setup from a one-time link, sign-in with password and authenticator code, then health, users, tiers, storage (stores with "test connection", and profiles), feature flags, usage export, link takedown, admins and the audit trail.
+    - **`AdminService.GetSystemHealth`** (support and up): version, schema, a database round trip, accounts, the email outbox, open uploads and the stores' last checks.
+    - **Browser test:** the real API and web host on loopback ports, with every page clicked through in Chromium; then the server is checked for what changed.
 - [ ] **F-7.4 Web security hardening** · deps: F-7.2, F-7.3
   - Strict CSP, Subresource Integrity, no third-party scripts, published asset hashes, rate limiting on link endpoints, abuse-report flow for public links.
   - **→ M2** (with Phase 6)
@@ -448,4 +465,4 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 ---
 
 ## Backlog (not in v1 unless promoted)
-Cross-cloud replication with automatic read failover (removed from v1 by Q4) · full web client (browse/upload your own files in a browser) · iOS/Android · Linux client · LAN sync · team/organisation workspaces · billing & payments (metering is in v1) · OPAQUE login · key-transparency log · encrypted device names · HTTP/3 transfers · upload-only "file request" links.
+Cross-cloud replication with automatic read failover (removed from v1 by Q4) · full web client (browse/upload your own files in a browser) · iOS/Android · Linux client · LAN sync · team/organisation workspaces · billing & payments (metering is in v1) · OPAQUE login · key-transparency log · encrypted device names · HTTP/3 transfers · upload-only "file request" links · re-encrypting a folder's existing content after a revocation (D-58).

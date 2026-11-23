@@ -856,12 +856,11 @@ constraint sessions.sessions_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENC
 constraint sessions.sessions_replaced_consistent CHECK ((replaced_at IS NULL) = (replaced_by IS NULL))
 constraint sessions.sessions_revoke_reason_check CHECK (revoke_reason >= 1 AND revoke_reason <= 10)
 constraint shares.shares_can_reshare_not_null NOT NULL can_reshare
-constraint shares.shares_check CHECK ((status = 1) = (grant_bytes IS NULL))
 constraint shares.shares_check1 CHECK ((grant_bytes IS NULL) = (grant_signature IS NULL) AND (grant_bytes IS NULL) = (sealed_node_key IS NULL))
-constraint shares.shares_check2 CHECK (status = 1 OR recipient_account_id IS NOT NULL)
 constraint shares.shares_check3 CHECK (recipient_account_id IS NULL OR recipient_account_id <> owner_account_id)
 constraint shares.shares_check4 CHECK (mount_node_id IS NULL OR status = 3)
 constraint shares.shares_created_at_not_null NOT NULL created_at
+constraint shares.shares_grant_by_status CHECK ((status <> 1 OR grant_bytes IS NULL) AND ((status <> ALL (ARRAY[2, 3])) OR grant_bytes IS NOT NULL))
 constraint shares.shares_grant_bytes_check CHECK (grant_bytes IS NULL OR octet_length(grant_bytes) = 121)
 constraint shares.shares_grant_signature_check CHECK (grant_signature IS NULL OR octet_length(grant_signature) = 64)
 constraint shares.shares_granter_account_id_fkey FOREIGN KEY (granter_account_id) REFERENCES accounts(id) ON DELETE CASCADE
@@ -872,6 +871,7 @@ constraint shares.shares_owner_account_id_node_id_fkey FOREIGN KEY (owner_accoun
 constraint shares.shares_owner_account_id_not_null NOT NULL owner_account_id
 constraint shares.shares_pkey PRIMARY KEY (share_id)
 constraint shares.shares_recipient_account_id_fkey FOREIGN KEY (recipient_account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint shares.shares_recipient_by_status CHECK ((status <> ALL (ARRAY[2, 3, 4])) OR recipient_account_id IS NOT NULL)
 constraint shares.shares_recipient_email_check CHECK (recipient_email = lower(recipient_email) AND char_length(recipient_email) >= 3 AND char_length(recipient_email) <= 320)
 constraint shares.shares_recipient_email_not_null NOT NULL recipient_email
 constraint shares.shares_role_check CHECK (role = ANY (ARRAY[1, 2]))

@@ -54,6 +54,7 @@ service AdminService {
   rpc DisableAdmin(AdminRequest) returns (Empty);
   rpc ResetAdmin(AdminRequest) returns (SetupTokenResponse);             // forgotten password or lost phone: new setup token
   rpc ListAdminAudit(ListAdminAuditRequest) returns (ListAdminAuditResponse);
+  rpc GetSystemHealth(Empty) returns (SystemHealth);                 // support+: the server at a glance (F-7.3)
 }
 
 message Empty {}
@@ -364,4 +365,16 @@ message SetUserStorageProfileRequest {
 message TakedownLinkRequest {
   bytes link_id = 1;
   string reason = 2;   // recorded in the admin audit trail and shown to the link's owner
+}
+
+message SystemHealth {
+  string server_version = 1;
+  uint32 schema_version = 2;                   // the latest migration applied
+  uint32 database_milliseconds = 3;            // one round trip, measured now
+  uint64 accounts = 4;
+  uint64 emails_waiting = 5;                   // in the outbox, not yet sent
+  uint64 emails_failed = 6;                    // given up on
+  int64 oldest_waiting_email_unix_seconds = 7; // 0 if none wait
+  repeated Store stores = 8;                   // with their last connection test
+  uint64 open_upload_sessions = 9;
 }

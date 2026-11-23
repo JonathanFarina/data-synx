@@ -19,7 +19,8 @@ public sealed record FetchResult(int Changes, bool Reset);
 /// time (or when the server says the cursor is too old), then the change feed from the cursor. Every node is decoded on the
 /// way in: its key unwrapped under its parent's (a tampered key fails), its name opened under the parent's NameKey (NFC),
 /// and for files the current version's sealed root manifest opened for the whole-file hash and modification time, with
-/// the manifest hash and (for versions this account wrote) the version MAC and author signature checked. Anything that
+/// the manifest hash, the version MAC and the author's signature checked (another account's versions through
+/// <see cref="Authors"/>). Anything that
 /// fails authentication stops the fetch with an exception rather than being skipped.
 /// </summary>
 /// <remarks>
@@ -30,7 +31,8 @@ public sealed record FetchResult(int Changes, bool Reset);
 /// rebuilt from a snapshot.
 /// </para>
 /// <para>
-/// Mounts (shares placed in this tree) are left out here: their keys come from share grants, and syncing them is F-6.5.
+/// Mounts (shares placed in this tree) are kept with their name and share, but no key: their contents are synced through
+/// the share by a separate engine (F-6.5).
 /// The state database is one connection; every use of it here holds <c>stateGate</c>.
 /// </para>
 /// </remarks>
@@ -62,6 +64,12 @@ public sealed class RemoteFetcher
 
     /// <summary>Snapshot and change-feed page size.</summary>
     public uint PageSize { get; init; } = 1000;
+
+    /// <summary>
+    /// Checks versions by other accounts (F-6.5): each must be signed by an author who may have written it. Null: versions by
+    /// any other account are refused.
+    /// </summary>
+    public Sharing.IVersionAuthors? Authors { get; init; }
 
     /// <summary>Brings the Remote tree up to the server's current position.</summary>
     public async Task<FetchResult> FetchAsync(CancellationToken cancellationToken = default)
@@ -270,6 +278,21 @@ public sealed class RemoteFetcher
             }
         }
 
+        /// <summary>When a version was made, at the latest: the server gives whole seconds, so the end of that second.</summary>
+        private static DateTimeOffset MadeBy(Protocol.Namespace.V1.Version v) => DateTimeOffset.FromUnixTimeSeconds(v.CreatedUnixSeconds).AddTicks(TimeSpan.TicksPerSecond - 1);
+
+        /// <summary>A node, then its ancestors as far up as this tree knows them.</summary>
+        private List<Guid> PathOf(RemoteNode node)
+        {
+            var path = new List<Guid> { node.NodeId };
+            for (var p = node.ParentId; p is { } id && path.Count < 10_000; p = Lookup(id)?.ParentId)
+            {
+                path.Add(id);
+            }
+
+            return path;
+        }
+
         private RemoteNode? Stored(Guid id)
         {
             lock (owner._stateGate)
@@ -287,10 +310,13 @@ public sealed class RemoteFetcher
 
             try
             {
-                if (KindOf(n.Kind) is not { } kind)
+                var isMount = n.Kind == Protocol.Namespace.V1.NodeKind.Mount;
+                if (!isMount && KindOf(n.Kind) is not { } _)
                 {
-                    return; // a mount: F-6.5
+                    return; // a kind this client doesn't know
                 }
+
+                var kind = isMount ? StateKind.Mount : KindOf(n.Kind)!.Value;
 
                 var parentId = OptionalId(n.ParentId);
                 if (parentId is null)
@@ -314,6 +340,11 @@ public sealed class RemoteFetcher
                     return;
                 }
 
+                if (parent.Kind == StateKind.Mount)
+                {
+                    return; // inside a share: synced through the share, not this tree
+                }
+
                 if (parent.Kind != StateKind.Folder)
                 {
                     throw new InvalidDataException($"Node {id} is under {p}, which isn't a folder.");
@@ -329,6 +360,13 @@ public sealed class RemoteFetcher
                 var name = folderKeys.OpenName(id, p, n.EncName.Span); // NFC: sealing normalises and opening refuses anything else
                 var partial = new RemoteNode(id, p, kind, name, (long)n.Seq, (int)n.KeyGeneration, false, null, null, null, null,
                     n.WrappedKey.ToByteArray(), n.EncName.ToByteArray(), n.NameIndex.ToByteArray());
+                if (isMount)
+                {
+                    // A share placed here (F-6.5): its name is ours, its contents and key come through the share.
+                    Decoded[id] = partial with { WrappedKey = null, MountShareId = n.MountShareId.Length == 16 ? IdOf(n.MountShareId) : throw new InvalidDataException($"Mount {id} names no share.") };
+                    return;
+                }
+
                 Decoded[id] = partial; // visible to the keyring's lookup below
                 var key = owner._keyring.KeyOf(id, Lookup) ?? throw new InvalidDataException($"No key for node {id}.");
                 if (kind == StateKind.File)
@@ -365,13 +403,19 @@ public sealed class RemoteFetcher
             }
 
             using var fileKeys = key.DeriveFileKeys();
-            var author = OptionalId(v.AuthorAccountId);
-            if (author == owner._accountId)
+            var author = OptionalId(v.AuthorAccountId) ?? throw new InvalidDataException($"Version {versionId} names no author.");
+            var signingKey = author == owner._accountId ? owner._identitySigningPublicKey
+                : owner.Authors is { } authors
+                    ? await authors.SigningKeyAsync(author, PathOf(node), MadeBy(v), cancellationToken).ConfigureAwait(false)
+                    : null;
+            if (signingKey is null)
             {
-                VersionIntegrity.Verify(fileKeys.VersionMacKey, owner._identitySigningPublicKey,
-                    new VersionFields(node.NodeId, versionId, manifestHash, OptionalId(v.BaseVersionId), owner._accountId),
-                    new VersionSeal(v.VersionMac.ToByteArray(), v.AuthorSig.ToByteArray()));
+                throw new Sharing.UnauthorizedVersionException($"Version {versionId} of {node.Name} was written by an account that wasn't allowed to edit it.");
             }
+
+            VersionIntegrity.Verify(fileKeys.VersionMacKey, signingKey,
+                new VersionFields(node.NodeId, versionId, manifestHash, OptionalId(v.BaseVersionId), author),
+                new VersionSeal(v.VersionMac.ToByteArray(), v.AuthorSig.ToByteArray()));
 
             var root = ManifestReader.OpenRoot(fileKeys.ManifestKey, node.NodeId, versionId, sealedRoot);
             if (root.FileSize != (long)v.SizeBytes)

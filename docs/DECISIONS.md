@@ -354,3 +354,45 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Consequences:**
 - Previews decrypt into memory, so they're limited to 300 MB; larger files are download-only.
 - The storage origins download tickets point at must be listed in `Web:StorageOrigins`.
+
+### D-57 How the agent places, syncs and checks shares
+**Decision (F-6.5):**
+- **Where a share goes.** Accepting puts the share in `Shared with me` at the top of the user's tree, created on first use. The folder is named as the user chooses, or after the owner's address by default, because the recipient can't read the owner's name for the folder. A name already taken gets " (2)", " (3)" and so on.
+- **Folders only, for now.** A shared file is listed, but the agent won't accept it: a mount is a folder on disk, and a single shared file needs another way to show up (the desktop app, Phase 8).
+- **One engine per mount.** Each accepted folder share runs its own engine and state database through the share. The user's own engine keeps only the mount's folder.
+- **A viewer's mount is read-only on disk.** An edit or a new file in it is copied to `<mount name> (my changes)` in the user's own tree, the share's version comes back, and the user is told. Nothing is ever sent up through a viewer's share.
+- **Every version by someone else is checked.** In the user's own tree and in a share, an author other than the user must be the owner, or hold an Editor grant traced back to the owner (each grant verified with its granter's pinned key). Their pinned key must sign the version. Otherwise sync stops with an error until a grant arrives that explains it.
+  - Through a share, a device sees only the shared subtree. Grants the server lists on nodes outside it are on nodes above it, and their order up there is unknown, so they count as one level.
+  - The server gives a version's time in whole seconds, so the end of that second is used.
+- **Keys are pinned on first sight.** A share whose granter's keys have changed is not accepted or synced until the user trusts the new keys (`trust-keys`), ideally after comparing safety numbers.
+- **The owner's agent completes invites.** Once an invitee has signed up and confirmed the address, the owner's agent seals the grant the invite promised to their keys.
+
+**Why:** the server decides access, but a client never takes its word for who wrote what (encryption.md §4.5). A separate engine per mount keeps each share's state, keys and rules apart, so ending one share stops exactly one engine.
+**Consequences:**
+- Revoking a share or changing its role takes effect within one check (30 seconds, sooner after each sync round).
+- A grant made in the same second as a version can count for that version.
+- A grant above the share, ordered wrongly by a lying server, can only widen the check across levels the recipient can't see. The server's own refusal of writes still applies.
+
+### D-58 Revoking re-keys the folder; re-encrypting existing content waits
+**Decision (F-6.6):**
+- **Revoking from the owner's agent** ends the share on the server at once, then gives the folder a new key in one commit. Its direct children's keys are re-wrapped and their names re-sealed under it.
+- **The folder's other shares from the owner** get grants for the new key straight away. Their recipients' agents see the new grant and restart the mount with it. Shares of the folder made onward by recipients can't be renewed by the owner (the grant must be the re-sharer's), so they stop opening until shared again, and the owner is told.
+- **Links to the folder stop** (the server compares the link's key generation with the node's) and are listed as needing a new secret. A new secret means a new URL, since the old secret could open the old key.
+- **Files are not re-keyed.** A file's versions are sealed under its key, so a new key would orphan its history. A shared file's revocation relies on the server no longer serving it.
+- **"Re-encrypt existing content" moves to the backlog.** It means new keys for every node in the subtree and uploading every file again, and it would make old versions unreadable unless old keys were kept. It needs its own design and a long-running job the desktop app can show.
+
+**Why:** what matters most is that the revoked person gets nothing new: the server stops serving them at once, and the re-key keeps new names and new files directly in the folder from them even if they kept keys. Re-encrypting everything costs a full re-upload for content they could already have copied.
+**Consequences:** a former recipient who kept keys and got hold of the stored data (from the server or a store) could still read content from before the revocation, and anything later added inside a subfolder they knew. encryption.md §1 lists this as an accepted limitation.
+
+### D-59 The admin console is a page of the web host, with the admin's session in the tab
+**Decision (F-7.3):**
+- **One page at `/admin`,** served by `DataSynx.Web` under the same content security policy as the link viewer, never cached. It calls only `AdminService`, over gRPC-Web, from the origins in `Web:Origins`.
+- **The session token lives in `sessionStorage`:** one tab, gone when the tab closes, and sent only as a bearer token to the API. The server's idle (30 minutes) and absolute (12 hours) limits still apply.
+- **New admins set up from a link** (`/admin#/setup/<token>`). The token stays in the fragment, so the web host never sees it.
+- **The console enforces nothing.** Roles are the server's to check. The console hides only the admins page from non-owners, and shows any refusal as the server words it.
+- **System health** is a new read-only call (`GetSystemHealth`, support and up, audited) built from what the server already knows. There's no separate monitoring agent.
+
+**Why:** an HttpOnly cookie would mean the API setting cookies across origins for a bearer-token API. A token in the tab's storage is exposed only to script on the console's own origin, and the policy allows no script but the console's own. Keeping it per tab means closing the tab is signing out.
+**Consequences:**
+- Anything that can run script on the web origin could read the admin session. F-7.4's integrity checks and published hashes are what make the served script verifiable.
+- The browser test needs Playwright and the built pages. It runs in `scripts/check.sh` (the pre-push check) and is skipped elsewhere.

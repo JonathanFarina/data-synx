@@ -908,6 +908,14 @@
           "DataSynx.Protocol": "[1.0.0, )"
         }
       },
+      "datasynx.web": {
+        "type": "Project",
+        "dependencies": {
+          "DataSynx.Hosting": "[1.0.0, )",
+          "DataSynx.Protocol": "[1.0.0, )",
+          "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )"
+        }
+      },
       "AWSSDK.S3": {
         "type": "CentralTransitive",
         "requested": "[4.0.104.4, )",

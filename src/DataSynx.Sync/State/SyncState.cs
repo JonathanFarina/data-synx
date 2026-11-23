@@ -58,7 +58,11 @@ public sealed record RemoteNode(
     long? ModifiedAt,
     byte[]? WrappedKey,
     byte[]? EncName,
-    byte[]? NameIndex);
+    byte[]? NameIndex)
+{
+    /// <summary>Mounts: the share the mount shows (F-6.5).</summary>
+    public Guid? MountShareId { get; init; }
+}
 
 /// <summary>A node as Local and Remote last agreed on it (the Synced tree: the merge base).</summary>
 /// <param name="NodeId">The node.</param>

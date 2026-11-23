@@ -22,6 +22,16 @@ service AgentService {
   rpc RestoreLocalTrash(RestoreLocalTrashRequest) returns (RestoreLocalTrashResponse);
   rpc ConfirmMassDelete(ConfirmMassDeleteRequest) returns (ConfirmMassDeleteResponse);
   rpc SetBandwidthLimits(SetBandwidthLimitsRequest) returns (SetBandwidthLimitsResponse);
+  // Shares others gave this account (F-6.5): listed, accepted into "Shared with me", declined or left.
+  rpc ListShares(ListSharesRequest) returns (ListSharesResponse);
+  rpc AcceptShare(AcceptShareRequest) returns (AcceptShareResponse);
+  rpc DeclineShare(DeclineShareRequest) returns (DeclineShareResponse);
+  // Trusts someone's new identity keys (after comparing safety numbers), so their shares sync again.
+  rpc TrustNewKeys(TrustNewKeysRequest) returns (TrustNewKeysResponse);
+  // Shares this account gives (F-6.5, F-6.6): share a folder by address, list them, and revoke one (which re-keys the folder).
+  rpc ShareFolder(ShareFolderRequest) returns (ShareFolderResponse);
+  rpc ListOwnedShares(ListOwnedSharesRequest) returns (ListOwnedSharesResponse);
+  rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse);
 }
 
 enum SyncState {
@@ -50,6 +60,15 @@ message AgentStatus {
   MassDeletePending mass_delete = 8;  // with SYNC_STATE_WAITING_FOR_CONFIRMATION
   string account_email = 9;
   string sync_root = 10;
+  repeated MountStatus mounts = 11;   // shares placed in this tree, each synced through its share (F-6.5)
+  repeated string notices = 12;       // recent things the user should know (a viewer's edit kept as a copy, a share that ended…)
+}
+
+message MountStatus {
+  string path = 1;          // relative to the sync root
+  string owner_email = 2;
+  bool read_only = 3;       // a viewer's mount
+  string state = 4;         // "syncing", "up to date", or why it isn't syncing
 }
 
 message MassDeletePending {
@@ -162,3 +181,103 @@ message SetBandwidthLimitsRequest {
 }
 
 message SetBandwidthLimitsResponse {}
+
+message ListSharesRequest {}
+
+enum ReceivedShareStatus {
+  RECEIVED_SHARE_STATUS_UNSPECIFIED = 0;
+  RECEIVED_SHARE_STATUS_PENDING = 1;   // waiting for this account to accept
+  RECEIVED_SHARE_STATUS_ACTIVE = 2;
+  RECEIVED_SHARE_STATUS_ENDED = 3;     // declined, revoked or expired
+}
+
+message ReceivedShare {
+  bytes share_id = 1;
+  string owner_email = 2;
+  string granter_email = 3;          // the owner, or whoever shared it onward
+  bool can_edit = 4;
+  bool can_reshare = 5;
+  ReceivedShareStatus status = 6;
+  bool folder = 7;                   // shared files are listed but not synced by the agent (D-57)
+  int64 expires_unix_seconds = 8;    // 0 = never
+  string mount_path = 9;             // where it is in the sync folder, once accepted
+  string safety_number = 10;         // with the granter, to compare out of band
+  bool keys_changed = 11;            // the granter's keys differ from the ones this device pinned
+  bool verified = 12;                // safety numbers were compared
+}
+
+message ListSharesResponse {
+  repeated ReceivedShare shares = 1;
+}
+
+message AcceptShareRequest {
+  bytes share_id = 1;
+  string name = 2;   // the folder's name in "Shared with me"; empty: the owner's address
+}
+
+message AcceptShareResponse {
+  string mount_path = 1;
+}
+
+message DeclineShareRequest {
+  bytes share_id = 1;
+}
+
+message DeclineShareResponse {}
+
+message TrustNewKeysRequest {
+  bytes share_id = 1;   // whose granter's keys to trust
+}
+
+message TrustNewKeysResponse {
+  string safety_number = 1;
+}
+
+message ShareFolderRequest {
+  string path = 1;                  // relative to the sync root
+  string email = 2;
+  bool can_edit = 3;
+  bool can_reshare = 4;
+  int64 expires_unix_seconds = 5;   // 0 = never
+}
+
+message ShareFolderResponse {
+  bytes share_id = 1;
+  bool invited = 2;          // no account has that address yet: an invite, completed by this agent once they sign up
+  string safety_number = 3;  // with the recipient (empty for an invite)
+}
+
+message ListOwnedSharesRequest {}
+
+enum OwnedShareStatus {
+  OWNED_SHARE_STATUS_UNSPECIFIED = 0;
+  OWNED_SHARE_STATUS_INVITED = 1;
+  OWNED_SHARE_STATUS_PENDING = 2;
+  OWNED_SHARE_STATUS_ACTIVE = 3;
+  OWNED_SHARE_STATUS_ENDED = 4;
+}
+
+message OwnedShare {
+  bytes share_id = 1;
+  string path = 2;               // what is shared, in the sync folder (empty if it isn't here)
+  string recipient_email = 3;
+  bool can_edit = 4;
+  bool can_reshare = 5;
+  OwnedShareStatus status = 6;
+  int64 expires_unix_seconds = 7;
+  bool by_me = 8;                // granted by this account (not shared onward by a recipient)
+}
+
+message ListOwnedSharesResponse {
+  repeated OwnedShare shares = 1;
+}
+
+message RevokeShareRequest {
+  bytes share_id = 1;
+}
+
+message RevokeShareResponse {
+  bool rekeyed = 1;           // the folder got a new key (encryption.md §6.3)
+  uint32 renewed = 2;         // other shares of it given the new key
+  repeated string notes = 3;  // what the user should know (links needing new addresses, shares that couldn't be renewed)
+}

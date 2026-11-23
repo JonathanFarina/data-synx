@@ -115,6 +115,19 @@ public sealed class IpcTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Share_calls_wait_for_the_agent_and_check_their_arguments()
+    {
+        Assert.Equal(StatusCode.Unavailable, (await Assert.ThrowsAsync<RpcException>(() => _client.ListSharesAsync(new ListSharesRequest(), cancellationToken: Ct).ResponseAsync)).StatusCode);
+        Assert.Equal(StatusCode.Unavailable, (await Assert.ThrowsAsync<RpcException>(() =>
+            _client.AcceptShareAsync(new AcceptShareRequest { ShareId = ByteString.CopyFrom(new byte[16]) }, cancellationToken: Ct).ResponseAsync)).StatusCode);
+        foreach (var bad in new[] { ByteString.Empty, ByteString.CopyFrom(new byte[15]) })
+        {
+            Assert.Equal(StatusCode.InvalidArgument, (await Assert.ThrowsAsync<RpcException>(() =>
+                _client.DeclineShareAsync(new DeclineShareRequest { ShareId = bad }, cancellationToken: Ct).ResponseAsync)).StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task Only_calls_with_the_agents_token_are_served()
     {
         Assert.Equal(SyncState.UpToDate, (await _client.GetStatusAsync(new GetStatusRequest(), cancellationToken: Ct)).State);

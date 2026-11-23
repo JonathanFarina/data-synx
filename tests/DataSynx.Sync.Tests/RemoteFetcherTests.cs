@@ -154,13 +154,20 @@ public sealed class RemoteFetcherTests : IDisposable
     }
 
     [Fact]
-    public async Task Mounts_and_what_is_below_them_are_left_to_sharing()
+    public async Task Mounts_are_kept_with_their_name_and_share_and_what_is_below_them_is_left_to_sharing()
     {
         var mount = _server.Mount(_server.Root.NodeId);
         var below = _server.Folder(mount, "inside", wrapUnder: _server.Root.NodeId);
         await _fetcher.FetchAsync(Ct);
-        Assert.Null(_state.GetRemote(mount));
+        var kept = _state.GetRemote(mount)!;
+        Assert.Equal((DataSynx.Sync.State.NodeKind.Mount, "Shared", _server.MountShare, null), (kept.Kind, kept.Name, kept.MountShareId, kept.WrappedKey));
         Assert.Null(_state.GetRemote(below));
+
+        // A mount must say which share it shows.
+        _server.Wire(mount).MountShareId = ByteString.Empty;
+        using var fresh = SyncStateDb.Open(Path.Combine(_dir, "fresh.db"), _server.AccountId);
+        using var keyring = new RemoteKeyring(_server.Root);
+        await Assert.ThrowsAsync<InvalidDataException>(() => new RemoteFetcher(fresh, new Lock(), _server, keyring, _server.AccountId, _server.Author.PublicKey).FetchAsync(Ct));
     }
 
     [Fact]
@@ -213,12 +220,54 @@ public sealed class RemoteFetcherTests : IDisposable
     }
 
     [Fact]
-    public async Task A_version_by_another_author_is_read_without_the_account_signature_check()
+    public async Task A_version_by_another_author_is_checked_with_the_key_the_authors_give_or_refused()
     {
         using var someone = Ed25519KeyPair.Generate();
-        var file = _server.File(_server.Root.NodeId, "shared.txt", "theirs"u8.ToArray(), author: (Guid.CreateVersion7(), someone));
-        await _fetcher.FetchAsync(Ct);
-        Assert.Equal(6, Remote(file).Size);
+        var them = Guid.CreateVersion7();
+        var folder = _server.Folder(_server.Root.NodeId, "Team");
+        var file = _server.File(folder, "shared.txt", "theirs"u8.ToArray(), author: (them, someone));
+
+        // Without a way to check other authors, their versions are refused.
+        await Assert.ThrowsAsync<Sharing.UnauthorizedVersionException>(() => _fetcher.FetchAsync(Ct));
+
+        async Task<Exception?> FetchWith(Authors authors)
+        {
+            using var fresh = SyncStateDb.Open(Path.Combine(_dir, $"{Guid.NewGuid():N}.db"), _server.AccountId);
+            using var keyring = new RemoteKeyring(_server.Root);
+            var fetcher = new RemoteFetcher(fresh, new Lock(), _server, keyring, _server.AccountId, _server.Author.PublicKey) { Authors = authors };
+            try
+            {
+                await fetcher.FetchAsync(Ct);
+                Assert.Equal(6, fresh.GetRemote(file)!.Size);
+                return null;
+            }
+            catch (Exception e) when (e is InvalidDataException or Sharing.UnauthorizedVersionException)
+            {
+                return e;
+            }
+        }
+
+        // The authors are asked about this author, this node and its ancestors, at the version's time.
+        var right = new Authors(someone.PublicKey);
+        Assert.Null(await FetchWith(right));
+        Assert.Equal((them, DateTimeOffset.FromUnixTimeSeconds(_server.Wire(file).CurrentVersion.CreatedUnixSeconds + 1).AddTicks(-1)), (right.Asked!.Value.Author, right.Asked.Value.At));
+        Assert.Equal([file, folder, _server.Root.NodeId], right.Asked.Value.Path);
+
+        // A key that didn't sign it, or no right to write it, stops the fetch.
+        using var other = Ed25519KeyPair.Generate();
+        Assert.IsType<InvalidDataException>(await FetchWith(new Authors(other.PublicKey)));
+        Assert.IsType<Sharing.UnauthorizedVersionException>(await FetchWith(new Authors(null)));
+    }
+
+    private sealed class Authors(byte[]? key) : Sharing.IVersionAuthors
+    {
+        public (Guid Author, Guid[] Path, DateTimeOffset At)? Asked { get; private set; }
+
+        public Task<byte[]?> SigningKeyAsync(Guid author, IReadOnlyList<Guid> path, DateTimeOffset at, CancellationToken cancellationToken)
+        {
+            Asked = (author, [.. path], at);
+            return Task.FromResult(key);
+        }
     }
 
     /// <summary>An in-memory namespace with real keys, a journal and the server's change-feed rules.</summary>
@@ -238,6 +287,9 @@ public sealed class RemoteFetcherTests : IDisposable
         }
 
         public NodeKey Root { get; }
+
+        /// <summary>The share every mount here shows.</summary>
+        public Guid MountShare { get; } = Guid.CreateVersion7();
 
         public Guid AccountId { get; } = Guid.CreateVersion7();
 
@@ -312,7 +364,7 @@ public sealed class RemoteFetcherTests : IDisposable
         {
             var id = Guid.CreateVersion7();
             using var folder = KeyOf(parent).DeriveFolderKeys();
-            _nodes[id] = new Node { NodeId = Id(id), ParentId = Id(parent), Kind = ProtoKind.Mount, EncName = ByteString.CopyFrom(folder.SealName(id, parent, "Shared")), NameIndex = ByteString.CopyFrom(folder.NameIndex("Shared")) };
+            _nodes[id] = new Node { NodeId = Id(id), ParentId = Id(parent), Kind = ProtoKind.Mount, MountShareId = Id(MountShare), EncName = ByteString.CopyFrom(folder.SealName(id, parent, "Shared")), NameIndex = ByteString.CopyFrom(folder.NameIndex("Shared")) };
             Journal(id);
             return id;
         }
@@ -348,7 +400,7 @@ public sealed class RemoteFetcherTests : IDisposable
             {
                 VersionId = Id(versionId), NodeId = Id(id), BaseVersionId = baseVersion is { } b ? Id(b) : ByteString.Empty, SizeBytes = (ulong)content.Length,
                 ManifestHash = ByteString.CopyFrom(manifestHash.AsSpan()), ManifestRoot = inline ? ByteString.CopyFrom(root) : ByteString.Empty,
-                VersionMac = ByteString.CopyFrom(seal.Mac), AuthorSig = ByteString.CopyFrom(seal.Signature), AuthorAccountId = Id(author),
+                VersionMac = ByteString.CopyFrom(seal.Mac), AuthorSig = ByteString.CopyFrom(seal.Signature), AuthorAccountId = Id(author), CreatedUnixSeconds = 1_800_000_000 + Seq,
             };
         }
 

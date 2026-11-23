@@ -1,12 +1,15 @@
 using DataSynx.Agent.Engine;
 using DataSynx.Agent.Ipc;
 using DataSynx.Agent.Session;
+using DataSynx.Agent.Sharing;
 using DataSynx.Protocol.Account.V1;
 using DataSynx.Protocol.Namespace.V1;
+using DataSynx.Protocol.Sharing.V1;
 using DataSynx.Protocol.Transfer.V1;
 using DataSynx.Sync.Local;
 using DataSynx.Sync.Remote;
 using DataSynx.Sync.Secrets;
+using DataSynx.Sync.Sharing;
 using DataSynx.Sync.State;
 using DataSynx.Transfer;
 using DataSynx.Transfer.Download;
@@ -96,16 +99,39 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         var tickets = new TicketExecutor(http, options.Time, new TicketExecutorOptions { OnCongestion = scheduler.ReportCongestion });
         var transfer = new TransferService.TransferServiceClient(channel);
         var ns = new NamespaceService.NamespaceServiceClient(channel);
-        using var uploads = new UploadPipeline(new GrpcTransferApi(transfer, tokens.Header), tickets, new UploadOptions { Scheduler = scheduler, Limiter = uploadLimit });
-        var downloads = new DownloadPipeline(new GrpcDownloadApi(ns, transfer, tokens.Header), tickets, new DownloadOptions { Scheduler = scheduler, Limiter = downloadLimit });
-        using var engine = new SyncEngine(state, gate, account, new GrpcNamespaceApi(ns, tokens.Header), uploads, downloads, control,
-            new SyncEngineOptions(options.SyncRoot, options.DeviceName) { Time = options.Time, AccountEmail = session.Email },
-            logging?.CreateLogger<SyncEngine>());
+        UploadPipeline Uploads(ITransferApi api) => new(api, tickets, new UploadOptions { Scheduler = scheduler, Limiter = uploadLimit });
+        DownloadPipeline Downloads(IDownloadApi api) => new(api, tickets, new DownloadOptions { Scheduler = scheduler, Limiter = downloadLimit });
+        var transferApi = new GrpcTransferApi(transfer, tokens.Header);
+        var downloadApi = new GrpcDownloadApi(ns, transfer, tokens.Header);
+        var namespaces = new GrpcNamespaceApi(ns, tokens.Header);
+        var directory = new GrpcShareDirectory(new SharingService.SharingServiceClient(channel), new KeyDirectoryService.KeyDirectoryServiceClient(channel),
+            new LinkService.LinkServiceClient(channel), tokens.Header);
+        using var uploads = Uploads(transferApi);
+        ShareMounts? mounts = null;
+        var engineOptions = new SyncEngineOptions(options.SyncRoot, options.DeviceName)
+        {
+            Time = options.Time,
+            AccountEmail = session.Email,
+            AfterRound = () => mounts?.Wake(),
+            Authors = new GrantAuthors(account.AccountId, account.Material.IdentitySigningPublicKey, account.AccountId, async ct =>
+                [.. (await directory.OwnedAsync(ct).ConfigureAwait(false)).Where(s => s.Grant is not null).Select(s => (s.Grant.Grant.ToByteArray(), s.Grant.Signature.ToByteArray()))],
+                directory, new IdentityPins(state, gate, options.Time), inTree: null, options.Time),
+        };
+        using var engine = new SyncEngine(state, gate, account, namespaces, uploads, Downloads(downloadApi), control, engineOptions, logging?.CreateLogger<SyncEngine>());
+        mounts = new ShareMounts(state, gate, account, directory, new ShareEngineParts(namespaces, transferApi, downloadApi, Uploads, Downloads), control,
+            engineOptions with { AfterRound = null, Authors = null }, options.DataDirectory, logging)
+        {
+            Invites = new InviteCompleter(state, gate, account, directory, new IdentityPins(state, gate, options.Time), options.Time, control.AddNotice,
+                logging?.CreateLogger<InviteCompleter>()),
+        };
+        await using var mountsScope = mounts;
+        control.Shares = new ShareActions(account, directory, engine, mounts, options.Time);
         await using var ipc = await IpcEndpoint.StartAsync(options.Ipc ?? IpcAddress.ForCurrentUser(options.DataDirectory), control, secrets, cancellationToken).ConfigureAwait(false);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var refresher = tokens.RunAsync(stop.Token);
         var syncing = engine.RunAsync(stop.Token);
+        var sharing = mounts.RunAsync(stop.Token);
         var first = await Task.WhenAny(refresher, syncing).ConfigureAwait(false);
         await stop.CancelAsync().ConfigureAwait(false);
         var ended = false;
@@ -122,7 +148,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
             // stopping
         }
 
-        foreach (var t in new[] { refresher, syncing }.Where(t => t != first))
+        foreach (var t in new[] { refresher, syncing, sharing }.Where(t => t != first))
         {
             try
             {

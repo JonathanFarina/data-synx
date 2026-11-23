@@ -844,3 +844,19 @@ Newest entry at the bottom. Template:
     - WebAssembly needs `'wasm-unsafe-eval'` in the policy.
     - Service workers never see `<a download>` requests, so downloads now go through a hidden frame.
   - Folder entries had a decorative `▸` in their accessible name. It's gone.
+
+## Session 41 — F-6.5 agent sharing, F-6.6 re-key, F-6.8 E2E, F-7.3 admin console
+- **CI batch 45236972344 (070f299):** the `web` job failed before testing: Playwright 1.55 has no browsers for `ubuntu-latest`, which is now 26.04. The job is pinned to `ubuntu-24.04`.
+- **F-6.5 agent sharing support**, built (not ticked, D-57):
+  - Shares are listed, accepted into `Shared with me` (checked against the granter's pinned keys first), declined, and new keys trusted, from the CLI through the local API.
+  - One engine per mount (`ShareMounts`). Viewer mounts are read-only and keep edits as copies. Role changes, renewed grants and ended shares apply within a check.
+  - Every version by another account is checked against verified grants (`GrantAuthors`), in the own tree too.
+  - The owner's agent completes invites.
+  - Mutation-checked: 24 of 27 caught; two gaps got tests, and one is equivalent.
+- **F-6.6 revocation and re-key**, built (not ticked, D-58): `share`, `shared` and `revoke` in the agent.
+  - Revoking re-keys the folder and renews its other shares. Links to it stop until given a new secret.
+  - **Bug found:** revoking an invite violated the `shares` checks; fixed by migration 0024 (a contract step that only loosens).
+  - "Re-encrypt existing content" moves to the backlog.
+- **F-6.8 sharing E2E suite**, built (not ticked): three agents, links, a revocation mid-write, and a "server is blind" scan of every table, stored object and server log.
+- **F-7.3 admin console**, built (not ticked, D-59): `/admin` with every admin area, `GetSystemHealth`, and a browser test against the real API and web host.
+  - **The test found:** labels that swallowed their select's options, a `pattern` invalid under the `v` flag, a status line cleared by its own action, and a setup link lost on refresh. All fixed.

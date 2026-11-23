@@ -464,7 +464,15 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
     public override async Task<ListStoresResponse> ListStores(Empty request, ServerCallContext context)
     {
         var response = new ListStoresResponse();
-        foreach (var st in await stores.ListAsync(context.CancellationToken).ConfigureAwait(false))
+        response.Stores.AddRange(await StoresAsync(context.CancellationToken).ConfigureAwait(false));
+        await Audit(context, "stores.list", null).ConfigureAwait(false);
+        return response;
+    }
+
+    private async Task<List<Store>> StoresAsync(CancellationToken ct)
+    {
+        var list = new List<Store>();
+        foreach (var st in await stores.ListAsync(ct).ConfigureAwait(false))
         {
             var p = new Store { Id = st.Id, Provider = (Protocol.Admin.V1.StoreProvider)(short)st.Provider, DisplayName = st.DisplayName, SettingsJson = st.Settings.ToJsonString(), Version = (uint)st.Version, Disabled = st.Disabled, LastProbeUnixSeconds = st.LastProbeAt?.ToUnixTimeSeconds() ?? 0, LoadError = st.LoadError ?? string.Empty };
             p.CredentialKeys.AddRange(st.CredentialKeys);
@@ -473,11 +481,53 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
                 p.LastProbeOk = ok;
             }
 
-            response.Stores.Add(p);
+            list.Add(p);
         }
 
-        await Audit(context, "stores.list", null).ConfigureAwait(false);
-        return response;
+        return list;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Support)]
+    public override async Task<SystemHealth> GetSystemHealth(Empty request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var ct = context.CancellationToken;
+        var started = time.GetTimestamp();
+        await using (var ping = db.CreateCommand("SELECT 1"))
+        {
+            await ping.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        }
+
+        var health = new SystemHealth
+        {
+            ServerVersion = typeof(AdminGrpcService).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "unknown",
+            DatabaseMilliseconds = (uint)Math.Min(uint.MaxValue, time.GetElapsedTime(started).TotalMilliseconds),
+        };
+        await using (var cmd = db.CreateCommand("""
+            SELECT (SELECT coalesce(max(version), 0) FROM schema_migrations),
+                   (SELECT count(*) FROM accounts),
+                   (SELECT count(*) FROM email_outbox WHERE sent_at IS NULL AND failed_at IS NULL),
+                   (SELECT count(*) FROM email_outbox WHERE failed_at IS NOT NULL),
+                   (SELECT min(created_at) FROM email_outbox WHERE sent_at IS NULL AND failed_at IS NULL),
+                   (SELECT count(*) FROM upload_sessions WHERE committed_at IS NULL AND expires_at > @now)
+            """))
+        {
+            cmd.Parameters.AddWithValue("now", time.GetUtcNow());
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await r.ReadAsync(ct).ConfigureAwait(false);
+            health.SchemaVersion = (uint)Convert.ToInt64(r.GetValue(0), System.Globalization.CultureInfo.InvariantCulture);
+            health.Accounts = (ulong)r.GetInt64(1);
+            health.EmailsWaiting = (ulong)r.GetInt64(2);
+            health.EmailsFailed = (ulong)r.GetInt64(3);
+            health.OldestWaitingEmailUnixSeconds = r.IsDBNull(4) ? 0 : r.GetFieldValue<DateTimeOffset>(4).ToUnixTimeSeconds();
+            health.OpenUploadSessions = (ulong)r.GetInt64(5);
+        }
+
+        health.Stores.AddRange(await StoresAsync(ct).ConfigureAwait(false));
+        await Audit(context, "health.read", null).ConfigureAwait(false);
+        return health;
     }
 
     /// <inheritdoc />

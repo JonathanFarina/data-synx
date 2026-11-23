@@ -21,7 +21,7 @@ namespace DataSynx.Sync.State;
 public sealed class SyncStateDb : IDisposable
 {
     /// <summary>The schema version this build writes.</summary>
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 5;
 
     private static readonly string[] Migrations =
     [
@@ -103,6 +103,11 @@ public sealed class SyncStateDb : IDisposable
             pinned_at     INTEGER NOT NULL,
             verified      INTEGER NOT NULL DEFAULT 0 CHECK (verified IN (0, 1))
         ) STRICT;
+        """,
+
+        // 5: which share a mount shows (F-6.5).
+        """
+        ALTER TABLE remote ADD COLUMN mount_share_id BLOB CHECK (mount_share_id IS NULL OR length(mount_share_id) = 16);
         """,
     ];
 
@@ -276,12 +281,31 @@ public sealed class SyncStateDb : IDisposable
             var local = QueryLocal(string.Empty);
             var excluded = Excluded();
             tx.Commit();
-            return new Planning.SyncSnapshot(rootId, remote, synced, local) { Excluded = excluded };
+            return new Planning.SyncSnapshot(rootId, remote, synced, WithoutMountContents(local, remote, synced)) { Excluded = excluded };
         }
         finally
         {
             Active = null;
         }
+    }
+
+    /// <summary>
+    /// The Local tree without what lies inside mounts: a mount's folder is this tree's, but its contents belong to the share
+    /// and are synced by the share's own engine (F-6.5), so this tree must never upload or delete them.
+    /// </summary>
+    public static List<LocalEntry> WithoutMountContents(IReadOnlyCollection<LocalEntry> local, IReadOnlyCollection<RemoteNode> remote, IReadOnlyCollection<SyncedNode> synced)
+    {
+        ArgumentNullException.ThrowIfNull(local);
+        ArgumentNullException.ThrowIfNull(remote);
+        ArgumentNullException.ThrowIfNull(synced);
+        var mounts = remote.Where(r => r.Kind == NodeKind.Mount).Select(r => r.NodeId).Concat(synced.Where(n => n.Kind == NodeKind.Mount).Select(n => n.NodeId)).ToHashSet();
+        if (mounts.Count == 0)
+        {
+            return [.. local];
+        }
+
+        var prefixes = local.Where(e => e.NodeId is { } id && mounts.Contains(id)).Select(e => e.Path + "/").ToList();
+        return [.. local.Where(e => !prefixes.Any(p => e.Path.StartsWith(p, StringComparison.Ordinal)))];
     }
 
     /// <summary>Folders excluded from this device (selective sync).</summary>
@@ -432,7 +456,7 @@ public sealed class SyncStateDb : IDisposable
 
     private List<RemoteNode> QueryRemote(string where, params (string Name, object Value)[] args)
     {
-        using var cmd = Command($"SELECT node_id, parent_id, kind, name, seq, key_generation, deleted, version_id, size, content_hash, modified_at, wrapped_key, enc_name, name_index FROM remote {where}");
+        using var cmd = Command($"SELECT node_id, parent_id, kind, name, seq, key_generation, deleted, version_id, size, content_hash, modified_at, wrapped_key, enc_name, name_index, mount_share_id FROM remote {where}");
         foreach (var (n, v) in args)
         {
             cmd.Parameters.AddWithValue(n, v);
@@ -446,7 +470,7 @@ public sealed class SyncStateDb : IDisposable
                 FromBytes((byte[])r[0]), r.IsDBNull(1) ? null : FromBytes((byte[])r[1]), (NodeKind)r.GetInt32(2), r.IsDBNull(3) ? null : r.GetString(3),
                 r.GetInt64(4), r.GetInt32(5), r.GetInt64(6) == 1, r.IsDBNull(7) ? null : FromBytes((byte[])r[7]), r.IsDBNull(8) ? null : r.GetInt64(8),
                 r.IsDBNull(9) ? null : (byte[])r[9], r.IsDBNull(10) ? null : r.GetInt64(10), r.IsDBNull(11) ? null : (byte[])r[11],
-                r.IsDBNull(12) ? null : (byte[])r[12], r.IsDBNull(13) ? null : (byte[])r[13]));
+                r.IsDBNull(12) ? null : (byte[])r[12], r.IsDBNull(13) ? null : (byte[])r[13]) { MountShareId = r.IsDBNull(14) ? null : FromBytes((byte[])r[14]) });
         }
 
         return list;

@@ -41,10 +41,15 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
                     status.State = SyncState.Paused;
                 }
 
+                status.Mounts.AddRange(_mounts.Select(m => m.Clone()));
+                status.Notices.AddRange(_notices);
                 return status;
             }
         }
     }
+
+    /// <summary>Shares given to this account (set by the host once its engines exist; null: not available).</summary>
+    public Sharing.ShareActions? Shares { get; set; }
 
     /// <summary>The engine publishes a new status; watchers get it.</summary>
     public void Publish(AgentStatus status)
@@ -53,6 +58,36 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
         lock (_gate)
         {
             _status = status.Clone();
+        }
+
+        Notify();
+    }
+
+    private List<MountStatus> _mounts = [];
+    private readonly List<string> _notices = [];
+
+    /// <summary>The share mounts and how each is doing (F-6.5).</summary>
+    public void SetMounts(IReadOnlyList<MountStatus> mounts)
+    {
+        ArgumentNullException.ThrowIfNull(mounts);
+        lock (_gate)
+        {
+            _mounts = [.. mounts];
+        }
+
+        Notify();
+    }
+
+    /// <summary>Something the user should know; the latest 20 are kept.</summary>
+    public void AddNotice(string notice)
+    {
+        lock (_gate)
+        {
+            _notices.Add(notice);
+            if (_notices.Count > 20)
+            {
+                _notices.RemoveAt(0);
+            }
         }
 
         Notify();

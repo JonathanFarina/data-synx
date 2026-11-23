@@ -20,6 +20,12 @@ flowchart LR
   - **Run:** loads the session, unlocks the keys from the OS secret store, and refreshes the access token ahead of expiry with a device-signed proof, saving each new single-use refresh token at once. It runs the sync engine on the folder with the local API beside it. A refused refresh means signed out.
   - **Data folder:** the user's application-data folder (`~/Library/Application Support/DataSynx`, `%LOCALAPPDATA%\DataSynx`) holds `session.json`, `state-<account>.db` and the socket.
   - **Platforms:** device secrets are kept only where the OS protects them (G1.6): the macOS Keychain, Windows DPAPI, or on Linux the Secret Service keyring through libsecret (F-5.16, D-53). A Linux machine without a Secret Service can't sign in.
+- **As built (F-6.5), shares in the agent (D-57):** `datasynx-agent shares | accept --share <id> [--name <folder>] | decline --share <id> | trust-keys --share <id>`, through the local API of the running agent.
+  - **Accepting:** the granter's keys are checked against this device's pins and the grant against those keys. Then the share is placed in `Shared with me` (its name sealed under that folder's keys like any other) through the server's `AcceptShare`.
+  - **Syncing (`ShareMounts`):** one more engine per mount, through the share, with its state in `shares/<share>.db` in the data folder. They are checked after every round of the user's own engine and every 30 seconds. A share that ended, changed role or moved stops or restarts its engine, and the user sees a notice in `status`.
+  - **Viewer mounts:** files are read-only on disk. Edits and new files are copied to `<mount> (my changes)` in the user's own tree, and the share's version comes back.
+  - **Authors (`GrantAuthors`):** every version by another account, in the user's own tree or a share, must be signed by its author's pinned key and covered by a chain of verified Editor grants from the owner (`EditRights`).
+  - **Invites (`InviteCompleter`):** the owner's agent seals and completes an invite once its recipient has signed up.
 - **About 95% of the code is shared .NET.** Platform-specific code sits behind small interfaces: `IFileSystemWatcher`, `IFileIdentity`, `ISecretStore`, `IPowerAndNetworkState`, `ILoginItem`, `IShellIntegration`.
 
 ## 2. UI scope (shared Avalonia app)

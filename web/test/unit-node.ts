@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { frame, parseFrames } from "../src/rpc/grpcweb.js";
 import { Message, Writer } from "../src/rpc/proto.js";
+import { formatBytes, linkIdOf, parseBytes } from "../src/admin/main.js";
+import { guidText } from "../src/formats/bytes.js";
 import { formatSize, previewKind } from "../src/viewer/main.js";
 import { crc32, zipStream } from "../src/viewer/zip.js";
 
@@ -127,6 +129,30 @@ await test("previews are chosen by extension, sizes read like a person would say
   eq(previewKind("notes"), null, "no extension");
   eq(previewKind("tool.exe"), null, "unknown");
   eq([formatSize(1), formatSize(999), formatSize(1500), formatSize(5_000_000_000)], ["1 byte", "999 bytes", "1.5 KB", "5.0 GB"], "sizes");
+});
+
+await test("admin: sizes typed by people, and a link's ID from its URL without its secret", () => {
+  eq([parseBytes("50 GB"), parseBytes("1.5tb"), parseBytes("123"), parseBytes(" "), parseBytes("2 KB")], [50e9, 1.5e12, 123, null, 2000], "parse");
+  for (const bad of ["ten GB", "5 XB", "-1 GB"]) {
+    let threw = false;
+    try {
+      parseBytes(bad);
+    } catch {
+      threw = true;
+    }
+    eq(threw, true, `refuses ${bad}`);
+  }
+  eq([formatBytes(null), formatBytes(999), formatBytes(200e9), formatBytes(parseBytes("1 TB"))], ["unlimited", "999 B", "200 GB", "1.0 TB"], "format");
+  const id = "018f2c1e-0000-7000-8000-000000000001";
+  eq(guidText(linkIdOf(`https://web.example.com/l/${id}#secret-part`)), id, "from a URL");
+  eq(guidText(linkIdOf(id.replaceAll("-", ""))), id, "bare");
+  let threw = false;
+  try {
+    linkIdOf("https://web.example.com/l/nothing#018f2c1e-0000-7000-8000-000000000001");
+  } catch {
+    threw = true;
+  }
+  eq(threw, true, "an ID only in the fragment is not read");
 });
 
 console.log(`unit: ${passed} passed, ${failed} failed`);

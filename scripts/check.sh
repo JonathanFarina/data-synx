@@ -39,10 +39,10 @@ echo "==> restore (locked)"
 dotnet restore DataSynx.slnx --locked-mode
 echo "==> build (Release)"
 dotnet build DataSynx.slnx -c Release --no-restore
-echo "==> test"
-dotnet test --solution DataSynx.slnx -c Release --no-build
-echo "==> web client (TypeScript, D-55): type check and the golden vectors under Node"
+echo "==> web client (TypeScript, D-55): type check, the golden vectors under Node, and the built pages"
 (cd web && npm ci --no-audit --no-fund --loglevel=error && npm test)
+echo "==> test (the admin console's browser test uses the pages just built)"
+dotnet test --solution DataSynx.slnx -c Release --no-build
 if [ -n "${DSX_PLAYWRIGHT:-}" ] || node -e "require.resolve('playwright')" 2>/dev/null; then
   echo "==> web link viewer end-to-end (Chromium; CI adds Firefox, WebKit, Edge and the 5 GB download)"
   (cd web && node dist/test/viewer-e2e.mjs chromium)

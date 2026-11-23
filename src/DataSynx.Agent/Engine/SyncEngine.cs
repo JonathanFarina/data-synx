@@ -62,8 +62,26 @@ public sealed record SyncEngineOptions(string Root, string DeviceName)
     /// <summary>The longest wait between failed rounds.</summary>
     public TimeSpan MaxRetryDelay { get; init; } = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// A viewer's mount (F-6.5): nothing is sent to the server. A local edit is copied into <see cref="CopiesTo"/> (in the
+    /// user's own tree, so it syncs as theirs) and the file goes back to what the share holds; files are kept read-only.
+    /// </summary>
+    public bool ReadOnly { get; init; }
+
+    /// <summary>With <see cref="ReadOnly"/>: the folder local edits are copied into (created when first needed).</summary>
+    public string? CopiesTo { get; init; }
+
+    /// <summary>With <see cref="ReadOnly"/>: told about each local edit copied out (the path in the mount, and where the copy went).</summary>
+    public Action<string, string>? OnCopiedOut { get; init; }
+
     /// <summary>The account's email, for the UI.</summary>
     public string AccountEmail { get; init; } = string.Empty;
+
+    /// <summary>Checks versions written by other accounts (editors of this tree, or a shared tree's owner and editors).</summary>
+    public Sync.Sharing.IVersionAuthors? Authors { get; init; }
+
+    /// <summary>Called after each round that completed (the agent checks its shares then).</summary>
+    public Action? AfterRound { get; init; }
 }
 
 /// <summary>What one round did.</summary>
@@ -102,6 +120,7 @@ public sealed partial class SyncEngine : IDisposable
     private readonly LocalTrash _trash;
     private readonly Guid _rootId;
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+    private readonly SemaphoreSlim _exclusive = new(1, 1); // a round, or placing a mount
     private SyncPlan? _current;
     private readonly List<(DateTimeOffset At, long Files)> _recentDeletes = []; // remote deletes carried within the guard's window
     private LocalWatcher? _watcher; // while RunAsync runs
@@ -121,8 +140,9 @@ public sealed partial class SyncEngine : IDisposable
     /// <param name="control">Where status goes and where the user answers (null: no local API).</param>
     /// <param name="options">Behaviour.</param>
     /// <param name="logger">Structured log.</param>
+    /// <param name="root">Through a share (F-6.5): the shared folder's key, from the grant; null for the account's own tree.</param>
     public SyncEngine(SyncStateDb state, Lock stateGate, AccountKeys account, INamespaceApi api, UploadPipeline uploads, DownloadPipeline downloads,
-        AgentControl? control, SyncEngineOptions options, ILogger<SyncEngine>? logger = null)
+        AgentControl? control, SyncEngineOptions options, ILogger<SyncEngine>? logger = null, NodeKey? root = null)
     {
         ArgumentNullException.ThrowIfNull(account);
         _state = state ?? throw new ArgumentNullException(nameof(state));
@@ -132,9 +152,9 @@ public sealed partial class SyncEngine : IDisposable
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _control = control;
         _log = logger ?? (ILogger)NullLogger.Instance;
-        _rootId = account.RootFolder.NodeId;
-        _keyring = new RemoteKeyring(account.RootFolder);
-        _fetcher = new RemoteFetcher(state, stateGate, api, _keyring, account.AccountId, account.Material.IdentitySigningPublicKey);
+        _rootId = (root ?? account.RootFolder).NodeId;
+        _keyring = new RemoteKeyring(root ?? account.RootFolder);
+        _fetcher = new RemoteFetcher(state, stateGate, api, _keyring, account.AccountId, account.Material.IdentitySigningPublicKey) { Authors = options.Authors };
         _committer = new RemoteCommitter(state, stateGate, api, _keyring, _fetcher, uploads, account, options.Root)
         {
             Progress = (bytes, _) => Interlocked.Exchange(ref _uploadedBytes, bytes),
@@ -148,7 +168,11 @@ public sealed partial class SyncEngine : IDisposable
     public LocalTrash Trash => _trash;
 
     /// <inheritdoc />
-    public void Dispose() => _keyring.Dispose();
+    public void Dispose()
+    {
+        _keyring.Dispose();
+        _exclusive.Dispose();
+    }
 
     /// <summary>Asks for a round as soon as the current one (or the wait) ends.</summary>
     public void Wake() => _wake.Writer.TryWrite(true);
@@ -183,6 +207,7 @@ public sealed partial class SyncEngine : IDisposable
                 try
                 {
                     var round = await RoundAsync(full, cancellationToken).ConfigureAwait(false);
+                    _options.AfterRound?.Invoke();
                     if (full)
                     {
                         nextFullScan = _options.Time.GetUtcNow() + _options.FullScanInterval;
@@ -244,7 +269,7 @@ public sealed partial class SyncEngine : IDisposable
         _ => false,
     };
 
-    private static bool IsTransient(Exception e) => e is RpcException or HttpRequestException or IOException or TimeoutException or UnauthorizedAccessException;
+    private static bool IsTransient(Exception e) => e is RpcException or HttpRequestException or IOException or TimeoutException or UnauthorizedAccessException or Sync.Sharing.UnauthorizedVersionException;
 
     /// <summary>Waits for a local change, a server signal or a wake-up, at most <paramref name="timeout"/>.</summary>
     private async Task WaitAsync(LocalWatcher watcher, TimeSpan timeout, CancellationToken cancellationToken)
@@ -312,10 +337,28 @@ public sealed partial class SyncEngine : IDisposable
     /// <summary>One round; the scan is full, or covers only what the watcher marked dirty.</summary>
     private async Task<RoundResult> RoundAsync(bool fullScan, CancellationToken cancellationToken)
     {
+        await _exclusive.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await RoundCoreAsync(fullScan, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _exclusive.Release();
+        }
+    }
+
+    private async Task<RoundResult> RoundCoreAsync(bool fullScan, CancellationToken cancellationToken)
+    {
         _rate.Restart();
         Interlocked.Exchange(ref _uploadedBytes, 0);
         Interlocked.Exchange(ref _downloadedBytes, 0);
         await ScanAsync(fullScan, cancellationToken).ConfigureAwait(false);
+        if (_options.ReadOnly)
+        {
+            RevertLocalChanges();
+        }
+
         await _fetcher.FetchAsync(cancellationToken).ConfigureAwait(false);
         var plan = PlanAndApply();
         _current = plan;
@@ -341,6 +384,12 @@ public sealed partial class SyncEngine : IDisposable
         if (plan.Local.Count > 0)
         {
             plan = PlanAndApply(); // what the local operations changed, with links applied
+        }
+
+        if (plan.Remote.Count > 0 && _options.ReadOnly)
+        {
+            LogReadOnlyRemoteOps(_log, plan.Remote.Count); // a viewer never writes: whatever this is waits for the next revert
+            plan = plan with { Remote = [] };
         }
 
         if (plan.Remote.Count > 0)
@@ -389,6 +438,11 @@ public sealed partial class SyncEngine : IDisposable
         else
         {
             Tidy();
+        }
+
+        if (_options.ReadOnly)
+        {
+            KeepReadOnly();
         }
 
         return new RoundResult(busy, downloaded, committed, skipped);

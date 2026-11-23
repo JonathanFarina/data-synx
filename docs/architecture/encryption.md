@@ -13,7 +13,7 @@
 | DataSynx operator / DB thief | Postgres + all blobs + server code + logs | Read contents or names; recover passwords; forge a file version undetected; read publicly linked files without the link |
 | Network attacker | Traffic (TLS 1.2+ everywhere) | Anything beyond TLS guarantees; replay a ticket beyond its TTL and scope |
 | Another DataSynx user | Their own account | Access anything not shared with them; learn whether another account holds a given file |
-| Former share recipient | Keys for what was shared, from before revocation | Fetch anything after revocation (server stops serving it). Read content created after the owner re-keys (§6.3). |
+| Former share recipient | Keys for what was shared, from before revocation | Fetch anything after revocation (server stops serving it). Read names or files added directly in the shared folder after the owner re-keys (§6.3; deeper subfolders keep their keys, D-58). |
 | Stolen *unlocked* device | Device + OS session | **Out of scope.** An unlocked device is the user. Mitigation: remote revoke + key rotation. |
 
 **Accepted limitations (documented to users):**
@@ -214,6 +214,7 @@ The sealed key is bound to the exact grant, so pairing it with a different grant
 ### 6.3 Revocation & re-keying
 - Revoking a share or link stops the server serving it immediately: no metadata, no tickets.
 - A former recipient may still hold keys for content they could reach before. The owner's client therefore **re-keys** the shared node: it generates a new node key (incremented key generation) and re-wraps direct children. New versions use the new keys. Existing chunks stay as they are. Optionally, the owner can run **"re-encrypt existing content"** as a background job (re-upload of the subtree).
+- **As built (F-6.6, D-58):** the owner's agent revokes, then re-keys a shared folder in one commit (`RekeyNode`): its new key wrapped under its parent, and each direct child's key re-wrapped and name re-sealed under it. It then seals the folder's other live grants from the owner to the new key (`UpdateShare`), and recipients' agents restart those mounts with it. Links to the folder stop until they get a new secret (the URL changes). Everything inside keeps its key, so a former recipient who kept keys can still open what they could reach before, and anything later added to a subfolder they knew; but not the folder's own children's names or anything added directly in it, and the server no longer serves them any of it. A shared *file* is not re-keyed: its versions are sealed under its key. Re-encrypting existing content is in the backlog (D-58).
 
 ## 7. Implementation rules (also in GUARDRAILS)
 

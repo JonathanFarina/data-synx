@@ -27,6 +27,13 @@ app.MapGet("/config.json", () => Results.Json(new { api }));
 // /l/<linkId>#<secret>: the fragment never reaches here, so this page is the same for every link.
 app.MapGet("/l/{linkId:guid}", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath ?? "wwwroot", "link.html"), "text/html; charset=utf-8"));
 
+// The admin console (F-7.3): one page; its routes are in the fragment. It only talks to the API's AdminService.
+app.MapGet("/admin", (HttpContext context, IWebHostEnvironment env) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.File(Path.Combine(env.WebRootPath ?? "wwwroot", "admin.html"), "text/html; charset=utf-8");
+});
+
 await app.RunAsync().ConfigureAwait(false);
 
 /// <summary>Entry point (public so tests can host it).</summary>

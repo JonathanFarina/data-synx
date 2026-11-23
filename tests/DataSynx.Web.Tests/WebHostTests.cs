@@ -14,6 +14,7 @@ public sealed class WebHostTests : IDisposable
     {
         Directory.CreateDirectory(Path.Combine(_root, "app"));
         File.WriteAllText(Path.Combine(_root, "link.html"), "<!doctype html><title>link</title>");
+        File.WriteAllText(Path.Combine(_root, "admin.html"), "<!doctype html><title>admin</title>");
         File.WriteAllText(Path.Combine(_root, "app", "viewer.js"), "export {};");
         File.WriteAllText(Path.Combine(_root, "sw.js"), "void 0;");
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(w =>
@@ -62,6 +63,19 @@ public sealed class WebHostTests : IDisposable
         Assert.Equal("no-cache", sw.Headers.CacheControl?.ToString());
         using var js = await client.GetAsync(new Uri("/app/viewer.js", UriKind.Relative), Ct);
         Assert.Contains("Content-Security-Policy", js.Headers.Select(h => h.Key));
+    }
+
+    [Fact]
+    public async Task The_admin_console_is_one_page_never_cached_under_the_same_policy()
+    {
+        using var client = _factory.CreateClient();
+        using var page = await client.GetAsync(new Uri("/admin", UriKind.Relative), Ct);
+        Assert.Equal(System.Net.HttpStatusCode.OK, page.StatusCode);
+        Assert.Contains("<title>admin</title>", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal("no-store", page.Headers.CacheControl?.ToString());
+        var csp = string.Join(";", page.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("frame-ancestors 'none'", csp, StringComparison.Ordinal);
+        Assert.DoesNotContain("unsafe-inline", csp, StringComparison.Ordinal);
     }
 
     [Theory]

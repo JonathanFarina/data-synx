@@ -56,6 +56,27 @@ export function frame(message: Uint8Array): Bytes {
   return out;
 }
 
+/** Splits a server-streaming reply into its messages (each data frame) and trailers. */
+export function parseStream(body: Uint8Array): { messages: Bytes[]; trailers: Map<string, string> } {
+  const messages: Bytes[] = [];
+  let at = 0;
+  let trailers = new Map<string, string>();
+  while (at + 5 <= body.length) {
+    const flag = body[at]!;
+    const n = new DataView(body.buffer, body.byteOffset + at + 1, 4).getUint32(0);
+    if (at + 5 + n > body.length) {
+      throw new RpcError(Code.Unavailable, "The server's reply was cut off.");
+    }
+    if (flag & 0x80) {
+      trailers = parseFrames(body.slice(at, at + 5 + n)).trailers;
+    } else {
+      messages.push(body.slice(at + 5, at + 5 + n));
+    }
+    at += 5 + n;
+  }
+  return { messages, trailers };
+}
+
 /** Calls <c>/{service}/{method}</c> on <paramref name="base"/>. */
 export async function call(base: string, service: string, method: string, request: Uint8Array, signal?: AbortSignal, headers: Record<string, string> = {}): Promise<Message> {
   let response: Response;
@@ -76,11 +97,35 @@ export async function call(base: string, service: string, method: string, reques
     throw new RpcError(Code.Unavailable, "Can't reach the server. Check your connection and try again.");
   }
   const body = new Uint8Array(await response.arrayBuffer());
-  const { message, trailers } = parseFrames(body);
+  const { messages, trailers } = parseStream(body);
+  check(response, trailers);
+  return Message.decode(messages[0] ?? new Uint8Array(0));
+}
+
+/** A server-streaming call, read whole: every message the server sent. */
+export async function callStream(base: string, service: string, method: string, request: Uint8Array, headers: Record<string, string> = {}): Promise<Message[]> {
+  let response: Response;
+  try {
+    response = await fetch(`${base.replace(/\/$/, "")}/${service}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/grpc-web+proto", "x-grpc-web": "1", accept: "application/grpc-web+proto", ...headers },
+      body: frame(request),
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+  } catch {
+    throw new RpcError(Code.Unavailable, "Can't reach the server. Check your connection and try again.");
+  }
+  const { messages, trailers } = parseStream(new Uint8Array(await response.arrayBuffer()));
+  check(response, trailers);
+  return messages.map((m) => Message.decode(m));
+}
+
+function check(response: Response, trailers: Map<string, string>): void {
   const status = Number(response.headers.get("grpc-status") ?? trailers.get("grpc-status") ?? (response.ok ? "0" : "14"));
   if (status !== 0) {
     const text = response.headers.get("grpc-message") ?? trailers.get("grpc-message") ?? "";
     throw new RpcError(status, decodeURIComponent(text) || `The server refused the request (${status}).`);
   }
-  return Message.decode(message ?? new Uint8Array(0));
 }

@@ -10,6 +10,8 @@
     <ProjectReference Include="../../src/DataSynx.Keys/DataSynx.Keys.csproj" />
     <!-- Aliased: the Agent has its own top-level Program, like the API. -->
     <ProjectReference Include="../../src/DataSynx.Agent/DataSynx.Agent.csproj" Aliases="agent" />
+    <!-- Aliased too: the web host serves the admin console for its browser test. -->
+    <ProjectReference Include="../../src/DataSynx.Web/DataSynx.Web.csproj" Aliases="web" />
     <PackageReference Include="Grpc.Net.Client" />
   </ItemGroup>
 </Project>

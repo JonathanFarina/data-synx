@@ -1,0 +1,92 @@
+extern alias web;
+
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using DataSynx.Data.Admin;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace DataSynx.Api.Tests;
+
+/// <summary>
+/// The admin console (F-7.3) in a real browser: the real API and the real web host, each on a loopback port, and
+/// web/test/admin-e2e.ts clicking through every page. Then the server is checked for what the clicks changed. Needs the
+/// built pages and Playwright (scripts/check.sh builds the pages first and sets DSX_PLAYWRIGHT where it's installed).
+/// </summary>
+public sealed partial class SignInTests
+{
+    private static int FreePort()
+    {
+        using var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        return ((IPEndPoint)l.LocalEndpoint).Port;
+    }
+
+    private static string RepoRoot()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+        {
+            if (File.Exists(Path.Combine(d.FullName, "DataSynx.slnx")))
+            {
+                return d.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("The repository root wasn't found.");
+    }
+
+    [Fact]
+    public async Task The_admin_console_works_page_by_page_in_a_browser_against_the_real_api()
+    {
+        var repo = RepoRoot();
+        var script = Path.Combine(repo, "web", "dist", "test", "admin-e2e.mjs");
+        var wwwroot = Path.Combine(repo, "src", "DataSynx.Web", "wwwroot");
+        var playwright = Environment.GetEnvironmentVariable("DSX_PLAYWRIGHT");
+        if (string.IsNullOrEmpty(playwright) || !File.Exists(script) || !File.Exists(Path.Combine(wwwroot, "admin.html")))
+        {
+            Assert.Skip("Needs the built web pages (npm test in web/) and Playwright (DSX_PLAYWRIGHT).");
+        }
+
+        await AddFileSystemStoreAsync("fs-console");
+        var (user, _, _) = await NamespaceUserAsync("console-user@example.com");
+        var created = await AdminProvisioning.CreateAsync(_db.DataSource, "console-owner@example.com", "Console Owner", AdminRole.Owner, null, _time, Ct);
+
+        var (apiPort, webPort) = (FreePort(), FreePort());
+        var (apiUrl, webUrl) = ($"http://127.0.0.1:{apiPort}", $"http://127.0.0.1:{webPort}");
+        using var api = Factory(new Dictionary<string, string?> { ["Web:Origins:0"] = webUrl });
+        api.UseKestrel(k => k.Listen(IPAddress.Loopback, apiPort, l => l.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2));
+        api.StartServer();
+        using var site = new WebApplicationFactory<web::Program>().WithWebHostBuilder(w =>
+        {
+            w.UseWebRoot(wwwroot);
+            w.UseSetting("Web:ApiUrl", apiUrl);
+        });
+        site.UseKestrel(k => k.Listen(IPAddress.Loopback, webPort));
+        site.StartServer();
+
+        using var node = Process.Start(new ProcessStartInfo("node", [script, webUrl, created.Token, "console-user@example.com", "chromium"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            Environment = { ["DSX_PLAYWRIGHT"] = playwright },
+        })!;
+        var output = node.StandardOutput.ReadToEndAsync(Ct);
+        var errors = node.StandardError.ReadToEndAsync(Ct);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        await node.WaitForExitAsync(timeout.Token);
+        Assert.True(node.ExitCode == 0, $"admin-e2e failed:\n{await output}\n{await errors}");
+
+        // What the clicks did, as the server has it.
+        Assert.Equal(200_000_000_000L, await Count("SELECT quota_bytes_override FROM accounts WHERE id = @a", ("a", user.AccountId)));
+        Assert.Equal(1L, await Count("SELECT count(*) FROM accounts WHERE id = @a AND tier_id = 'console-pro' AND suspended_at IS NULL", ("a", user.AccountId)));
+        Assert.Equal(1_000_000_000_000L, await Count("SELECT quota_bytes FROM tiers WHERE id = 'console-pro'"));
+        Assert.Equal(1L, await Count("SELECT count(*) FROM storage_profiles WHERE id = 'console-profile'"));
+        Assert.Equal(1L, await Count("SELECT count(*) FROM admins WHERE email_normalized = 'console-support@example.com'"));
+        foreach (var action in new[] { "users.suspend", "users.unsuspend", "users.set_quota", "stores.probe", "admins.create" })
+        {
+            Assert.True(await AuditCount(action) >= 1, $"no {action} in the audit trail");
+        }
+    }
+}

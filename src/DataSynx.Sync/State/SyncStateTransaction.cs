@@ -37,17 +37,17 @@ public sealed class SyncStateTransaction : IDisposable
         ArgumentNullException.ThrowIfNull(node);
         Exec(
             """
-            INSERT INTO remote (node_id, parent_id, kind, name, name_key, seq, key_generation, deleted, version_id, size, content_hash, modified_at, wrapped_key, enc_name, name_index)
-            VALUES ($id, $parent, $kind, $name, $key, $seq, $gen, $deleted, $version, $size, $hash, $mtime, $wrapped, $enc, $index)
+            INSERT INTO remote (node_id, parent_id, kind, name, name_key, seq, key_generation, deleted, version_id, size, content_hash, modified_at, wrapped_key, enc_name, name_index, mount_share_id)
+            VALUES ($id, $parent, $kind, $name, $key, $seq, $gen, $deleted, $version, $size, $hash, $mtime, $wrapped, $enc, $index, $share)
             ON CONFLICT (node_id) DO UPDATE SET parent_id = excluded.parent_id, kind = excluded.kind, name = excluded.name, name_key = excluded.name_key,
                 seq = excluded.seq, key_generation = excluded.key_generation, deleted = excluded.deleted, version_id = excluded.version_id, size = excluded.size,
                 content_hash = excluded.content_hash, modified_at = excluded.modified_at, wrapped_key = excluded.wrapped_key, enc_name = excluded.enc_name,
-                name_index = excluded.name_index
+                name_index = excluded.name_index, mount_share_id = excluded.mount_share_id
             """,
             ("$id", SyncStateDb.Bytes(node.NodeId)), ("$parent", Id(node.ParentId)), ("$kind", (int)node.Kind), ("$name", Value(node.Name)),
             ("$key", node.Name is null ? DBNull.Value : SyncStateDb.NameKey(node.Name)), ("$seq", node.Seq), ("$gen", node.KeyGeneration), ("$deleted", node.Deleted ? 1 : 0),
             ("$version", Id(node.VersionId)), ("$size", Value(node.Size)), ("$hash", Value(node.ContentHash)), ("$mtime", Value(node.ModifiedAt)),
-            ("$wrapped", Value(node.WrappedKey)), ("$enc", Value(node.EncName)), ("$index", Value(node.NameIndex)));
+            ("$wrapped", Value(node.WrappedKey)), ("$enc", Value(node.EncName)), ("$index", Value(node.NameIndex)), ("$share", Id(node.MountShareId)));
     }
 
     /// <summary>Removes a node from the Remote tree (e.g. purged on the server, or a lost share's subtree).</summary>

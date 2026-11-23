@@ -3,12 +3,15 @@ extern alias agent;
 using System.Security.Cryptography;
 using agent::DataSynx.Agent.Engine;
 using agent::DataSynx.Agent.Ipc;
+using agent::DataSynx.Agent.Sharing;
 using DataSynx.Protocol.Account.V1;
 using DataSynx.Protocol.Namespace.V1;
+using DataSynx.Protocol.Sharing.V1;
 using DataSynx.Protocol.Transfer.V1;
 using DataSynx.Sync.Local;
 using DataSynx.Sync.Planning;
 using DataSynx.Sync.Remote;
+using DataSynx.Sync.Sharing;
 using DataSynx.Sync.State;
 using DataSynx.Testing;
 using DataSynx.Transfer;
@@ -46,7 +49,7 @@ public sealed partial class SignInTests
         private Task? _running;
 
         public SyncDevice(string dir, string name, TestAccount account, Metadata auth, HttpMessageHandler server, Uri baseAddress, TimeProvider? time,
-            Func<MassDeleteVerdict, CancellationToken, Task<bool>>? confirm, bool withControl)
+            Func<MassDeleteVerdict, CancellationToken, Task<bool>>? confirm, bool withControl, bool sharing = false)
         {
             Name = name;
             Root = Path.Combine(dir, name, "root");
@@ -56,8 +59,11 @@ public sealed partial class SignInTests
             Ns = new NamespaceService.NamespaceServiceClient(_channel);
             var transfer = new TransferService.TransferServiceClient(_channel);
             var tickets = new TicketExecutor(new HttpClient(Net, disposeHandler: false));
-            _uploads = new UploadPipeline(new GrpcTransferApi(transfer, () => auth), tickets, new UploadOptions { PackBytes = 1024 * 1024, BatchBytes = 2 * 1024 * 1024 });
-            var downloads = new DownloadPipeline(new GrpcDownloadApi(Ns, transfer, () => auth), tickets);
+            UploadPipeline Uploads(ITransferApi api) => new(api, tickets, new UploadOptions { PackBytes = 1024 * 1024, BatchBytes = 2 * 1024 * 1024 });
+            var transferApi = new GrpcTransferApi(transfer, () => auth);
+            var downloadApi = new GrpcDownloadApi(Ns, transfer, () => auth);
+            _uploads = Uploads(transferApi);
+            var downloads = new DownloadPipeline(downloadApi, tickets);
             State = SyncStateDb.Open(Path.Combine(dir, name, "state.db"), account.AccountId);
             Account = account;
             Auth = auth;
@@ -68,17 +74,46 @@ public sealed partial class SignInTests
                 Control = new AgentControl(State, Gate, scheduler, new LocalTrash(Root), new BandwidthLimiter(0), new BandwidthLimiter(0), account.Keys.Keys.RootFolder.NodeId);
             }
 
-            Engine = new SyncEngine(State, Gate, account.Keys.Keys, new GrpcNamespaceApi(Ns, () => auth), _uploads, downloads, Control,
-                new SyncEngineOptions(Root, name)
+            Directory_ = new GrpcShareDirectory(new SharingService.SharingServiceClient(_channel), new KeyDirectoryService.KeyDirectoryServiceClient(_channel),
+                new LinkService.LinkServiceClient(_channel), () => auth);
+            var options = new SyncEngineOptions(Root, name)
+            {
+                Settle = new SettleOptions { Window = TimeSpan.FromMilliseconds(150) },
+                Time = Time,
+                ConfirmMassDelete = confirm,
+                RetryDelay = TimeSpan.FromMilliseconds(100),
+                MaxRetryDelay = TimeSpan.FromMilliseconds(500),
+                AccountEmail = account.Email,
+            };
+            var keys = account.Keys.Keys;
+            var ownOptions = !sharing ? options : options with
+            {
+                AfterRound = () => Mounts?.Wake(),
+                Authors = new GrantAuthors(keys.AccountId, keys.Material.IdentitySigningPublicKey, keys.AccountId, async ct =>
+                    [.. (await Directory_.OwnedAsync(ct)).Where(s => s.Grant is not null).Select(s => (s.Grant.Grant.ToByteArray(), s.Grant.Signature.ToByteArray()))],
+                    Directory_, new IdentityPins(State, Gate, Time), inTree: null, Time) { RefetchAfter = TimeSpan.Zero },
+            };
+            var namespaces = new GrpcNamespaceApi(Ns, () => auth);
+            Engine = new SyncEngine(State, Gate, keys, namespaces, _uploads, downloads, Control, ownOptions);
+            if (sharing)
+            {
+                Mounts = new ShareMounts(State, Gate, keys, Directory_, new ShareEngineParts(namespaces, transferApi, downloadApi, Uploads, api => new DownloadPipeline(api, tickets)),
+                    Control, options, Path.Combine(dir, name, "data"))
                 {
-                    Settle = new SettleOptions { Window = TimeSpan.FromMilliseconds(150) },
-                    Time = Time,
-                    ConfirmMassDelete = confirm,
-                    RetryDelay = TimeSpan.FromMilliseconds(100),
-                    MaxRetryDelay = TimeSpan.FromMilliseconds(500),
-                    AccountEmail = account.Email,
-                });
+                    Invites = new InviteCompleter(State, Gate, keys, Directory_, new IdentityPins(State, Gate, Time), Time, Control is { } c ? c.AddNotice : null),
+                };
+                Shares = new ShareActions(keys, Directory_, Engine, Mounts, Time);
+            }
         }
+
+        /// <summary>The server's sharing calls, as this device makes them.</summary>
+        public GrpcShareDirectory Directory_ { get; }
+
+        /// <summary>With sharing: the engines of the shares placed in this tree.</summary>
+        public ShareMounts? Mounts { get; }
+
+        /// <summary>With sharing: list, accept, decline.</summary>
+        public ShareActions? Shares { get; }
 
         public string Name { get; }
 
@@ -120,7 +155,9 @@ public sealed partial class SignInTests
         public void Start()
         {
             _run = new CancellationTokenSource();
-            _running = Task.Run(() => Engine.RunAsync(_run.Token));
+            var token = _run.Token;
+            var engine = Task.Run(() => Engine.RunAsync(token));
+            _running = Mounts is null ? engine : Task.WhenAll(engine, Task.Run(() => Mounts.RunAsync(token)));
         }
 
         public async Task StopAsync()
@@ -162,6 +199,11 @@ public sealed partial class SignInTests
         public async ValueTask DisposeAsync()
         {
             await StopAsync();
+            if (Mounts is not null)
+            {
+                await Mounts.DisposeAsync();
+            }
+
             Engine.Dispose();
             _uploads.Dispose();
             State.Dispose();
@@ -183,12 +225,12 @@ public sealed partial class SignInTests
 
     /// <summary>Signs a new device in to <paramref name="a"/> and sets up its engine.</summary>
     private async Task<SyncDevice> DeviceAsync(TestAccount a, string name, TimeProvider? time = null,
-        Func<MassDeleteVerdict, CancellationToken, Task<bool>>? confirm = null, bool withControl = false, Session? session = null)
+        Func<MassDeleteVerdict, CancellationToken, Task<bool>>? confirm = null, bool withControl = false, Session? session = null, bool sharing = false)
     {
         var dir = Path.Combine(Path.GetTempPath(), "dsx-sync-" + Guid.NewGuid().ToString("N"));
         _cleanupDirectories.Add(dir);
         session ??= (await LoginAsync(a, NewDevice())).Session;
-        var device = new SyncDevice(dir, name, a, Bearer(session.AccessToken), _factory.Server.CreateHandler(), _factory.Server.BaseAddress, time, confirm, withControl);
+        var device = new SyncDevice(dir, name, a, Bearer(session.AccessToken), _factory.Server.CreateHandler(), _factory.Server.BaseAddress, time, confirm, withControl, sharing);
         return device;
     }
 

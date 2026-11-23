@@ -163,7 +163,12 @@ public sealed class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, Tra
         {
             // A new secret (a password added, changed or removed): the old URL stops working, and so do its sessions.
             var secret = Secret(fresh.WrappedNodeKey, fresh.AuthHash, fresh.Password, fresh.SealedMetadata);
-            await using (var cmd = new NpgsqlCommand("UPDATE links SET wrapped_node_key = @key, auth_hash = @auth, password_salt = @salt, password_memory_kib = @mem, password_iterations = @it, sealed_metadata = @meta WHERE link_id = @l", c, tx))
+            // The client wraps the node's current key, so the link follows the node's current generation (after a re-key).
+            await using (var cmd = new NpgsqlCommand("""
+                UPDATE links SET wrapped_node_key = @key, auth_hash = @auth, password_salt = @salt, password_memory_kib = @mem, password_iterations = @it, sealed_metadata = @meta,
+                    key_generation = (SELECT n.key_generation FROM nodes n WHERE n.account_id = links.owner_account_id AND n.node_id = links.node_id)
+                WHERE link_id = @l
+                """, c, tx))
             {
                 cmd.Parameters.AddWithValue("l", linkId);
                 secret.AddTo(cmd);
@@ -441,6 +446,7 @@ public sealed class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, Tra
         l.revoked_at IS NULL AND l.taken_down_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > @now)
         AND EXISTS (SELECT 1 FROM accounts o WHERE o.id = l.owner_account_id AND o.suspended_at IS NULL AND o.deletion_requested_at IS NULL)
         AND (l.via_share_id IS NULL OR EXISTS (SELECT 1 FROM shares s WHERE s.share_id = l.via_share_id AND s.status = 3 AND s.can_reshare AND (s.expires_at IS NULL OR s.expires_at > @now)))
+        AND l.key_generation = (SELECT n.key_generation FROM nodes n WHERE n.account_id = l.owner_account_id AND n.node_id = l.node_id)
         """;
 
     private static RpcException NoSuchLink() => new(new Status(StatusCode.NotFound, "This link doesn't exist or has ended."));
@@ -550,7 +556,8 @@ public sealed class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, Tra
     private async Task<List<Listed>> LinksAsync(string where, IEnumerable<(string Name, object Value)> args, CancellationToken ct)
     {
         await using var cmd = db.CreateCommand($"""
-            SELECT link_id, node_id, owner_account_id, password_salt IS NOT NULL, download_only, created_at, expires_at, revoked_at, taken_down_at, opens, sealed_metadata
+            SELECT link_id, node_id, owner_account_id, password_salt IS NOT NULL, download_only, created_at, expires_at, revoked_at, taken_down_at, opens, sealed_metadata,
+                   key_generation <> (SELECT n.key_generation FROM nodes n WHERE n.account_id = links.owner_account_id AND n.node_id = links.node_id)
             FROM links WHERE {where}
             """);
         foreach (var (name, value) in args)
@@ -577,6 +584,7 @@ public sealed class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, Tra
                 TakenDownUnixSeconds = Seconds(8),
                 Opens = (ulong)r.GetInt64(9),
                 SealedMetadata = ByteString.CopyFrom((byte[])r[10]),
+                NeedsNewSecret = !r.IsDBNull(11) && r.GetBoolean(11),
             }, created, r.GetGuid(0)));
         }
 

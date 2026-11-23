@@ -377,3 +377,28 @@ public sealed partial class SignInTests
         LogLeakDetector.AssertNoLeaks(records, [created.Token, session, AdminPassword, setup.TotpSecretBase32]);
     }
 }
+
+/// <summary>The admin console's health page (F-7.3).</summary>
+public sealed partial class SignInTests
+{
+    [Fact]
+    public async Task Support_and_up_see_the_servers_health_at_a_glance()
+    {
+        await AddFileSystemStoreAsync("fs-health");
+        var (a, _, _) = await NamespaceUserAsync("health-user@example.com");
+        await Exec("INSERT INTO email_outbox (kind, to_address, subject, created_at) VALUES (1, 'waiting@example.com', 'Waiting', @t)", ("t", _time.GetUtcNow().AddMinutes(-5)));
+        await Exec("INSERT INTO email_outbox (kind, to_address, subject, failed_at) VALUES (1, 'failed@example.com', 'Failed', now())");
+        Assert.Equal(StatusCode.Unauthenticated, await Status(() => Admin.GetSystemHealthAsync(new Protocol.Admin.V1.Empty(), cancellationToken: Ct).ResponseAsync));
+        var support = await NewAdminAsync(AdminRole.Support);
+        var health = await Admin.GetSystemHealthAsync(new Protocol.Admin.V1.Empty(), AdminBearer(support.Session), cancellationToken: Ct);
+        var waiting = await Count("SELECT count(*) FROM email_outbox WHERE sent_at IS NULL AND failed_at IS NULL");
+        Assert.Equal((await Count("SELECT max(version)::bigint FROM schema_migrations"), await Count("SELECT count(*) FROM accounts"), waiting, 1L),
+            ((long)health.SchemaVersion, (long)health.Accounts, (long)health.EmailsWaiting, (long)health.EmailsFailed));
+        Assert.True(health.Accounts >= 1 && health.SchemaVersion >= 24);
+        Assert.InRange(health.OldestWaitingEmailUnixSeconds, 1, _time.GetUtcNow().AddMinutes(-5).ToUnixTimeSeconds());
+        Assert.Contains(health.Stores, s => s.Id == "fs-health");
+        Assert.NotEmpty(health.ServerVersion);
+        Assert.Equal(1L, await AuditCount("health.read"));
+        _ = a;
+    }
+}

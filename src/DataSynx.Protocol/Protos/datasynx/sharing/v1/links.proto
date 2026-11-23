@@ -65,6 +65,7 @@ message Link {
   int64 taken_down_unix_seconds = 9;    // 0 unless an admin took it down
   uint64 opens = 10;                    // how many times it has been opened
   bytes sealed_metadata = 11;           // the owner's own copy of the link's sealed metadata (e.g. to show its name)
+  bool needs_new_secret = 12;           // its node was re-keyed since (encryption.md §6.3): it opens nothing until UpdateLink gives it a new secret
 }
 
 message CreateLinkRequest {
