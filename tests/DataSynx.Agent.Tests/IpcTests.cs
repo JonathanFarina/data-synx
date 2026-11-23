@@ -61,6 +61,42 @@ public sealed class IpcTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Settings_in_the_environment_never_put_the_local_API_on_a_network_port()
+    {
+        using var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        Environment.SetEnvironmentVariable("Kestrel__Endpoints__Leak__Url", $"http://127.0.0.1:{port}");
+        Environment.SetEnvironmentVariable("ASPNETCORE_URLS", $"http://127.0.0.1:{port}");
+        try
+        {
+            var address = OperatingSystem.IsWindows() ? new IpcAddress(null, "dsx-test-" + Guid.NewGuid().ToString("N")) : new IpcAddress(Path.Combine(_dir, "env", "agent.sock"), null);
+            await using var endpoint = await IpcEndpoint.StartAsync(address, _control, new InMemorySecretStore(), Ct);
+            using var tcp = new System.Net.Sockets.TcpClient();
+            await Assert.ThrowsAnyAsync<System.Net.Sockets.SocketException>(() => tcp.ConnectAsync(System.Net.IPAddress.Loopback, port, Ct).AsTask());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("Kestrel__Endpoints__Leak__Url", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+        }
+    }
+
+    [Fact]
+    public async Task A_client_gives_up_quickly_when_no_agent_is_listening()
+    {
+        var nowhere = OperatingSystem.IsWindows() ? new IpcAddress(null, "dsx-none-" + Guid.NewGuid().ToString("N")) : new IpcAddress(Path.Combine(_dir, "none", "agent.sock"), null);
+        var (client, channel) = IpcEndpoint.Connect(nowhere, "token");
+        using (channel)
+        {
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            await Assert.ThrowsAsync<RpcException>(() => client.GetStatusAsync(new GetStatusRequest(), cancellationToken: Ct).ResponseAsync);
+            Assert.True(started.Elapsed < IpcEndpoint.ConnectTimeout + TimeSpan.FromSeconds(10), started.Elapsed.ToString());
+        }
+    }
+
+    [Fact]
     public void Each_data_folder_gets_its_own_address()
     {
         var a = IpcAddress.ForCurrentUser(Path.Combine(Path.GetTempPath(), "dsx-a"));

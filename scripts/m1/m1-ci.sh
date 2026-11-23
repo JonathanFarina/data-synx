@@ -51,7 +51,7 @@ converge() {
   fail "$what: the folders didn't converge in ${timeout} s"
 }
 
-status() { "$M1_DIR/agent/DataSynx.Agent$EXT" status --data "$1" 2>&1 || true; }
+status() { timeout 30 "$M1_DIR/agent/DataSynx.Agent$EXT" status --data "$1" 2>&1 || true; }
 
 wait_status() {
   local data="$1" want="$2" timeout="${3:-120}" start=$SECONDS
@@ -114,6 +114,7 @@ step "Sign in two devices"
 printf '%s\n' "$PASSWORD" | "$M1_DIR/agent/DataSynx.Agent$EXT" signin --server "$SERVER" --email "$EMAIL" --name "Machine A" --data "$A_DATA"
 printf '%s\n' "$PASSWORD" | "$M1_DIR/agent/DataSynx.Agent$EXT" signin --server "$SERVER" --email "$EMAIL" --name "Machine B" --data "$B_DATA"
 
+# The agents inherit the server's Kestrel__* variables on purpose: the agent's local API must ignore them.
 start_agent() { # data folder sync-folder log → PID in AGENT_PID
   "$M1_DIR/agent/DataSynx.Agent$EXT" run --data "$1" --folder "$2" >> "$3" 2>&1 &
   AGENT_PID=$!

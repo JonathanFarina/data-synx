@@ -10,10 +10,13 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: m1   # one at a time: the cleanup clears every M1 run's data
+
 jobs:
   m1:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
     env:
       DSX_M1_BUCKET: ${{ vars.DSX_AWS_BUCKET }}
       DSX_M1_REGION: ${{ vars.DSX_AWS_REGION }}
@@ -53,7 +56,14 @@ jobs:
         with:
           name: m1-results
           path: ${{ runner.temp }}\m1\out
-      - name: Delete the run's data from the bucket
+      - name: Fresh credentials for the cleanup (the first ones may have expired)
+        if: always()
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DSX_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.DSX_AWS_REGION }}
+          role-session-name: datasynx-m1-cleanup
+      - name: Delete M1 data from the bucket (this run's, and any an earlier run left)
         if: always()
         shell: bash
-        run: aws s3 rm --recursive --only-show-errors "s3://${DSX_M1_BUCKET}/m1/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/"
+        run: aws s3 rm --recursive --only-show-errors "s3://${DSX_M1_BUCKET}/m1/"

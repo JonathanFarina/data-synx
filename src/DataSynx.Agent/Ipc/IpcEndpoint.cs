@@ -54,6 +54,9 @@ public sealed class IpcEndpoint : IAsyncDisposable
     /// <summary>The header every call carries.</summary>
     public const string TokenHeader = "x-dsx-agent-token";
 
+    /// <summary>How long a client waits for the agent's pipe before giving up (the agent isn't running).</summary>
+    public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+
     /// <summary>The token's name in the secret store.</summary>
     public const string TokenSecretName = "agent-ipc-token";
 
@@ -82,6 +85,10 @@ public sealed class IpcEndpoint : IAsyncDisposable
         var expected = Convert.ToBase64String(token.Span);
 
         var builder = WebApplication.CreateSlimBuilder();
+        // Listening is decided here and nowhere else: no Kestrel endpoints or URLs from the environment or settings files,
+        // which could otherwise put the local API on a network port (found by the M1 run: the server's Kestrel__Endpoints
+        // variables were inherited by the agent).
+        builder.Configuration.Sources.Clear();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(control);
         builder.Services.AddGrpc(o => o.Interceptors.Add<TokenCheck>(expected));
@@ -165,7 +172,16 @@ public sealed class IpcEndpoint : IAsyncDisposable
                 if (address.PipeName is { } pipe)
                 {
                     var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                    await client.ConnectAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        await client.ConnectAsync(ConnectTimeout, ct).ConfigureAwait(false);
+                    }
+                    catch (TimeoutException e)
+                    {
+                        await client.DisposeAsync().ConfigureAwait(false);
+                        throw new IOException("The agent isn't listening (is it running?).", e);
+                    }
+
                     return client;
                 }
 

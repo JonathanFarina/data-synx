@@ -803,3 +803,7 @@ Newest entry at the bottom. Template:
 - **Built for it:**
   - `.github/workflows/m1.yml` and `scripts/m1/m1-ci.sh`;
   - a per-data-folder pipe name on Windows, so two agents of one user can run side by side (test added). F-5.13, and with it Phase 5, is ticked when his results check out.
+- **First M1 run (45167844325): cancelled after 1 h 14 min, stuck at the first agent start.** Three findings:
+  - **Agent bug (security):** the agent's local API took Kestrel endpoints from the environment. It inherited the server's `Kestrel__Endpoints__…` variables and tried to listen on the server's TCP port. Any stray variable could have put the local API on a network port. Fix: the local API's configuration sources are cleared, so it listens only where the code says. There's a test, and its mutant is caught. The M1 script keeps the variables set on purpose, as a regression check.
+  - **No connect timeout:** the pipe client waited forever for an agent that wasn't there. It now gives up after 5 s ("isn't listening"), with a test, and the script's status probe is time-limited too.
+  - **Cleanup:** the OIDC token had expired, so the run's test data stayed in the bucket. The workflow now gets fresh credentials, clears all of `m1/` (runs one at a time, `concurrency: m1`), and is capped at 75 minutes.
