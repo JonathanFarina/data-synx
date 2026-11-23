@@ -118,6 +118,149 @@ public static class NamespaceReader
         return new ChangeBatch(nodes, nodes.Count > 0 ? nodes[^1].Seq : afterSeq, more);
     }
 
+    // ---- Through a share (F-6.3) ----
+
+    /// <summary>
+    /// A snapshot page of the subtree under <paramref name="root"/> (live nodes, node-ID order). The shared node itself comes
+    /// without parent, name or wrapped key: the recipient's mount supplies its place, and the share its key.
+    /// </summary>
+    public static async Task<SnapshotPage> SharedSnapshotAsync(NpgsqlDataSource db, Guid owner, Guid root, Guid? after, int pageSize, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        await using var cmd = db.CreateCommand($"{ShareScopes.Subtree} SELECT {Columns} WHERE n.account_id = @a AND n.node_id IN (SELECT node_id FROM sub) AND n.deleted_at IS NULL AND (@after::uuid IS NULL OR n.node_id > @after) ORDER BY n.node_id LIMIT @limit");
+        cmd.Parameters.AddWithValue("a", owner);
+        cmd.Parameters.AddWithValue("root", root);
+        cmd.Parameters.Add(new NpgsqlParameter<Guid?>("after", after) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
+        cmd.Parameters.AddWithValue("limit", pageSize + 1);
+        var nodes = (await ReadAsync(cmd, cancellationToken).ConfigureAwait(false)).Select(n => AsTop(n, root)).ToList();
+        var more = nodes.Count > pageSize;
+        if (more)
+        {
+            nodes.RemoveAt(nodes.Count - 1);
+        }
+
+        return new SnapshotPage(nodes, more ? nodes[^1].NodeId : null);
+    }
+
+    /// <summary>
+    /// The change feed through a share. It pages through the owner's journal positions like <see cref="ChangesAsync"/>, but
+    /// returns only what the share covers, plus what a device that follows the share needs to stay right:
+    /// <list type="bullet">
+    /// <item>a node moved out of the subtree comes as deleted (only its ID, kind and position);</item>
+    /// <item>a folder moved in from outside comes with everything below it, which the device has never seen.</item>
+    /// </list>
+    /// Moves record the parent they came from (<c>journal.from_parent_id</c>, migration 0021), which is how both are told.
+    /// </summary>
+    public static async Task<ChangeBatch> SharedChangesAsync(NpgsqlDataSource db, Guid owner, Guid root, long afterSeq, int limit, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var all = await ChangesAsync(db, owner, afterSeq, limit, cancellationToken).ConfigureAwait(false);
+        if (all.Nodes.Count == 0)
+        {
+            return all;
+        }
+
+        await using var c = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var inside = new HashSet<Guid>();
+        await using (var cmd = new NpgsqlCommand($"{ShareScopes.Subtree} SELECT node_id FROM sub WHERE node_id = ANY(@ids)", c))
+        {
+            cmd.Parameters.AddWithValue("a", owner);
+            cmd.Parameters.AddWithValue("root", root);
+            cmd.Parameters.AddWithValue("ids", all.Nodes.Select(n => n.NodeId).ToArray());
+            await using var r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                inside.Add(r.GetGuid(0));
+            }
+        }
+
+        // Since the cursor: nodes that left the subtree (moved from a parent inside it), and folders that came into it.
+        var left = new HashSet<Guid>();
+        var arrived = new HashSet<Guid>();
+        await using (var cmd = new NpgsqlCommand($"""
+            {ShareScopes.Subtree}
+            SELECT j.node_id, bool_or(j.from_parent_id IN (SELECT node_id FROM sub)), bool_or(j.from_parent_id NOT IN (SELECT node_id FROM sub))
+            FROM journal j WHERE j.account_id = @a AND j.seq > @after AND j.node_id = ANY(@ids) AND j.from_parent_id IS NOT NULL
+            GROUP BY j.node_id
+            """, c))
+        {
+            cmd.Parameters.AddWithValue("a", owner);
+            cmd.Parameters.AddWithValue("root", root);
+            cmd.Parameters.AddWithValue("after", afterSeq);
+            cmd.Parameters.AddWithValue("ids", all.Nodes.Select(n => n.NodeId).ToArray());
+            await using var r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var id = r.GetGuid(0);
+                if (inside.Contains(id))
+                {
+                    if (r.GetBoolean(2) && id != root)
+                    {
+                        arrived.Add(id);
+                    }
+                }
+                else if (r.GetBoolean(1))
+                {
+                    left.Add(id);
+                }
+            }
+        }
+
+        var nodes = new List<NodeRecord>();
+        foreach (var n in all.Nodes)
+        {
+            if (inside.Contains(n.NodeId))
+            {
+                nodes.Add(AsTop(n, root));
+                if (arrived.Contains(n.NodeId) && n is { Kind: 1, DeletedAt: null })
+                {
+                    nodes.AddRange(await DescendantsAsync(c, owner, n.NodeId, afterSeq, cancellationToken).ConfigureAwait(false));
+                }
+            }
+            else if (left.Contains(n.NodeId))
+            {
+                nodes.Add(new NodeRecord(n.NodeId, null, n.Kind, null, null, null, 0, n.Seq, n.DeletedAt ?? now, null, null));
+            }
+        }
+
+        // Trash taken above the share: only the trashed folder gets a new position, so the shared node, which went to trash
+        // with it, is reported here as deleted.
+        await using (var top = new NpgsqlCommand("SELECT kind, seq, deleted_at, trashed_by FROM nodes WHERE account_id = @a AND node_id = @root", c))
+        {
+            top.Parameters.AddWithValue("a", owner);
+            top.Parameters.AddWithValue("root", root);
+            await using var r = await top.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await r.ReadAsync(cancellationToken).ConfigureAwait(false) && !r.IsDBNull(3) && r.GetGuid(3) != root && all.Nodes.FirstOrDefault(n => n.NodeId == r.GetGuid(3)) is { } trashed
+                && nodes.All(n => n.NodeId != root))
+            {
+                nodes.Add(new NodeRecord(root, null, r.GetInt16(0), null, null, null, 0, trashed.Seq, r.GetFieldValue<DateTimeOffset>(2), null, null));
+            }
+        }
+
+        return new ChangeBatch(nodes, all.Position, all.HasMore);
+    }
+
+    /// <summary>The live nodes below a folder that a device following the share hasn't seen (unchanged since the cursor), parents first.</summary>
+    private static async Task<List<NodeRecord>> DescendantsAsync(NpgsqlConnection c, Guid owner, Guid folder, long afterSeq, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand($"""
+            WITH RECURSIVE d(node_id, depth) AS (
+                SELECT node_id, 1 FROM nodes WHERE account_id = @a AND parent_id = @f AND deleted_at IS NULL AND kind <> 3
+                UNION ALL
+                SELECT x.node_id, d.depth + 1 FROM nodes x JOIN d ON x.parent_id = d.node_id WHERE x.account_id = @a AND x.deleted_at IS NULL AND x.kind <> 3)
+            SELECT {Columns} JOIN d ON d.node_id = n.node_id WHERE n.account_id = @a AND n.seq <= @after ORDER BY d.depth, n.node_id
+            """, c);
+        cmd.Parameters.AddWithValue("a", owner);
+        cmd.Parameters.AddWithValue("f", folder);
+        cmd.Parameters.AddWithValue("after", afterSeq);
+        return await ReadAsync(cmd, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The shared node as seen through its share: no parent, name or wrapped key.</summary>
+    private static NodeRecord AsTop(NodeRecord n, Guid root) =>
+        n.NodeId == root ? n with { ParentId = null, EncName = null, NameIndex = null, WrappedKey = null } : n;
+
     /// <summary>A version's sealed root manifest, or null if the account has no such version.</summary>
     public static async Task<byte[]?> ManifestRootAsync(NpgsqlDataSource db, Guid accountId, Guid versionId, CancellationToken cancellationToken)
     {

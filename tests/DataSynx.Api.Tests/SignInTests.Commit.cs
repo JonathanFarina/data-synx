@@ -144,10 +144,10 @@ public sealed partial class SignInTests
         keyless.CreateFolder.WrappedKey = ByteString.Empty;
         await Refused(Request(keyless));
 
-        // Shared scopes arrive with F-6.3; unsigned callers get nothing.
+        // A share the caller doesn't hold gives nothing; unsigned callers get nothing.
         var shared = Request(Folder(Guid.CreateVersion7(), root));
         shared.Scope = new NamespaceScope { ShareId = IdOf(Guid.CreateVersion7()) };
-        await Refused(shared, StatusCode.Unimplemented);
+        await Refused(shared, StatusCode.PermissionDenied);
         Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.CommitAsync(Request(Folder(Guid.CreateVersion7(), root)), cancellationToken: Ct).ResponseAsync));
 
         // None of it changed anything; the well-formed version commits.

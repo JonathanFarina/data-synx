@@ -1,5 +1,6 @@
 using DataSynx.Api.Accounts;
 using DataSynx.Core.Crypto;
+using DataSynx.Data.Nodes;
 using DataSynx.Data.Transfers;
 using DataSynx.Data.Usage;
 using DataSynx.Protocol.Namespace.V1;
@@ -168,13 +169,14 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
     public override async Task<GetDownloadTicketsResponse> GetDownloadTickets(GetDownloadTicketsRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = Reader(request.Scope, context);
+        var access = await ReaderAsync(request.Scope, context).ConfigureAwait(false);
+        var account = access.Owner;
         if (request.ChunkIds.Count is 0 or > MaxChunkIds)
         {
             throw Invalid($"Ask for 1–{MaxChunkIds} chunks.");
         }
 
-        var version = await ReadableVersionAsync(account, request.VersionId, context.CancellationToken).ConfigureAwait(false);
+        var version = await ReadableVersionAsync(access, request.VersionId, context.CancellationToken).ConfigureAwait(false);
         var response = new GetDownloadTicketsResponse();
         response.Ranges.AddRange(await Run(() => transfers.PlanDownloadsAsync(account, version, [.. request.ChunkIds.Select(ChunkId)], context.CancellationToken)).ConfigureAwait(false));
         return response;
@@ -184,13 +186,14 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
     public override async Task<GetManifestPageTicketsResponse> GetManifestPageTickets(GetManifestPageTicketsRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = Reader(request.Scope, context);
+        var access = await ReaderAsync(request.Scope, context).ConfigureAwait(false);
+        var account = access.Owner;
         if (request.Indexes.Count is 0 or > MaxPlans)
         {
             throw Invalid($"Ask for 1–{MaxPlans} pages.");
         }
 
-        var version = await ReadableVersionAsync(account, request.VersionId, context.CancellationToken).ConfigureAwait(false);
+        var version = await ReadableVersionAsync(access, request.VersionId, context.CancellationToken).ConfigureAwait(false);
         var wanted = request.Indexes.Distinct().Select(i => i <= int.MaxValue ? (int)i : throw Invalid("Page index out of range.")).ToList();
         var pages = await TransferLedger.PagesAsync(db, account, version, wanted, context.CancellationToken).ConfigureAwait(false);
         if (pages.Count != wanted.Count || pages.Any(p => !p.Verified))
@@ -210,24 +213,35 @@ public sealed class TransferGrpcService(NpgsqlDataSource db, TransferCoordinator
 
     // ---- Helpers ----
 
-    /// <summary>The caller, if they may upload: own namespace (shares arrive with F-6.3), verified email, not suspended.</summary>
+    /// <summary>The caller, if they may upload: own namespace (writes through shares arrive with F-6.4), verified email, not suspended.</summary>
     private async Task<Guid> UploaderAsync(NamespaceScope? scope, ServerCallContext context)
     {
-        var account = Reader(scope, context);
+        var account = scope is { ShareId.Length: > 0 }
+            ? throw new RpcException(new Status(StatusCode.Unimplemented, "Writes through a share arrive with editor writes (F-6.4)."))
+            : AccessTokenAuthenticationHandler.Claims(context).AccountId;
         return await registration.MayUploadAsync(account, context.CancellationToken).ConfigureAwait(false)
             ? account
             : throw new RpcException(new Status(StatusCode.FailedPrecondition, "Verify your email address before uploading."));
     }
 
-    private static Guid Reader(NamespaceScope? scope, ServerCallContext context) =>
-        scope is { ShareId.Length: > 0 }
-            ? throw new RpcException(new Status(StatusCode.Unimplemented, "Shared namespaces arrive with sharing (F-6.3)."))
-            : AccessTokenAuthenticationHandler.Claims(context).AccountId;
+    /// <summary>What the caller may read: their own namespace, or a share they hold (checked on every call, F-6.3).</summary>
+    private async Task<NamespaceAccess> ReaderAsync(NamespaceScope? scope, ServerCallContext context)
+    {
+        var caller = AccessTokenAuthenticationHandler.Claims(context).AccountId;
+        if (scope is not { ShareId.Length: > 0 })
+        {
+            return NamespaceAccess.Own(caller);
+        }
 
-    private async Task<Guid> ReadableVersionAsync(Guid account, ByteString versionId, CancellationToken ct)
+        return await ShareScopes.ResolveAsync(db, caller, Uuid(scope.ShareId, "scope.share_id"), time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.PermissionDenied, "No access through that share: it isn't yours, or it has ended."));
+    }
+
+    /// <summary>A version the access reaches; anything else is NOT_FOUND, whether or not it exists.</summary>
+    private async Task<Guid> ReadableVersionAsync(NamespaceAccess access, ByteString versionId, CancellationToken ct)
     {
         var version = Uuid(versionId, "version_id");
-        return await TransferLedger.VersionExistsAsync(db, account, version, ct).ConfigureAwait(false)
+        return await TransferLedger.VersionExistsAsync(db, access.Owner, version, ct).ConfigureAwait(false) && await ShareScopes.CoversVersionAsync(db, access, version, ct).ConfigureAwait(false)
             ? version
             : throw new RpcException(new Status(StatusCode.NotFound, "No such version."));
     }

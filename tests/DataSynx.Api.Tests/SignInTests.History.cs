@@ -55,7 +55,7 @@ public sealed partial class SignInTests
         Assert.Equal(StatusCode.InvalidArgument, await Status(() => Get(new GetVersionsRequest { NodeId = IdOf(file), PageSize = 501 })));
         Assert.Equal(StatusCode.InvalidArgument, await Status(() => Get(new GetVersionsRequest { NodeId = IdOf(file), PageToken = "v1.x.y" })));
         Assert.Equal(StatusCode.InvalidArgument, await Status(() => Get(new GetVersionsRequest { NodeId = IdOf(file), PageToken = "t1" + page1.NextPageToken[2..] })));
-        Assert.Equal(StatusCode.Unimplemented, await Status(() => Get(new GetVersionsRequest { NodeId = IdOf(file), Scope = new NamespaceScope { ShareId = ByteString.CopyFrom(new byte[16]) } })));
+        Assert.Equal(StatusCode.InvalidArgument, await Status(() => Get(new GetVersionsRequest { NodeId = IdOf(file), Scope = new NamespaceScope { ShareId = ByteString.CopyFrom(new byte[16]) } })));
         Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.GetVersionsAsync(new GetVersionsRequest { NodeId = IdOf(file) }, cancellationToken: Ct).ResponseAsync));
         var (_, otherAuth, _) = await NamespaceUserAsync("history-bystander@example.com");
         Assert.Equal(StatusCode.NotFound, await Status(() => Get(new GetVersionsRequest { NodeId = IdOf(file) }, otherAuth)));

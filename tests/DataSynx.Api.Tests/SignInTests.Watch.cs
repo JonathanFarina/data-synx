@@ -238,7 +238,7 @@ public sealed partial class SignInTests
         Assert.Equal(StatusCode.InvalidArgument, await Refused(new WatchChangesRequest(), fresh));
         var shared = new WatchChangesRequest();
         shared.Scopes.Add(new WatchedScope { Scope = new NamespaceScope { ShareId = ByteString.CopyFrom(new byte[16]) } });
-        Assert.Equal(StatusCode.Unimplemented, await Refused(shared, fresh));
+        Assert.Equal(StatusCode.InvalidArgument, await Refused(shared, fresh));
         var plain = new WatchChangesRequest();
         plain.Scopes.Add(new WatchedScope { Scope = new NamespaceScope(), Cursor = freshCursor });
         Assert.Equal(StatusCode.Unauthenticated, await Refused(plain, null));

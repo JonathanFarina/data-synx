@@ -346,6 +346,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Mutation-checked:** 26 of 27 caught. The survivor is equivalent: a granter check that the re-share path enforces anyway. Another survivor showed a clause that could never match, which was removed.
 - [ ] **F-6.3 Mounts & cross-account authorization** · deps: F-6.2
   - Shared nodes mount in the recipient's tree (default `Shared with me`). The change feed and tickets cover mounted subtrees. Authorization is checked on every RPC; a randomised test proves no access outside grants.
+  - *Status (Session 39):* built and tested (not ticked; waits for the batch run):
+    - **Scopes on every namespace and transfer call:** the share is resolved on every call, and outside the subtree is `NOT_FOUND`.
+    - **Feed and watches:** a feed through the share that follows moves in and out (migration 0021), and watch streams over several namespaces with `access_lost`.
+    - **Proof:** a randomised test of reachability and feed convergence (12 seeds green locally), plus deterministic tests for mounts inside a share, trash above it, downloads and watches. Mutation-checked: 16 of 16 caught (2 after adding the deterministic test).
+    - Placing a mount under `Shared with me` is the client's choice of parent, made in F-6.5.
 - [ ] **F-6.4 Editor writes** · deps: F-6.3, F-4.3
   - Commits into the owner's namespace, charged to the owner's quota, author-signed. Viewer writes are rejected. Clients reject versions whose author lacked edit rights.
 - [ ] **F-6.5 Agent sharing support** · deps: F-6.3, F-5.13

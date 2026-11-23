@@ -337,7 +337,7 @@ public static class NamespaceCommitter
                 return Conflict(CommitConflictReason.Cycle, n.NodeId);
             }
 
-            var seq = await JournalAsync(new JournalEntry(JournalOp.Move, op.NodeId)).ConfigureAwait(false);
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Move, op.NodeId, FromParentId: n.ParentId)).ConfigureAwait(false);
             await using var cmd = Command("UPDATE nodes SET parent_id = @p, enc_name = @name, name_index = @idx, wrapped_key = @key, seq = @seq WHERE account_id = @a AND node_id = @n");
             AddPlace(cmd, op.NodeId, op.Place, seq);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -425,7 +425,7 @@ public static class NamespaceCommitter
             }
 
             // Then move it (while still in trash, outside the name index) and bring the subtree back.
-            var seq = await JournalAsync(new JournalEntry(JournalOp.Undelete, op.NodeId)).ConfigureAwait(false);
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Undelete, op.NodeId, FromParentId: op.NewPlace is null ? null : n.ParentId)).ConfigureAwait(false);
             await using (var cmd = op.NewPlace is null
                 ? Command("UPDATE nodes SET seq = @seq WHERE account_id = @a AND node_id = @n")
                 : Command("UPDATE nodes SET parent_id = @p, enc_name = @name, name_index = @idx, wrapped_key = @key, seq = @seq WHERE account_id = @a AND node_id = @n"))

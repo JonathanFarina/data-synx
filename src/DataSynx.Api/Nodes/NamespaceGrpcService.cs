@@ -29,7 +29,8 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<GetSnapshotResponse> GetSnapshot(GetSnapshotRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = OwnNamespace(request.Scope, context);
+        var access = await AccessAsync(request.Scope, context).ConfigureAwait(false);
+        var account = access.Owner;
         var size = PageSize(request.PageSize);
         long position;
         Guid? after = null;
@@ -44,7 +45,9 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             (position, after) = ParsePageToken(request.PageToken);
         }
 
-        var page = await NamespaceReader.SnapshotAsync(db, account, after, size, context.CancellationToken).ConfigureAwait(false);
+        var page = access.Root is { } root
+            ? await NamespaceReader.SharedSnapshotAsync(db, account, root, after, size, context.CancellationToken).ConfigureAwait(false)
+            : await NamespaceReader.SnapshotAsync(db, account, after, size, context.CancellationToken).ConfigureAwait(false);
         var response = new GetSnapshotResponse();
         response.Nodes.AddRange(page.Nodes.Select(ToProto));
         if (page.NextAfter is { } next)
@@ -63,7 +66,8 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<ListChangesResponse> ListChanges(ListChangesRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = OwnNamespace(request.Scope, context);
+        var access = await AccessAsync(request.Scope, context).ConfigureAwait(false);
+        var account = access.Owner;
         var limit = PageSize(request.Limit);
         var head = await NamespaceReader.HeadAsync(db, account, context.CancellationToken).ConfigureAwait(false)
             ?? throw new RpcException(new Status(StatusCode.NotFound, "No namespace."));
@@ -75,7 +79,9 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             return new ListChangesResponse { ResetRequired = true };
         }
 
-        var batch = await NamespaceReader.ChangesAsync(db, account, after, limit, context.CancellationToken).ConfigureAwait(false);
+        var batch = access.Root is { } root
+            ? await NamespaceReader.SharedChangesAsync(db, account, root, after, limit, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false)
+            : await NamespaceReader.ChangesAsync(db, account, after, limit, context.CancellationToken).ConfigureAwait(false);
         var response = new ListChangesResponse { Cursor = Cursor(batch.Position), HasMore = batch.HasMore };
         response.Changes.AddRange(batch.Nodes.Select(ToProto));
 
@@ -107,7 +113,7 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<CommitResponse> Commit(CommitRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = OwnNamespace(request.Scope, context);
+        var account = (await AccessAsync(request.Scope, context, write: true).ConfigureAwait(false)).Owner;
         var claims = AccessTokenAuthenticationHandler.Claims(context);
         if (request.IdempotencyKey.Length != 16)
         {
@@ -253,6 +259,9 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     /// <summary>How often a watch stream checks its access token and lifetime while idle.</summary>
     internal static TimeSpan WatchCheckInterval { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>Longest a watch stream goes without checking that the shares it watches still give access.</summary>
+    internal static readonly TimeSpan ShareRecheckInterval = TimeSpan.FromSeconds(30);
+
     /// <summary>Longest a watch stream stays open; the client then reconnects (which spreads streams across instances).</summary>
     internal static readonly TimeSpan MaxWatchLifetime = TimeSpan.FromMinutes(30);
 
@@ -271,9 +280,22 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             throw Invalid("Watch 1–1000 scopes.");
         }
 
+        // Each scope is the caller's namespace or a share; a share that gives no access (any more) is reported as lost.
+        var watched = new List<(NamespaceScope Scope, NamespaceAccess? Access, string Cursor)>();
         foreach (var s in request.Scopes)
         {
-            _ = OwnNamespace(s.Scope, context);
+            var scope = s.Scope ?? new NamespaceScope();
+            NamespaceAccess? access;
+            try
+            {
+                access = await AccessAsync(scope, context).ConfigureAwait(false);
+            }
+            catch (RpcException e) when (e.StatusCode == StatusCode.PermissionDenied)
+            {
+                access = null;
+            }
+
+            watched.Add((scope, access, s.Cursor));
         }
 
         if (notifier.SubscriberCount(claims.AccountId) >= MaxWatchStreams)
@@ -281,17 +303,27 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             throw new RpcException(new Status(StatusCode.ResourceExhausted, "Too many open watch streams for this account."));
         }
 
-        // Subscribe before looking at the head, so a change in between is never missed.
-        using var subscription = notifier.Subscribe(claims.AccountId);
-        var scope = request.Scopes[0].Scope ?? new NamespaceScope();
-        var head = await NamespaceReader.HeadAsync(db, claims.AccountId, context.CancellationToken).ConfigureAwait(false)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, "No namespace."));
-        if (request.Scopes.Any(s => !TryParseCursor(s.Cursor, out var at) || at != head.Seq))
+        // Subscribe before looking at the heads, so a change in between is never missed.
+        using var subscription = notifier.Subscribe(claims.AccountId, [claims.AccountId, .. watched.Where(w => w.Access is not null).Select(w => w.Access!.Owner)]);
+        foreach (var (scope, access, cursor) in watched)
         {
-            await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
+            if (access is null)
+            {
+                await responseStream.WriteAsync(new ChangeSignal { Scope = scope, AccessLost = true }, context.CancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var head = await NamespaceReader.HeadAsync(db, access.Owner, context.CancellationToken).ConfigureAwait(false)
+                ?? throw new RpcException(new Status(StatusCode.NotFound, "No namespace."));
+            if (!TryParseCursor(cursor, out var at) || at != head.Seq)
+            {
+                await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
+            }
         }
 
+        var live = watched.Where(w => w.Access is not null).Select(w => (w.Scope, Access: w.Access!)).ToList();
         var ends = time.GetUtcNow() + MaxWatchLifetime;
+        var nextShareCheck = time.GetUtcNow() + ShareRecheckInterval;
         while (!context.CancellationToken.IsCancellationRequested)
         {
             var now = time.GetUtcNow();
@@ -305,9 +337,32 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
                 return;
             }
 
-            if (await subscription.WaitAsync(WatchCheckInterval, context.CancellationToken).ConfigureAwait(false))
+            var changed = await subscription.WaitAsync(WatchCheckInterval, context.CancellationToken).ConfigureAwait(false);
+
+            // Shares are checked again when the caller's own tree changes (ending a share trashes its mount there) and at
+            // least every ShareRecheckInterval (expiry): one that ended is reported once and no longer watched (D-54).
+            var recheck = changed.Contains(claims.AccountId) || time.GetUtcNow() >= nextShareCheck;
+            if (recheck)
             {
-                await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
+                nextShareCheck = time.GetUtcNow() + ShareRecheckInterval;
+            }
+
+            for (var i = live.Count - 1; recheck && i >= 0; i--)
+            {
+                var (scope, access) = live[i];
+                if (access.ShareId is { } share && await ShareScopes.ResolveAsync(db, claims.AccountId, share, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false) is null)
+                {
+                    live.RemoveAt(i);
+                    await responseStream.WriteAsync(new ChangeSignal { Scope = scope, AccessLost = true }, context.CancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            foreach (var (scope, access) in live)
+            {
+                if (changed.Contains(access.Owner))
+                {
+                    await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
+                }
             }
         }
     }
@@ -316,9 +371,11 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<GetManifestResponse> GetManifest(GetManifestRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = OwnNamespace(request.Scope, context);
-        var root = await NamespaceReader.ManifestRootAsync(db, account, Uuid(request.VersionId, 0, "version_id"), context.CancellationToken).ConfigureAwait(false)
-            ?? throw new RpcException(new Status(StatusCode.NotFound, "No such version."));
+        var access = await AccessAsync(request.Scope, context).ConfigureAwait(false);
+        var version = Uuid(request.VersionId, 0, "version_id");
+        var root = (await ShareScopes.CoversVersionAsync(db, access, version, context.CancellationToken).ConfigureAwait(false)
+            ? await NamespaceReader.ManifestRootAsync(db, access.Owner, version, context.CancellationToken).ConfigureAwait(false)
+            : null) ?? throw new RpcException(new Status(StatusCode.NotFound, "No such version."));
         return new GetManifestResponse { ManifestRoot = ByteString.CopyFrom(root) };
     }
 
@@ -326,8 +383,14 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<GetVersionsResponse> GetVersions(GetVersionsRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = OwnNamespace(request.Scope, context);
+        var access = await AccessAsync(request.Scope, context).ConfigureAwait(false);
+        var account = access.Owner;
         var node = Uuid(request.NodeId, 0, "node_id");
+        if (!await ShareScopes.CoversNodeAsync(db, access, node, context.CancellationToken).ConfigureAwait(false))
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, "No such node."));
+        }
+
         var size = HistoryPageSize(request.PageSize, 100, 500);
         var after = request.PageToken.Length == 0 ? ((DateTimeOffset, Guid)?)null : ParseHistoryToken(request.PageToken, "v1");
         var page = await NamespaceHistory.VersionsAsync(db, account, node, size, after, context.CancellationToken).ConfigureAwait(false)
@@ -346,7 +409,7 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<ListTrashResponse> ListTrash(ListTrashRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = OwnNamespace(request.Scope, context);
+        var account = await OwnerOnlyAsync(request.Scope, context, "Trash belongs to the owner.").ConfigureAwait(false);
         var size = HistoryPageSize(request.PageSize, 200, 1000);
         var after = request.PageToken.Length == 0 ? ((DateTimeOffset, Guid)?)null : ParseHistoryToken(request.PageToken, "t1");
         var page = await NamespaceHistory.TrashAsync(db, account, size, after, context.CancellationToken).ConfigureAwait(false);
@@ -366,7 +429,7 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
     public override async Task<PurgeFromTrashResponse> PurgeFromTrash(PurgeFromTrashRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var account = OwnNamespace(request.Scope, context);
+        var account = await OwnerOnlyAsync(request.Scope, context, "Trash belongs to the owner.").ConfigureAwait(false);
         if (request.NodeIds.Count is 0 or > MaxPurge)
         {
             throw Invalid($"Purge 1–{MaxPurge} nodes at a time.");
@@ -410,14 +473,31 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
 
     private const int MaxSmallFiles = 200;
 
-    private static Guid OwnNamespace(NamespaceScope? scope, ServerCallContext context)
+    /// <summary>
+    /// What a call may reach (F-6.3): the caller's own namespace, or a share the caller holds, checked on every call (it
+    /// must be theirs, active and unexpired). Writes through a share arrive with editor writes (F-6.4).
+    /// </summary>
+    private async Task<NamespaceAccess> AccessAsync(NamespaceScope? scope, ServerCallContext context, bool write = false)
     {
-        if (scope is { ShareId.Length: > 0 })
+        var caller = AccessTokenAuthenticationHandler.Claims(context).AccountId;
+        if (scope is not { ShareId.Length: > 0 })
         {
-            throw new RpcException(new Status(StatusCode.Unimplemented, "Shared namespaces arrive with sharing (F-6.3)."));
+            return NamespaceAccess.Own(caller);
         }
 
-        return AccessTokenAuthenticationHandler.Claims(context).AccountId;
+        var shareId = Uuid(scope.ShareId, 0, "scope.share_id");
+        var access = await ShareScopes.ResolveAsync(db, caller, shareId, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.PermissionDenied, "No access through that share: it isn't yours, or it has ended."));
+        return write
+            ? throw new RpcException(new Status(StatusCode.Unimplemented, "Writes through a share arrive with editor writes (F-6.4)."))
+            : access;
+    }
+
+    /// <summary>The caller's own namespace; a call through a share is refused.</summary>
+    private async Task<Guid> OwnerOnlyAsync(NamespaceScope? scope, ServerCallContext context, string why)
+    {
+        var access = await AccessAsync(scope, context).ConfigureAwait(false);
+        return access.IsOwn ? access.Owner : throw new RpcException(new Status(StatusCode.PermissionDenied, why));
     }
 
     private static int PageSize(uint requested) => requested switch

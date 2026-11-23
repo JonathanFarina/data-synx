@@ -17,6 +17,7 @@ public sealed partial class ChangeNotifier(NpgsqlDataSource db, ILogger<ChangeNo
     public const string Channel = "dsx_namespace_changed";
 
     private readonly Dictionary<Guid, HashSet<Subscription>> _subscribers = [];
+    private readonly Dictionary<Guid, int> _streams = [];
     private readonly Lock _gate = new();
     private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -28,22 +29,33 @@ public sealed partial class ChangeNotifier(NpgsqlDataSource db, ILogger<ChangeNo
     {
         lock (_gate)
         {
-            return _subscribers.TryGetValue(accountId, out var set) ? set.Count : 0;
+            return _streams.TryGetValue(accountId, out var n) ? n : 0;
         }
     }
 
-    /// <summary>Starts receiving signals for an account. Dispose the subscription to stop.</summary>
-    public Subscription Subscribe(Guid accountId)
+    /// <summary>Starts receiving signals for an account's own namespace. Dispose the subscription to stop.</summary>
+    public Subscription Subscribe(Guid accountId) => Subscribe(accountId, [accountId]);
+
+    /// <summary>
+    /// Starts receiving signals for several namespaces in one stream: the caller's own and those of shares it watches
+    /// (F-6.3). The stream counts against <paramref name="caller"/>'s limit. Dispose the subscription to stop.
+    /// </summary>
+    public Subscription Subscribe(Guid caller, IReadOnlyCollection<Guid> namespaces)
     {
-        var subscription = new Subscription(this, accountId);
+        ArgumentNullException.ThrowIfNull(namespaces);
+        var subscription = new Subscription(this, caller, [.. namespaces.Distinct()]);
         lock (_gate)
         {
-            if (!_subscribers.TryGetValue(accountId, out var set))
+            _streams[caller] = (_streams.TryGetValue(caller, out var n) ? n : 0) + 1;
+            foreach (var account in subscription.Namespaces)
             {
-                _subscribers[accountId] = set = [];
-            }
+                if (!_subscribers.TryGetValue(account, out var set))
+                {
+                    _subscribers[account] = set = [];
+                }
 
-            set.Add(subscription);
+                set.Add(subscription);
+            }
         }
 
         return subscription;
@@ -53,9 +65,24 @@ public sealed partial class ChangeNotifier(NpgsqlDataSource db, ILogger<ChangeNo
     {
         lock (_gate)
         {
-            if (_subscribers.TryGetValue(subscription.AccountId, out var set) && set.Remove(subscription) && set.Count == 0)
+            foreach (var account in subscription.Namespaces)
             {
-                _subscribers.Remove(subscription.AccountId);
+                if (_subscribers.TryGetValue(account, out var set) && set.Remove(subscription) && set.Count == 0)
+                {
+                    _subscribers.Remove(account);
+                }
+            }
+
+            if (_streams.TryGetValue(subscription.Caller, out var n))
+            {
+                if (n <= 1)
+                {
+                    _streams.Remove(subscription.Caller);
+                }
+                else
+                {
+                    _streams[subscription.Caller] = n - 1;
+                }
             }
         }
     }
@@ -70,7 +97,7 @@ public sealed partial class ChangeNotifier(NpgsqlDataSource db, ILogger<ChangeNo
 
         foreach (var s in targets)
         {
-            s.Signal();
+            s.Signal(accountId);
         }
     }
 
@@ -79,12 +106,15 @@ public sealed partial class ChangeNotifier(NpgsqlDataSource db, ILogger<ChangeNo
         Subscription[] targets;
         lock (_gate)
         {
-            targets = [.. _subscribers.Values.SelectMany(set => set)];
+            targets = [.. _subscribers.Values.SelectMany(set => set).Distinct()];
         }
 
         foreach (var s in targets)
         {
-            s.Signal();
+            foreach (var account in s.Namespaces)
+            {
+                s.Signal(account);
+            }
         }
     }
 
@@ -132,39 +162,59 @@ public sealed partial class ChangeNotifier(NpgsqlDataSource db, ILogger<ChangeNo
     [LoggerMessage(EventId = 4101, Level = LogLevel.Warning, Message = "Change notification listener lost its connection; reconnecting.")]
     private static partial void LogListenerFailed(ILogger logger, Exception exception);
 
-    /// <summary>One watcher's signals. Repeated signals before it reads collapse into one.</summary>
+    /// <summary>One watch stream's interest: which namespaces changed since it last asked (coalesced).</summary>
     public sealed class Subscription : IDisposable
     {
         private readonly ChangeNotifier _owner;
-        private readonly Channel<bool> _signals = System.Threading.Channels.Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+        private readonly Channel<bool> _wake = System.Threading.Channels.Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+        private readonly HashSet<Guid> _changed = [];
+        private readonly Lock _gate = new();
 
-        internal Subscription(ChangeNotifier owner, Guid accountId)
+        internal Subscription(ChangeNotifier owner, Guid caller, IReadOnlyList<Guid> namespaces)
         {
             _owner = owner;
-            AccountId = accountId;
+            Caller = caller;
+            Namespaces = namespaces;
         }
 
-        /// <summary>The account watched.</summary>
-        public Guid AccountId { get; }
+        /// <summary>The account whose stream this is.</summary>
+        public Guid Caller { get; }
+
+        /// <summary>The namespaces (owner accounts) watched.</summary>
+        public IReadOnlyList<Guid> Namespaces { get; }
 
         /// <summary>Waits until something changed, or <paramref name="timeout"/> passes.</summary>
-        /// <returns>Whether something changed.</returns>
-        public async Task<bool> WaitAsync(TimeSpan timeout, CancellationToken cancellationToken)
+        /// <returns>The namespaces that changed (empty on timeout).</returns>
+        public async Task<IReadOnlyCollection<Guid>> WaitAsync(TimeSpan timeout, CancellationToken cancellationToken)
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(timeout);
             try
             {
-                await _signals.Reader.ReadAsync(cts.Token).ConfigureAwait(false);
-                return true;
+                await _wake.Reader.ReadAsync(cts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return false;
+                return [];
+            }
+
+            lock (_gate)
+            {
+                Guid[] changed = [.. _changed];
+                _changed.Clear();
+                return changed;
             }
         }
 
-        internal void Signal() => _signals.Writer.TryWrite(true);
+        internal void Signal(Guid account)
+        {
+            lock (_gate)
+            {
+                _changed.Add(account);
+            }
+
+            _wake.Writer.TryWrite(true);
+        }
 
         /// <inheritdoc />
         public void Dispose() => _owner.Unsubscribe(this);

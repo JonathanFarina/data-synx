@@ -142,13 +142,13 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => _secrets.Remove(""));
         Assert.Throws<ArgumentException>(() => _secrets.Read(new string('a', 65)));
 
-        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
         {
             Assert.Throws<PlatformNotSupportedException>(() => SecretStores.ForCurrentPlatform(_dir, "scope"));
         }
         else
         {
-            Assert.NotNull(SecretStores.ForCurrentPlatform(_dir, "scope"));
+            Assert.NotNull(SecretStores.ForCurrentPlatform(_dir, "scope")); // created lazily: Linux needs a keyring only when used (D-53)
         }
     }
 }

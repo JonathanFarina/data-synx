@@ -32,7 +32,8 @@ public enum JournalOp : short
 /// <param name="Op">What happened.</param>
 /// <param name="NodeId">The node it happened to.</param>
 /// <param name="VersionId">The new version, for <see cref="JournalOp.Create"/> of a file and <see cref="JournalOp.Update"/>.</param>
-public sealed record JournalEntry(JournalOp Op, Guid NodeId, Guid? VersionId = null);
+/// <param name="FromParentId">For a move (or an undelete to a new place): the parent it left (F-6.3).</param>
+public sealed record JournalEntry(JournalOp Op, Guid NodeId, Guid? VersionId = null, Guid? FromParentId = null);
 
 /// <summary>
 /// Hands out journal positions (F-4.2). Positions are per account, gap-free and visible in order: each call updates the
@@ -65,8 +66,8 @@ public static class NamespaceJournal
         var first = last - entries.Count + 1;
         var seqs = new long[entries.Count];
         await using var insert = new NpgsqlCommand("""
-            INSERT INTO journal (account_id, seq, op, node_id, version_id, device_id, at)
-            SELECT @a, s, o, n, v, @d, @at FROM unnest(@seq, @op, @node, @version) AS e(s, o, n, v)
+            INSERT INTO journal (account_id, seq, op, node_id, version_id, device_id, at, from_parent_id)
+            SELECT @a, s, o, n, v, @d, @at, f FROM unnest(@seq, @op, @node, @version, @from) AS e(s, o, n, v, f)
             """, connection, transaction);
         insert.Parameters.AddWithValue("a", accountId);
         insert.Parameters.Add(new NpgsqlParameter<Guid?>("d", deviceId) { NpgsqlDbType = NpgsqlDbType.Uuid });
@@ -80,6 +81,7 @@ public static class NamespaceJournal
         insert.Parameters.AddWithValue("op", entries.Select(e => (short)e.Op).ToArray());
         insert.Parameters.AddWithValue("node", entries.Select(e => e.NodeId).ToArray());
         insert.Parameters.Add(new NpgsqlParameter("version", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = entries.Select(e => (object?)e.VersionId ?? DBNull.Value).ToArray() });
+        insert.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = entries.Select(e => (object?)e.FromParentId ?? DBNull.Value).ToArray() });
         await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return seqs;
     }

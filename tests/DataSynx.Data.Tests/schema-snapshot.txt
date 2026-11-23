@@ -29,6 +29,7 @@ table schema_migrations
 table scrub_findings
 table server_secrets
 table sessions
+table shares
 table storage_profiles
 table stores
 table tiers
@@ -175,6 +176,7 @@ column journal.node_id uuid not null
 column journal.version_id uuid
 column journal.device_id uuid
 column journal.at timestamp with time zone not null default now()
+column journal.from_parent_id uuid
 column login_failures.bucket bytea not null
 column login_failures.failures integer not null
 column login_failures.last_failure_at timestamp with time zone not null
@@ -302,6 +304,23 @@ column sessions.replaced_at timestamp with time zone
 column sessions.revoked_at timestamp with time zone
 column sessions.revoke_reason smallint
 column sessions.replaced_by uuid
+column shares.share_id uuid not null
+column shares.owner_account_id uuid not null
+column shares.node_id uuid not null
+column shares.granter_account_id uuid not null
+column shares.via_share_id uuid
+column shares.recipient_account_id uuid
+column shares.recipient_email text not null
+column shares.role smallint not null
+column shares.can_reshare boolean not null
+column shares.status smallint not null
+column shares.grant_bytes bytea
+column shares.grant_signature bytea
+column shares.sealed_node_key bytea
+column shares.mount_node_id uuid
+column shares.created_at timestamp with time zone not null
+column shares.expires_at timestamp with time zone
+column shares.updated_at timestamp with time zone not null
 column storage_profiles.id text not null
 column storage_profiles.display_name text not null
 column storage_profiles.write_store_id text not null
@@ -765,6 +784,33 @@ constraint sessions.sessions_refresh_hash_not_null NOT NULL refresh_hash
 constraint sessions.sessions_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES sessions(id) ON DELETE SET NULL
 constraint sessions.sessions_replaced_consistent CHECK ((replaced_at IS NULL) = (replaced_by IS NULL))
 constraint sessions.sessions_revoke_reason_check CHECK (revoke_reason >= 1 AND revoke_reason <= 10)
+constraint shares.shares_can_reshare_not_null NOT NULL can_reshare
+constraint shares.shares_check CHECK ((status = 1) = (grant_bytes IS NULL))
+constraint shares.shares_check1 CHECK ((grant_bytes IS NULL) = (grant_signature IS NULL) AND (grant_bytes IS NULL) = (sealed_node_key IS NULL))
+constraint shares.shares_check2 CHECK (status = 1 OR recipient_account_id IS NOT NULL)
+constraint shares.shares_check3 CHECK (recipient_account_id IS NULL OR recipient_account_id <> owner_account_id)
+constraint shares.shares_check4 CHECK (mount_node_id IS NULL OR status = 3)
+constraint shares.shares_created_at_not_null NOT NULL created_at
+constraint shares.shares_grant_bytes_check CHECK (grant_bytes IS NULL OR octet_length(grant_bytes) = 121)
+constraint shares.shares_grant_signature_check CHECK (grant_signature IS NULL OR octet_length(grant_signature) = 64)
+constraint shares.shares_granter_account_id_fkey FOREIGN KEY (granter_account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint shares.shares_granter_account_id_not_null NOT NULL granter_account_id
+constraint shares.shares_node_id_not_null NOT NULL node_id
+constraint shares.shares_owner_account_id_fkey FOREIGN KEY (owner_account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint shares.shares_owner_account_id_node_id_fkey FOREIGN KEY (owner_account_id, node_id) REFERENCES nodes(account_id, node_id) ON DELETE CASCADE
+constraint shares.shares_owner_account_id_not_null NOT NULL owner_account_id
+constraint shares.shares_pkey PRIMARY KEY (share_id)
+constraint shares.shares_recipient_account_id_fkey FOREIGN KEY (recipient_account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint shares.shares_recipient_email_check CHECK (recipient_email = lower(recipient_email) AND char_length(recipient_email) >= 3 AND char_length(recipient_email) <= 320)
+constraint shares.shares_recipient_email_not_null NOT NULL recipient_email
+constraint shares.shares_role_check CHECK (role = ANY (ARRAY[1, 2]))
+constraint shares.shares_role_not_null NOT NULL role
+constraint shares.shares_sealed_node_key_check CHECK (sealed_node_key IS NULL OR octet_length(sealed_node_key) = 93)
+constraint shares.shares_share_id_not_null NOT NULL share_id
+constraint shares.shares_status_check CHECK (status >= 1 AND status <= 5)
+constraint shares.shares_status_not_null NOT NULL status
+constraint shares.shares_updated_at_not_null NOT NULL updated_at
+constraint shares.shares_via_share_id_fkey FOREIGN KEY (via_share_id) REFERENCES shares(share_id) ON DELETE CASCADE
 constraint storage_profiles.storage_profiles_created_at_not_null NOT NULL created_at
 constraint storage_profiles.storage_profiles_display_name_check CHECK (char_length(display_name) >= 1 AND char_length(display_name) <= 100)
 constraint storage_profiles.storage_profiles_display_name_not_null NOT NULL display_name
@@ -944,6 +990,13 @@ index CREATE INDEX sessions_account_idx ON public.sessions USING btree (account_
 index CREATE INDEX sessions_family_idx ON public.sessions USING btree (family_id)
 index CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
 index CREATE UNIQUE INDEX sessions_refresh_hash_key ON public.sessions USING btree (refresh_hash)
+index CREATE INDEX shares_granted ON public.shares USING btree (granter_account_id, created_at DESC)
+index CREATE INDEX shares_invites ON public.shares USING btree (recipient_email) WHERE (status = 1)
+index CREATE UNIQUE INDEX shares_live_recipient ON public.shares USING btree (owner_account_id, node_id, recipient_email) WHERE (status = ANY (ARRAY[1, 2, 3]))
+index CREATE INDEX shares_owned ON public.shares USING btree (owner_account_id, node_id)
+index CREATE UNIQUE INDEX shares_pkey ON public.shares USING btree (share_id)
+index CREATE INDEX shares_received ON public.shares USING btree (recipient_account_id, created_at DESC) WHERE (recipient_account_id IS NOT NULL)
+index CREATE INDEX shares_recipient_live ON public.shares USING btree (share_id, recipient_account_id) WHERE (status = 3)
 index CREATE UNIQUE INDEX storage_profiles_pkey ON public.storage_profiles USING btree (id)
 index CREATE UNIQUE INDEX storage_profiles_single_default ON public.storage_profiles USING btree (is_default) WHERE is_default
 index CREATE UNIQUE INDEX stores_pkey ON public.stores USING btree (id)
