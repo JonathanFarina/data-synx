@@ -500,6 +500,43 @@ public sealed partial class SignInTests
     }
 
     [Fact]
+    public async Task A_mass_delete_that_arrives_a_few_files_at_a_time_is_still_held()
+    {
+        var a = await SyncAccountAsync("sync-trickle@example.com");
+        var asked = new List<MassDeleteVerdict>();
+        await using var one = await DeviceAsync(a, "one", confirm: (v, _) => { asked.Add(v); return Task.FromResult(false); });
+        await using var two = await DeviceAsync(a, "two");
+        for (var i = 0; i < 80; i++)
+        {
+            one.Write($"f{i:00}.txt", "x");
+        }
+
+        await ConvergeAsync(one, two);
+
+        // 20 deletes: under the 50-file floor, carried to the server.
+        foreach (var i in Enumerable.Range(0, 20))
+        {
+            File.Delete(one.Os($"f{i:00}.txt"));
+        }
+
+        await ConvergeAsync(one, two);
+        Assert.Empty(asked);
+        Assert.Equal(60, Directory.GetFiles(two.Root).Length);
+
+        // 35 more a moment later: 55 together, more than a quarter: held, refused, and the 35 come back.
+        foreach (var i in Enumerable.Range(20, 35))
+        {
+            File.Delete(one.Os($"f{i:00}.txt"));
+        }
+
+        await ConvergeAsync(one, two);
+        var verdict = Assert.Single(asked);
+        Assert.Equal((55L, 80L), (verdict.Files, verdict.Total));
+        Assert.Equal(60, Directory.GetFiles(two.Root).Length);
+        Assert.Equal(60, Directory.GetFiles(one.Root).Length);
+    }
+
+    [Fact]
     public async Task The_mass_delete_question_goes_to_the_user_through_the_local_API()
     {
         var a = await SyncAccountAsync("sync-ask@example.com");

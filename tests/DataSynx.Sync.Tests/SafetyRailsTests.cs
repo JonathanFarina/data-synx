@@ -244,6 +244,17 @@ public sealed class SafetyRailsTests : IDisposable
         Assert.False(MassDeleteGuard.Check(new SyncPlan([], [], [], [], [], []), snapshot).NeedsConfirmation);
     }
 
+    [Fact]
+    public void Deletes_carried_recently_count_towards_the_limits()
+    {
+        var (snapshot, _, files) = Namespace(folders: 2, filesPerFolder: 50); // 100 files left after 45 recent deletes
+        Assert.False(MassDeleteGuard.Check(Deleting(files.Take(10)), snapshot).NeedsConfirmation); // 10 of 100 on its own
+        var verdict = MassDeleteGuard.Check(Deleting(files.Take(10)), snapshot, recentlyDeleted: 45);
+        Assert.Equal((55L, 145L, true), (verdict.Files, verdict.Total, verdict.NeedsConfirmation)); // 55 of 145 > 25%, from 50 up
+        Assert.False(MassDeleteGuard.Check(Deleting(files.Take(10)), snapshot, recentlyDeleted: 30).NeedsConfirmation); // 40: under 50
+        Assert.False(MassDeleteGuard.Check(new SyncPlan([], [], [], [], [], []), snapshot, recentlyDeleted: 900).NeedsConfirmation); // nothing to delete now
+    }
+
     // ---- missing root ----
 
     [Fact]

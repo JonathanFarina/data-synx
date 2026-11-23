@@ -13,11 +13,19 @@ public sealed record MassDeleteOptions
 
     /// <summary>...once at least this many files would go (deleting one of two files isn't a mass delete).</summary>
     public int FractionFloor { get; init; } = 50;
+
+    /// <summary>
+    /// Deletes already carried to the server within this long count towards the limits too, so a mass delete that reaches
+    /// sync a few files at a time (as watcher events arrive) is still caught as a whole.
+    /// </summary>
+    public TimeSpan Window { get; init; } = TimeSpan.FromMinutes(5);
 }
 
 /// <summary>What the guard found.</summary>
-/// <param name="Files">Files the plan's remote deletes would take (with everything inside deleted folders).</param>
-/// <param name="Total">Files in the namespace.</param>
+/// <param name="Files">
+/// Files the plan's remote deletes would take (with everything inside deleted folders), plus those deleted recently.
+/// </param>
+/// <param name="Total">Files in the namespace (with those deleted recently).</param>
 /// <param name="NeedsConfirmation">Sync should pause and ask the user before going ahead.</param>
 public sealed record MassDeleteVerdict(long Files, long Total, bool NeedsConfirmation);
 
@@ -29,8 +37,11 @@ public sealed record MassDeleteVerdict(long Files, long Total, bool NeedsConfirm
 /// </summary>
 public static class MassDeleteGuard
 {
-    /// <summary>Weighs a plan's remote deletes against the namespace.</summary>
-    public static MassDeleteVerdict Check(SyncPlan plan, SyncSnapshot snapshot, MassDeleteOptions? options = null)
+    /// <summary>
+    /// Weighs a plan's remote deletes, with <paramref name="recentlyDeleted"/> files this device deleted on the server within
+    /// <see cref="MassDeleteOptions.Window"/>, against the namespace as it was before those.
+    /// </summary>
+    public static MassDeleteVerdict Check(SyncPlan plan, SyncSnapshot snapshot, MassDeleteOptions? options = null, long recentlyDeleted = 0)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -47,6 +58,13 @@ public static class MassDeleteGuard
             files += Count(delete.Node);
         }
 
+        if (files == 0)
+        {
+            return new MassDeleteVerdict(0, total, false); // nothing to delete now: earlier deletes alone hold nothing up
+        }
+
+        files += recentlyDeleted;
+        total += recentlyDeleted;
         var needs = files > o.MaxFiles || (files >= o.FractionFloor && total > 0 && files > total * o.MaxFraction);
         return new MassDeleteVerdict(files, total, needs);
 

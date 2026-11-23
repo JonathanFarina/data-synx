@@ -96,6 +96,7 @@ public sealed partial class SyncEngine : IDisposable
     private readonly Guid _rootId;
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private SyncPlan? _current;
+    private readonly List<(DateTimeOffset At, long Files)> _recentDeletes = []; // remote deletes carried within the guard's window
     private bool _sweepNeeded = true; // temporary downloads may be left over (from before a restart, or a failed download)
     private DateTimeOffset _lastPurge = DateTimeOffset.MinValue;
     private readonly Stopwatch _rate = new();
@@ -336,9 +337,15 @@ public sealed partial class SyncEngine : IDisposable
         {
             busy = true;
             Report(plan, AgentSyncState.Syncing);
-            if (await MayDeleteAsync(plan, cancellationToken).ConfigureAwait(false))
+            var (proceed, deleting) = await MayDeleteAsync(plan, cancellationToken).ConfigureAwait(false);
+            if (proceed)
             {
                 var run = await _committer.CommitAsync(plan.Remote, cancellationToken).ConfigureAwait(false);
+                if (run.Conflict is null && deleting > 0)
+                {
+                    _recentDeletes.Add((_options.Time.GetUtcNow(), deleting));
+                }
+
                 committed = run.Committed;
                 skipped += run.Skipped;
                 if (run.Conflict is { } reason)
@@ -635,17 +642,21 @@ public sealed partial class SyncEngine : IDisposable
     /// The mass-delete guard: a plan deleting too much remotely waits for the user. Refused, the deleted nodes are taken out
     /// of the merge base, so the next round brings them back here instead of deleting them everywhere.
     /// </summary>
-    private async Task<bool> MayDeleteAsync(SyncPlan plan, CancellationToken cancellationToken)
+    private async Task<(bool Proceed, long Files)> MayDeleteAsync(SyncPlan plan, CancellationToken cancellationToken)
     {
+        var now = _options.Time.GetUtcNow();
+        _recentDeletes.RemoveAll(d => now - d.At > _options.MassDelete.Window);
+        var recent = _recentDeletes.Sum(d => d.Files);
         MassDeleteVerdict verdict;
         lock (_gate)
         {
-            verdict = MassDeleteGuard.Check(plan, _state.Snapshot(_rootId), _options.MassDelete);
+            verdict = MassDeleteGuard.Check(plan, _state.Snapshot(_rootId), _options.MassDelete, recent);
         }
 
+        var own = Math.Max(0, verdict.Files - recent);
         if (!verdict.NeedsConfirmation)
         {
-            return true;
+            return (true, own);
         }
 
         LogMassDeleteHeld(_log, verdict.Files, verdict.Total);
@@ -654,7 +665,8 @@ public sealed partial class SyncEngine : IDisposable
             : _options.ConfirmMassDelete is { } ask && await ask(verdict, cancellationToken).ConfigureAwait(false);
         if (proceed)
         {
-            return true;
+            _recentDeletes.Clear(); // the user said yes to all of it
+            return (true, 0);
         }
 
         lock (_gate)
@@ -668,7 +680,7 @@ public sealed partial class SyncEngine : IDisposable
             tx.Commit();
         }
 
-        return false;
+        return (false, 0);
 
         void Unsync(SyncStateTransaction tx, Guid node)
         {
