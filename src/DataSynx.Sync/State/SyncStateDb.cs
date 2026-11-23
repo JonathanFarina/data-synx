@@ -21,7 +21,7 @@ namespace DataSynx.Sync.State;
 public sealed class SyncStateDb : IDisposable
 {
     /// <summary>The schema version this build writes.</summary>
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
 
     private static readonly string[] Migrations =
     [
@@ -91,6 +91,18 @@ public sealed class SyncStateDb : IDisposable
         // 3: folders excluded from this device (selective sync, F-5.11).
         """
         CREATE TABLE excluded (node_id BLOB PRIMARY KEY CHECK (length(node_id) = 16)) STRICT;
+        """,
+
+        // 4: other people's identity keys, pinned on first use (F-6.1).
+        """
+        CREATE TABLE identity_pins (
+            account_id    BLOB PRIMARY KEY CHECK (length(account_id) = 16),
+            x25519_pub    BLOB NOT NULL CHECK (length(x25519_pub) = 32),
+            ed25519_pub   BLOB NOT NULL CHECK (length(ed25519_pub) = 32),
+            email         TEXT NOT NULL,
+            pinned_at     INTEGER NOT NULL,
+            verified      INTEGER NOT NULL DEFAULT 0 CHECK (verified IN (0, 1))
+        ) STRICT;
         """,
     ];
 
@@ -284,6 +296,17 @@ public sealed class SyncStateDb : IDisposable
         }
 
         return set;
+    }
+
+    /// <summary>The identity keys pinned for <paramref name="accountId"/>, if any (F-6.1).</summary>
+    public IdentityPin? GetPin(Guid accountId)
+    {
+        using var cmd = Command("SELECT x25519_pub, ed25519_pub, email, pinned_at, verified FROM identity_pins WHERE account_id = $a");
+        cmd.Parameters.AddWithValue("$a", Bytes(accountId));
+        using var r = cmd.ExecuteReader();
+        return r.Read()
+            ? new IdentityPin(accountId, (byte[])r[0], (byte[])r[1], r.GetString(2), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)), r.GetInt64(4) == 1)
+            : null;
     }
 
     /// <summary>Conflicts recorded (newest first), for the UI.</summary>

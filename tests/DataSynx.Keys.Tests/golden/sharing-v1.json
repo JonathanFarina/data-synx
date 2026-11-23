@@ -1,5 +1,12 @@
 {
  "format": "sharing-v1",
+ "safetyNumber": {
+  "accountA": "018f2c1e-0000-7000-8000-00000000aa02",
+  "fingerprintA": "ad1c9b1eec1ae0dcd3ff77b95817d064a8e0c6b839f997d6421a816e5bfcd186",
+  "accountB": "018f2c1e-0000-7000-8000-00000000aa01",
+  "fingerprintB": "bd2c136374f8c9ce8c36ee248bb65ee6481d8eeafb5071dbdfe8b49ebd1a1b2a",
+  "number": "40498 05344 28959 48896 87795 28305 67698 19637 45897 22292 00486 02859"
+ },
  "granterSigningPrivate": "010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794",
  "granterSigningPublic": "098f9f3908b407db2cbfb61df028acc52d5f8da74a9d7e03ab9c2f8656f6a9f0",
  "recipientAgreementPrivate": "020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895",

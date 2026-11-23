@@ -188,7 +188,10 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             op.Rekey.NewGeneration is >= 1 and <= 255 ? (short)op.Rekey.NewGeneration : throw Invalid($"Operation {i}: new_generation must be 1–255."),
             WrappedKey(op.Rekey.WrappedKey, i),
             [.. op.Rekey.Children.Select(ch => new Data.Nodes.RewrappedChild(NodeId(ch.NodeId, i), ch.WrappedKey.IsEmpty ? [] : WrappedKey(ch.WrappedKey, i), EncName(ch.EncName, i), NameIndex(ch.NameIndex, i)))]),
-        Operation.OpOneofCase.CreateMount => throw new RpcException(new Status(StatusCode.Unimplemented, "Mounts arrive with sharing (F-6.3).")),
+        Operation.OpOneofCase.CreateMount => new CreateMountOp(
+            NodeId(op.CreateMount.NodeId, i),
+            Place(op.CreateMount.ParentId, op.CreateMount.EncName, op.CreateMount.NameIndex, ByteString.Empty, i),
+            Uuid(op.CreateMount.ShareId, i, "share_id")),
         _ => throw Invalid($"Operation {i} is empty."),
     };
 
@@ -221,8 +224,9 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             Exactly(v.ChunkSetDigest, 32, i, "chunk_set_digest"));
     }
 
+    /// <summary>A placement; the wrapped key is empty only for a mount (the committer checks which it is).</summary>
     private static Placement Place(ByteString parent, ByteString encName, ByteString nameIndex, ByteString wrappedKey, int i) =>
-        new(Uuid(parent, i, "parent_id"), EncName(encName, i), NameIndex(nameIndex, i), WrappedKey(wrappedKey, i));
+        new(Uuid(parent, i, "parent_id"), EncName(encName, i), NameIndex(nameIndex, i), wrappedKey.IsEmpty ? [] : WrappedKey(wrappedKey, i));
 
     private static Guid NodeId(ByteString b, int i) => Uuid(b, i, "node_id");
 

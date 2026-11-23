@@ -34,6 +34,7 @@ builder.Services.AddSingleton<ServerSecretStore>();
 builder.Services.AddSingleton<AuthPepper>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<AuditLog>();
+builder.Services.AddSingleton(sp => new DataSynx.Api.Sharing.ShareEmails(sp.GetRequiredService<IOptions<AppOptions>>().Value));
 
 // Abuse controls (F-3.7).
 builder.Services.AddOptions<AbuseOptions>().Bind(builder.Configuration.GetSection("Abuse"))
@@ -122,6 +123,8 @@ app.MapGrpcService<QuotaGrpcService>();
 app.MapGrpcService<DataSynx.Api.Nodes.NamespaceGrpcService>();
 app.MapGrpcService<DataSynx.Api.Transfers.TransferGrpcService>();
 app.MapGrpcService<AdminGrpcService>();
+app.MapGrpcService<DataSynx.Api.Sharing.KeyDirectoryGrpcService>();
+app.MapGrpcService<DataSynx.Api.Sharing.SharingGrpcService>();
 
 await app.RunAsync().ConfigureAwait(false);
 

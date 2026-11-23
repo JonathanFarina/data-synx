@@ -21,6 +21,12 @@ public enum EmailKind : short
 
     /// <summary>The account was recovered with the recovery key.</summary>
     AccountRecovered = 5,
+
+    /// <summary>Someone shared something with an address that has no account yet (F-6.2).</summary>
+    ShareInvite = 6,
+
+    /// <summary>Someone shared something with an account (F-6.2).</summary>
+    ShareReceived = 7,
 }
 
 /// <summary>Queues email in the caller's transaction, so it is sent if and only if the change that caused it commits.</summary>

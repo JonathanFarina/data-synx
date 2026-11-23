@@ -118,6 +118,9 @@ public sealed class RateLimiter(NpgsqlDataSource db, ServerSecretStore secrets, 
         ["approval-request.ip"] = (10, TimeSpan.FromHours(1)),
         ["approval-request.email"] = (10, TimeSpan.FromHours(1)),
         ["approval-poll.ip"] = (240, TimeSpan.FromMinutes(1)),
+        ["key-lookup.account"] = (120, TimeSpan.FromMinutes(1)), // the key directory (F-6.1): enough to share, too few to sweep for addresses
+        ["share.account"] = (600, TimeSpan.FromHours(1)),         // sharing calls that change something (F-6.2)
+        ["share-invite.account"] = (50, TimeSpan.FromDays(1)),    // invites email people who never signed up, so they're scarce
         ["admin-login.ip"] = (10, TimeSpan.FromMinutes(1)),
         ["admin-setup.ip"] = (10, TimeSpan.FromHours(1)),
     };

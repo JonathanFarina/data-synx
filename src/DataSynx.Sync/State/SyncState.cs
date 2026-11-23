@@ -102,3 +102,16 @@ public sealed class SyncStateLockedException(string message, Exception? inner = 
 /// <param name="DetectedAt">When it was resolved.</param>
 /// <param name="Seen">The user has seen it.</param>
 public sealed record SyncConflict(long Id, Planning.ConflictKind Kind, string Path, string CopyPath, Guid CopyNode, DateTimeOffset DetectedAt, bool Seen);
+
+/// <summary>Someone's identity keys as this device first saw them (pinned on first use, F-6.1).</summary>
+/// <param name="AccountId">Their account.</param>
+/// <param name="AgreementPublicKey">X25519 public key (node keys are sealed to it).</param>
+/// <param name="SigningPublicKey">Ed25519 public key (their grants and versions are signed with it).</param>
+/// <param name="Email">Their address when pinned.</param>
+/// <param name="PinnedAt">When.</param>
+/// <param name="Verified">The user compared safety numbers with them.</param>
+public sealed record IdentityPin(Guid AccountId, byte[] AgreementPublicKey, byte[] SigningPublicKey, string Email, DateTimeOffset PinnedAt, bool Verified)
+{
+    /// <summary>The fingerprint of the pinned keys.</summary>
+    public byte[] Fingerprint => Core.Formats.ShareGrant.IdentityFingerprint(AgreementPublicKey, SigningPublicKey);
+}

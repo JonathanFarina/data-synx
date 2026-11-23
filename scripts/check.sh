@@ -41,6 +41,8 @@ echo "==> build (Release)"
 dotnet build DataSynx.slnx -c Release --no-restore
 echo "==> test"
 dotnet test --solution DataSynx.slnx -c Release --no-build
+echo "==> web client (TypeScript, D-55): type check and the golden vectors under Node"
+(cd web && npm ci --no-audit --no-fund --loglevel=error && npm test)
 echo "==> vulnerable packages"
 if dotnet list DataSynx.slnx package --vulnerable --include-transitive 2>&1 | tee /dev/stderr | grep -q "has the following vulnerable packages"; then
   echo "Vulnerable packages found." >&2; exit 1

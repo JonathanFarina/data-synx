@@ -195,6 +195,24 @@ jobs:
       - name: Test
         run: dotnet test --solution DataSynx.slnx -c Release --no-build
 
+  # The web client's formats in every browser engine (D-55): Chromium, Firefox, WebKit (Safari's engine) and Edge.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install, type check, golden vectors under Node
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm test
+      - name: Browsers (Playwright, pinned)
+        working-directory: web
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.55.0
+          npx playwright install --with-deps chromium firefox webkit msedge
+          DSX_PLAYWRIGHT="$PWD/node_modules/playwright" node scripts/browser-golden.mjs chromium firefox webkit msedge
+
   dev-env:
     needs: changes
     if: needs.changes.outputs.dev_env == 'true'

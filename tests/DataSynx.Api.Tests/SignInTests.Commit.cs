@@ -137,8 +137,14 @@ public sealed partial class SignInTests
         await Refused(Request(File(Changed(x => x.SizeBytes = ulong.MaxValue))));
         await Refused(Request(File(Changed(x => x.ChunkSetDigest = B(new byte[3])))));
 
-        // Mounts and shared scopes arrive with sharing; unsigned callers get nothing.
-        await Refused(Request(new Operation { CreateMount = new CreateMount { NodeId = IdOf(Guid.CreateVersion7()) } }), StatusCode.Unimplemented);
+        // A mount needs a placement and a share the caller received; only a mount goes without a wrapped key.
+        await Refused(Request(new Operation { CreateMount = new CreateMount { NodeId = IdOf(Guid.CreateVersion7()) } }));
+        await Refused(Request(new Operation { CreateMount = new CreateMount { NodeId = IdOf(Guid.CreateVersion7()), ParentId = IdOf(root), EncName = B(Name()), NameIndex = B(Index()), ShareId = IdOf(Guid.CreateVersion7()) } }));
+        var keyless = Folder(Guid.CreateVersion7(), root);
+        keyless.CreateFolder.WrappedKey = ByteString.Empty;
+        await Refused(Request(keyless));
+
+        // Shared scopes arrive with F-6.3; unsigned callers get nothing.
         var shared = Request(Folder(Guid.CreateVersion7(), root));
         shared.Scope = new NamespaceScope { ShareId = IdOf(Guid.CreateVersion7()) };
         await Refused(shared, StatusCode.Unimplemented);

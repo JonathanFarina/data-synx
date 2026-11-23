@@ -296,4 +296,21 @@ public sealed class SharingTests
 
         public int GetHashCode(ShareGrant obj) => 0;
     }
+
+    [Fact]
+    public void Safety_numbers_match_the_reference_and_read_the_same_from_both_sides()
+    {
+        var v = G.GetProperty("safetyNumber");
+        var (a, fa) = (Guid.Parse(v.Str("accountA")), v.Hex("fingerprintA"));
+        var (b, fb) = (Guid.Parse(v.Str("accountB")), v.Hex("fingerprintB"));
+        var number = Core.Formats.SafetyNumber.Compute(a, fa, b, fb);
+        Assert.Equal(v.Str("number"), number);
+        Assert.Equal(number, Core.Formats.SafetyNumber.Compute(b, fb, a, fa)); // both people see the same digits
+        Assert.Matches("^([0-9]{5} ){11}[0-9]{5}$", number);
+
+        var other = (byte[])fb.Clone();
+        other[0] ^= 1;
+        Assert.NotEqual(number, Core.Formats.SafetyNumber.Compute(a, fa, b, other)); // a different key, a different number
+        Assert.Throws<ArgumentException>(() => Core.Formats.SafetyNumber.Compute(a, fa, b, new byte[31]));
+    }
 }

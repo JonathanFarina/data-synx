@@ -332,8 +332,18 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 - [ ] **F-6.1 Identity key directory, pinning & fingerprints** · deps: F-1.10, F-3.3
   - Publish and fetch public identity keys. Pin on first use. Key-change warnings. Safety-number fingerprints.
+  - *Status (Session 39):* built and tested (not ticked; waits for the Linux + macOS batch run):
+    - **`KeyDirectoryService`:** identity keys by account or address, with the fingerprint computed from the keys, and key history. Accounts being deleted are left out. Lookups are rate-limited per caller.
+    - **Pinning:** `IdentityPins` in the agent's state database (schema 4). New, same and changed outcomes; a change is never used until accepted; a server fingerprint that doesn't match its keys is refused.
+    - **Safety numbers:** `SafetyNumber`, with golden vectors added to `sharing-v1.json` by the Python reference.
+    - **Mutation-checked:** 6 of 6 caught.
 - [ ] **F-6.2 Share grants API** · deps: F-6.1, F-4.2
   - Create, accept, decline, list, change permission, set expiry, revoke. Viewer/Editor plus can-reshare. Pending invites for non-users (email), completed automatically after sign-up.
+  - *Status (Session 39):* the server API is built and tested (D-54). Not ticked: the owner's client completing invites automatically arrives with the agent's sharing support (F-6.5), and the batch run is still to come.
+    - **`SharingService`:** grants checked against current keys, node, kind, key generation, time and re-share limits; invites with emails that never name the item.
+    - **Accept:** creates a mount through the commit protocol (`CreateMount`, also usable later to place a share again).
+    - **Ending a share:** decline, revoke and narrowing cascade to re-shares, and the ended shares' mounts go to trash.
+    - **Mutation-checked:** 26 of 27 caught. The survivor is equivalent: a granter check that the re-share path enforces anyway. Another survivor showed a clause that could never match, which was removed.
 - [ ] **F-6.3 Mounts & cross-account authorization** · deps: F-6.2
   - Shared nodes mount in the recipient's tree (default `Shared with me`). The change feed and tickets cover mounted subtrees. Authorization is checked on every RPC; a randomised test proves no access outside grants.
 - [ ] **F-6.4 Editor writes** · deps: F-6.3, F-4.3
@@ -353,6 +363,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 - [ ] **F-7.1 Web stack spike & skeleton** · deps: F-1.10
   - Decide between Blazor WebAssembly reusing `DataSynx.Core` (crypto via WebCrypto interop) and a TypeScript implementation of the formats. Criteria: golden vectors pass in Chrome, Safari, Firefox and Edge; bundle size; throughput. Record the decision.
+  - *Status (Session 39):* decided: TypeScript (D-55).
+    - **`web/`:** key wraps, node keys, names, manifests, chunk envelopes and links pass all 29 golden checks under Node and in Chromium. The bundle is 58 KB.
+    - **Not ticked:** Firefox, WebKit and Edge run in CI's `web` job, which waits for the batch run, and the skeleton page is still to come.
 - [ ] **F-7.2 Public link viewer** · deps: F-7.1, F-6.7
   - Open a link, enter a password if set, browse a folder, preview images, PDF, text, audio and video (decrypted in the browser), download files and stream-zip folders. A 5 GB download works with bounded memory.
 - [ ] **F-7.3 Admin console** · deps: F-7.1, F-3.10, F-2.7

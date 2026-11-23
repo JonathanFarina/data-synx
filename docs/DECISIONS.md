@@ -308,3 +308,33 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - CI's Linux job runs the checks inside a D-Bus session with an unlocked throwaway GNOME Keyring (`scripts/with-keyring.sh`, `DSX_REQUIRE_SECRET_SERVICE=1`), and the cross-platform matrix is macOS only.
 - Windows regressions can go unnoticed until the Windows client resumes, which starts with a Windows run.
 - D-49's batching still applies.
+
+### D-54 How shares behave on the server
+**Decision (F-6.2):**
+- **Access follows the share row.** A mount node is only a pointer in the recipient's tree. Whether they can reach anything depends on the share's status and expiry, checked on every call (F-6.3). When a share ends, its mounts go to trash afterwards, as a courtesy, so the recipient's devices notice.
+- **Ending cascades.** Declining or revoking a share ends every re-share made through it. Narrowing it ends the re-shares it no longer allows. A cascaded share is always recorded as *revoked*, since its recipient didn't decline.
+- **Only the granter re-signs a share; the owner can revoke any share of their nodes.** The owner can't re-sign someone else's re-share, and needn't.
+- **Invites come only from the owner** (a re-share goes to an existing account) and are completed only after the invitee confirms the address. The completing grant must give exactly what the invite promised.
+- **Grants are checked against current keys.** That means the granter's current signing key and the recipient's current fingerprint. A key change on either side means a new grant.
+- **Expiry is computed, not stored.** A share past its expiry reads as `EXPIRED` and can't be accepted or used.
+
+**Why:** a mount that carried access itself would let a stale or restored mount outlive a revocation. One source of truth makes revocation immediate (F-6.6). An invitee who hasn't confirmed the address might not own it, so completing early could hand the key to the wrong person.
+**Rejected:** deleting mount nodes outright (it would break the recipient's journal, and trash is how removals reach devices); letting re-sharers send invites (invites email strangers, so they stay scarce and the owner's).
+**Consequences:** the server's scope checks (F-6.3) read `shares` on every call through a share. A restored mount of an ended share shows nothing.
+
+### D-55 The web client is TypeScript, not Blazor WebAssembly
+**Decision (F-7.1):** the browser side of DataSynx (the public link viewer, then the admin console) is written in TypeScript in `web/`, bundled with esbuild, and served by `DataSynx.Web`.
+- **Crypto:** AES-GCM, HKDF, HMAC and SHA-256 from WebCrypto; BLAKE3 and Argon2id from hash-wasm (WebAssembly builds of the reference C code); zstd decompression from fzstd.
+- **Dependencies:** those three at runtime, pinned exactly with a lockfile. There's no framework.
+- **Proof:** the formats pass the golden vectors of the independent Python references under Node and in Chromium, Firefox, WebKit (Safari's engine) and Edge (`scripts/browser-golden.mjs`, CI's `web` job).
+
+**Why:** measured in the spike (Chromium 153):
+- **Bundle:** the golden suite with every format and primitive is 58 KB minified. A Blazor WebAssembly app starts at several MB of runtime before any code, and `DataSynx.Core` would still need WebCrypto through JavaScript interop.
+- **Speed:** AES-GCM opens 357 MiB/s, BLAKE3 hashes 502 MiB/s, and Argon2id at the link floor (64 MiB × 2) takes 334 ms.
+- **WebCrypto is asynchronous,** which fits a TypeScript design but needs interop plumbing through every synchronous `DataSynx.Core` reader.
+
+**Rejected:** Blazor WebAssembly reusing `DataSynx.Core` (bundle size and interop, above); pure-JavaScript AES or Argon2 (slower, and not the browser's own constant-time AES).
+**Consequences:**
+- There are two implementations of the formats a browser needs (names, manifests, envelopes, key wraps, links). Both are held to the same golden vectors, which stay the single source of truth.
+- `scripts/check.sh` runs the TypeScript type check and the Node golden suite. CI's `web` job adds the four browsers.
+- Only the formats the browser needs are ported. Writing (uploads, commits) stays in the .NET clients.

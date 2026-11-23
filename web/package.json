@@ -1,0 +1,21 @@
+{
+  "name": "datasynx-web",
+  "private": true,
+  "type": "module",
+  "description": "DataSynx in the browser: the public link viewer and the admin console (Phase 7, D-55).",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && node scripts/build.mjs && node dist/test/golden-node.mjs && node dist/test/unit-node.mjs",
+    "test:browsers": "node scripts/browser-golden.mjs"
+  },
+  "dependencies": {
+    "fzstd": "0.1.1",
+    "hash-wasm": "4.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.0",
+    "esbuild": "0.25.10",
+    "typescript": "5.9.2"
+  }
+}

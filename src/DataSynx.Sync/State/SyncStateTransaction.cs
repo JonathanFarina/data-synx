@@ -107,6 +107,17 @@ public sealed class SyncStateTransaction : IDisposable
         }
     }
 
+    /// <summary>Pins (or re-pins) an account's identity keys (and whether its safety number was compared).</summary>
+    public void Pin(IdentityPin pin)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        Exec("""
+            INSERT INTO identity_pins (account_id, x25519_pub, ed25519_pub, email, pinned_at, verified) VALUES ($a, $x, $e, $m, $t, $v)
+            ON CONFLICT (account_id) DO UPDATE SET x25519_pub = $x, ed25519_pub = $e, email = $m, pinned_at = $t, verified = $v
+            """, ("$a", SyncStateDb.Bytes(pin.AccountId)), ("$x", pin.AgreementPublicKey), ("$e", pin.SigningPublicKey), ("$m", pin.Email),
+            ("$t", pin.PinnedAt.ToUnixTimeMilliseconds()), ("$v", pin.Verified ? 1 : 0));
+    }
+
     /// <summary>Excludes a folder from this device: it stays on the server but isn't kept here (selective sync).</summary>
     public void Exclude(Guid nodeId) => Exec("INSERT INTO excluded (node_id) VALUES ($n) ON CONFLICT (node_id) DO NOTHING", ("$n", SyncStateDb.Bytes(nodeId)));
 

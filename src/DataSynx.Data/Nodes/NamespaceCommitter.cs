@@ -6,7 +6,10 @@ using NpgsqlTypes;
 
 namespace DataSynx.Data.Nodes;
 
-/// <summary>A node's new place: parent, encrypted name, name index and key wrapped under the parent.</summary>
+/// <summary>
+/// A node's new place: parent, encrypted name, name index and key wrapped under the parent. A mount's key comes from its
+/// share, so a mount's placement has an empty <see cref="WrappedKey"/> (and every other node's has one).
+/// </summary>
 public sealed record Placement(Guid ParentId, byte[] EncName, byte[] NameIndex, byte[] WrappedKey);
 
 /// <summary>The content of a new version (encryption.md §4.3, §4.5). Byte fields are opaque to the server.</summary>
@@ -45,6 +48,12 @@ public sealed record DeleteOp(Guid NodeId, long BaseSeq) : CommitOp;
 
 /// <summary>Bring back from trash, to its old place or to <see cref="NewPlace"/>.</summary>
 public sealed record UndeleteOp(Guid NodeId, long BaseSeq, Placement? NewPlace) : CommitOp;
+
+/// <summary>
+/// Places a share the caller received in their own tree (F-6.2/F-6.3): a pending share becomes active, and an active one
+/// whose mount went to trash can be placed again. The placement's wrapped key is empty.
+/// </summary>
+public sealed record CreateMountOp(Guid NodeId, Placement Place, Guid ShareId) : CommitOp;
 
 /// <summary>A child's key and name under its parent's new key.</summary>
 public sealed record RewrappedChild(Guid NodeId, byte[] WrappedKey, byte[] EncName, byte[] NameIndex);
@@ -165,6 +174,7 @@ public static class NamespaceCommitter
                 DeleteOp op => await run.DeleteAsync(op).ConfigureAwait(false),
                 UndeleteOp op => await run.UndeleteAsync(op).ConfigureAwait(false),
                 RekeyOp op => await run.RekeyAsync(op).ConfigureAwait(false),
+                CreateMountOp op => await run.CreateMountAsync(op).ConfigureAwait(false),
                 _ => throw new CommitRefusedException("Unknown operation."),
             };
             if (reason is { } why)
@@ -215,6 +225,7 @@ public static class NamespaceCommitter
 
         public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> CreateFolderAsync(CreateFolderOp op)
         {
+            KeyFits(1, op.Place);
             if (await CheckNewNodeAsync(op.NodeId, op.Place).ConfigureAwait(false) is { } conflict)
             {
                 return conflict;
@@ -229,6 +240,7 @@ public static class NamespaceCommitter
 
         public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> CreateFileAsync(CreateFileOp op)
         {
+            KeyFits(2, op.Place);
             if (await CheckNewNodeAsync(op.NodeId, op.Place).ConfigureAwait(false) is { } conflict)
             {
                 return conflict;
@@ -309,6 +321,7 @@ public static class NamespaceCommitter
             }
 
             RefuseRoot(n, "moved or renamed");
+            KeyFits(n.Kind, op.Place);
             if (n.Seq != op.BaseSeq)
             {
                 return Conflict(CommitConflictReason.Changed, n.NodeId);
@@ -376,9 +389,15 @@ public static class NamespaceCommitter
                 return Conflict(CommitConflictReason.Changed, n.NodeId);
             }
 
+            if (n.Kind == 3 && await LiveMountOfSameShareAsync(op.NodeId).ConfigureAwait(false) is { } other)
+            {
+                return Conflict(CommitConflictReason.AlreadyExists, other); // the share was placed again meanwhile
+            }
+
             // Check first (the node and its subtree are still in trash, so they never collide with themselves).
             if (op.NewPlace is { } place)
             {
+                KeyFits(n.Kind, place);
                 if (await CheckPlaceAsync(place, op.NodeId).ConfigureAwait(false) is { } conflict)
                 {
                     return conflict;
@@ -852,7 +871,75 @@ public static class NamespaceCommitter
             return null;
         }
 
+        public async Task<(CommitConflictReason?, Guid?, IReadOnlyList<(Guid, long)>)> CreateMountAsync(CreateMountOp op)
+        {
+            KeyFits(3, op.Place);
+            await using (var share = Command("SELECT status, expires_at IS NOT NULL AND expires_at <= @now FROM shares WHERE share_id = @s AND recipient_account_id = @a FOR UPDATE"))
+            {
+                share.Parameters.AddWithValue("s", op.ShareId);
+                share.Parameters.AddWithValue("now", now);
+                await using var r = await share.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                if (!await r.ReadAsync(ct).ConfigureAwait(false) || r.GetInt16(0) is not (2 or 3) || r.GetBoolean(1))
+                {
+                    throw new CommitRefusedException("No share to place: it isn't yours, or it was declined, revoked or has expired.");
+                }
+            }
+
+            if (await LiveMountAsync(op.ShareId).ConfigureAwait(false) is { } existing)
+            {
+                return Conflict(CommitConflictReason.AlreadyExists, existing);
+            }
+
+            if (await CheckNewNodeAsync(op.NodeId, op.Place).ConfigureAwait(false) is { } conflict)
+            {
+                return conflict;
+            }
+
+            var seq = await JournalAsync(new JournalEntry(JournalOp.Create, op.NodeId)).ConfigureAwait(false);
+            await using (var cmd = Command("INSERT INTO nodes (account_id, node_id, parent_id, kind, enc_name, name_index, wrapped_key, mount_share_id, seq, created_at) VALUES (@a, @n, @p, 3, @name, @idx, @key, @s, @seq, @now)"))
+            {
+                AddPlace(cmd, op.NodeId, op.Place, seq);
+                cmd.Parameters.AddWithValue("s", op.ShareId);
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await using (var accept = Command("UPDATE shares SET status = 3, mount_node_id = @n, updated_at = @now WHERE share_id = @s"))
+            {
+                accept.Parameters.AddWithValue("n", op.NodeId);
+                accept.Parameters.AddWithValue("s", op.ShareId);
+                accept.Parameters.AddWithValue("now", now);
+                await accept.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            return (null, null, [(op.NodeId, seq)]);
+        }
+
         // ---- Helpers ----
+
+        /// <summary>A mount's placement has no wrapped key (its key comes from the share); every other node's has one.</summary>
+        private static void KeyFits(short kind, Placement place)
+        {
+            if ((kind == 3) != (place.WrappedKey.Length == 0))
+            {
+                throw new CommitRefusedException(kind == 3 ? "A mount has no wrapped key." : "A wrapped key is required.");
+            }
+        }
+
+        /// <summary>This account's live mount of a share, if it has one.</summary>
+        private async Task<Guid?> LiveMountAsync(Guid shareId)
+        {
+            await using var cmd = Command("SELECT node_id FROM nodes WHERE account_id = @a AND mount_share_id = @s AND deleted_at IS NULL");
+            cmd.Parameters.AddWithValue("s", shareId);
+            return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) as Guid?;
+        }
+
+        /// <summary>For a mount in trash: another live mount of the same share, if there is one.</summary>
+        private async Task<Guid?> LiveMountOfSameShareAsync(Guid mountNodeId)
+        {
+            await using var cmd = Command("SELECT m.node_id FROM nodes t JOIN nodes m ON m.account_id = t.account_id AND m.mount_share_id = t.mount_share_id AND m.deleted_at IS NULL WHERE t.account_id = @a AND t.node_id = @n");
+            cmd.Parameters.AddWithValue("n", mountNodeId);
+            return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) as Guid?;
+        }
 
         private async Task<NodeRow?> NodeAsync(Guid nodeId)
         {
@@ -881,7 +968,7 @@ public static class NamespaceCommitter
             cmd.Parameters.AddWithValue("p", place.ParentId);
             cmd.Parameters.AddWithValue("name", place.EncName);
             cmd.Parameters.AddWithValue("idx", place.NameIndex);
-            cmd.Parameters.AddWithValue("key", place.WrappedKey);
+            cmd.Parameters.Add(new NpgsqlParameter<byte[]?>("key", place.WrappedKey.Length == 0 ? null : place.WrappedKey) { NpgsqlDbType = NpgsqlDbType.Bytea });
             cmd.Parameters.AddWithValue("seq", seq);
             cmd.Parameters.AddWithValue("now", now);
         }

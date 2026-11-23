@@ -12,6 +12,7 @@ Share grant v1 (121 bytes, integers little-endian, IDs RFC 4122 big-endian):
 Sealed node key v1 (93 bytes): 1 | ephPub | nonce | AES-256-GCM(k, nodeKey, AAD) | tag
   k   = HKDF-SHA256(X25519(eph, recipientPub), salt = ephPub || recipientPub, info = "dsx/share/seal/v1" || 0 || SHA-256(grant))
   AAD = 1 || "dsx/share/seal/v1\\0" || SHA-256(grant)
+Safety number v1: see safety_number() below.
 Public link: S (32 bytes, URL fragment base64url); with a password S' = HKDF(S || Argon2id(pw, salt, 32), "dsx/link/password/v1" || 0 || linkId)
   LinkKEK = HKDF(S', "dsx/link/kek/v1" || 0 || linkId); LinkAuth = HKDF(S', "dsx/link/auth/v1" || 0 || linkId); verifier = SHA-256(LinkAuth)
   wrapped node key = key wrap v1 (purpose 8 NodeByLink, subject nodeId, generation, wrapper linkId)
@@ -82,7 +83,21 @@ for i, (label, password) in enumerate([("no-password", None), ("password", "corr
                       linkAuth=auth.hex(), verifier=hashlib.sha256(auth).hexdigest(), nodeKey=node_key.hex(),
                       wrappedNodeKey=wrap(kek, node_key, 8, node_id, 1, link_id, seq(0xb0 + i, 12)).hex()))
 
-print(json.dumps({"format": "sharing-v1", "granterSigningPrivate": seq(1, 32).hex(), "granterSigningPublic": raw(granter_sign).hex(),
+# Safety number v1 (F-6.1): per side SHA-256("dsx/safety-number/v1\0" || accountId || fingerprint); first 30 bytes as six
+# 5-byte big-endian integers mod 100000, 5 digits each; the lower account ID's 30 digits first; 12 groups of 5.
+def side(account, fingerprint):
+    h = hashlib.sha256(b"dsx/safety-number/v1\x00" + gid(account) + fingerprint).digest()
+    return "".join("%05d" % (int.from_bytes(h[i * 5:i * 5 + 5], "big") % 100000) for i in range(6))
+def safety_number(a, fa, b, fb):
+    digits = side(a, fa) + side(b, fb) if gid(a) <= gid(b) else side(b, fb) + side(a, fa)
+    return " ".join(digits[i:i + 5] for i in range(0, 60, 5))
+granter_x = X25519PrivateKey.from_private_bytes(seq(4, 32))
+granter_fp = hashlib.sha256(b"dsx/identity-fp/v1\x00" + raw(granter_x) + raw(granter_sign)).digest()
+granter_account, recipient_account = "018f2c1e-0000-7000-8000-00000000aa01", "018f2c1e-0000-7000-8000-00000000aa02"
+safety = dict(accountA=recipient_account, fingerprintA=fp.hex(), accountB=granter_account, fingerprintB=granter_fp.hex(),
+              number=safety_number(recipient_account, fp, granter_account, granter_fp))
+
+print(json.dumps({"format": "sharing-v1", "safetyNumber": safety, "granterSigningPrivate": seq(1, 32).hex(), "granterSigningPublic": raw(granter_sign).hex(),
                   "recipientAgreementPrivate": seq(2, 32).hex(), "recipientAgreementPublic": raw(recip_agree).hex(),
                   "recipientSigningPrivate": seq(3, 32).hex(), "recipientSigningPublic": raw(recip_sign).hex(),
                   "recipientFingerprint": fp.hex(), "grants": grants, "links": links}, indent=1, ensure_ascii=False))
