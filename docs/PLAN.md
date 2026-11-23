@@ -306,7 +306,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Mutation-checked:** 10 of 11 caught. The survivor is the device-name padding check, which only matters for a blob sealed by a key holder (authentication fails first for anyone else).
     - **Platforms:** it runs only where device secrets are OS-protected (macOS, Windows).
     - Proven on Linux, macOS and Windows in CI run 45083020256 (Session 39).
-- [ ] **F-5.15 M1 kit** · deps: F-5.14
+- [x] **F-5.15 M1 kit** · deps: F-5.14
   - What the M1 run needs that nothing else provides yet: account sign-up and email confirmation from the agent, server-side commands to add a store and make it the default (before the admin console), and the M1 runbook.
   - *Status (Session 39):* built; proven on Linux (not ticked):
     - **`AgentSignUp` and the CLI's `signup` and `verify-email`:** every key is made on the device, the registration proof is signed by the new identity key, and the recovery key is printed once.
@@ -314,6 +314,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **[`docs/runbooks/m1-run.md`](runbooks/m1-run.md):** deploy, store, account, two machines, six checks, and what to send back.
     - **Tests:** an Api test of sign-up, email confirmation and sign-in; store-command tests (saved, default profile, audit with no secrets, failed probe, bad input).
     - **Mutation-checked:** 5 of 5 caught.
+    - Proven on Linux, macOS and Windows in CI run 45137820043 (Session 39); the 1 GB large-transfer test ran in its Linux job.
 
 ## Phase 6 — Sharing & public links
 

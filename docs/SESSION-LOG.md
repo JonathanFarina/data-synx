@@ -793,4 +793,5 @@ Newest entry at the bottom. Template:
 - **1 GB run:** 1 GB synced between two devices in 43 s locally. It now runs in every full check and in CI's Linux job.
 - **F-5.15 (M1 kit):** writing the runbook showed that M1 couldn't be run with what existed. There was no way to create an account or add a store without the admin console. So the agent got `signup` and `verify-email`, the Workers got `add-store` and `set-default-profile`, and `docs/runbooks/m1-run.md` was written. Mutation-checked: 5 of 5 caught.
 
-**Next:** batch run for F-5.15, then Jon runs M1 from the runbook. F-5.13, and with it Phase 5, is ticked when his results check out.
+**Batch run 45137820043** (commit 70da8c6) passed on Linux, macOS and Windows, with the 1 GB run in the Linux job: F-5.15 is ticked.
+**Next:** Jon runs M1 from the runbook. F-5.13, and with it Phase 5, is ticked when his results check out.
