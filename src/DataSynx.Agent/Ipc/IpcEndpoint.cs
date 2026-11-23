@@ -23,14 +23,17 @@ namespace DataSynx.Agent.Ipc;
 public sealed record IpcAddress(string? SocketPath, string? PipeName)
 {
     /// <summary>
-    /// The address for this user on this platform: <c>agent.sock</c> in the agent's data folder, or a pipe named for the
-    /// user's SID.
+    /// The address for this user and data folder on this platform: <c>agent.sock</c> in the agent's data folder, or a pipe
+    /// named for the user's SID and the data folder (so two agents with their own data folders don't collide).
     /// </summary>
     public static IpcAddress ForCurrentUser(string appDataDirectory)
     {
+        ArgumentException.ThrowIfNullOrEmpty(appDataDirectory);
         if (OperatingSystem.IsWindows())
         {
-            return new IpcAddress(null, "datasynx-agent-" + CurrentSid());
+            var folder = Path.GetFullPath(appDataDirectory).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant(); // Windows paths ignore case
+            var tag = Convert.ToHexStringLower(Blake3Hashing.Hash(System.Text.Encoding.UTF8.GetBytes(folder)).AsSpan()[..6]);
+            return new IpcAddress(null, $"datasynx-agent-{CurrentSid()}-{tag}");
         }
 
         return new IpcAddress(Path.Combine(appDataDirectory, "agent.sock"), null);

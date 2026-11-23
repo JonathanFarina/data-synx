@@ -2,6 +2,8 @@
 
 M1 ("engine proven headless", PLAN) is reached when two agents on two machines keep real folders in sync through a deployed server and a real cloud store. F-5.13 is ticked when this run passes. There's no packaged server yet (Phase 9), so this runbook deploys it from source.
 
+**Automated version (D-52):** `.github/workflows/m1.yml` (run it by hand from the Actions tab) does all of this on one Windows runner against the nightly S3 bucket. `scripts/m1/m1-ci.sh` carries out every check in §5. The steps below are for a two-machine run against a real staging server.
+
 **Who does what:** Jon deploys and runs it. Claude doesn't touch cloud accounts or credentials (CLAUDE.md). Jon sends back the outputs listed in [§6](#6-what-to-send-back), and Claude checks them.
 
 ## 1. What you need

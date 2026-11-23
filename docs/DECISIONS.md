@@ -286,3 +286,11 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Why:** a 50 GB run needs about 150 GB of free disk (source folder, store, destination). Neither the development container nor a GitHub-hosted runner has it.
 **Rejected (for now):** a self-hosted large runner; running 50 GB only during the M1 run.
 **Consequences:** G4.2's memory budget at 50 GB stays proven by the upload memory test (`UploadMemoryTests`, streaming generated data with no disk). The two-device path is proven at 1 GB. A 50 GB two-device run belongs with the scale tests (Phase 9).
+
+### D-52 The M1 run happens in GitHub Actions, on one machine
+**Decision (Jon, 2026-11-23):** M1 is run by `.github/workflows/m1.yml` (on demand). One Windows runner runs PostgreSQL, the API, the Workers and two agents, each agent with its own data folder and sync folder. The store is the real S3 bucket of the nightly setup (A10), reached through GitHub OIDC under a per-run key prefix that's deleted afterwards. `scripts/m1/m1-ci.sh` automates every check of the runbook.
+**Why:** this session has no working AWS credentials (the injected keys are placeholders AWS rejects) and no macOS or Windows machine. The OIDC role is the AWS access that works, and it keeps keys out of the repository and the session.
+**Rejected:** fixing the session's AWS access and using two physical machines (Jon chose the CI route); Jon running the runbook himself (the earlier plan).
+**Consequences:**
+- The run covers a deployed server process, real cloud storage and two independent agents, but they share one machine, and the server is reached over loopback without TLS. A two-machine run over the internet stays in the runbook for when staging exists.
+- On Windows, the agent's pipe name now includes a hash of its data folder, so two agents of one user don't collide.

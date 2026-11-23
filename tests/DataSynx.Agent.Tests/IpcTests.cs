@@ -61,6 +61,24 @@ public sealed class IpcTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Each_data_folder_gets_its_own_address()
+    {
+        var a = IpcAddress.ForCurrentUser(Path.Combine(Path.GetTempPath(), "dsx-a"));
+        var b = IpcAddress.ForCurrentUser(Path.Combine(Path.GetTempPath(), "dsx-b"));
+        Assert.NotEqual(a, b);
+        Assert.Equal(a, IpcAddress.ForCurrentUser(Path.Combine(Path.GetTempPath(), "dsx-a") + Path.DirectorySeparatorChar)); // the same folder, written differently
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.StartsWith("datasynx-agent-S-1-", a.PipeName, StringComparison.Ordinal);
+            Assert.Equal(a, IpcAddress.ForCurrentUser(Path.Combine(Path.GetTempPath(), "DSX-A")));
+        }
+        else
+        {
+            Assert.Equal(Path.Combine(Path.GetTempPath(), "dsx-a", "agent.sock"), a.SocketPath);
+        }
+    }
+
+    [Fact]
     public async Task Only_calls_with_the_agents_token_are_served()
     {
         Assert.Equal(SyncState.UpToDate, (await _client.GetStatusAsync(new GetStatusRequest(), cancellationToken: Ct)).State);

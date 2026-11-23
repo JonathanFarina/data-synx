@@ -294,7 +294,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Suite:** `SignInTests.Sync.cs` with 13 scenarios, including small-edit latency at p50 0.23 s and p95 0.25 s. `RemoteFetcherTests` and `RemoteKeyringTests` add unit tests.
     - **Mutation-checked:** 25 of 27 caught. Two are equivalent: the commit's per-node reconcile (the round's closing merge-base step does the same), and the pre-download disk check (the check before the swap catches it).
     - **Large transfer (D-51):** 1 GB between two devices instead of 50 GB, run in every full check and in CI (43 s locally).
-    - **Still to do:** the M1 run against staging and real cloud storage. Jon deploys and runs it from [the M1 runbook](runbooks/m1-run.md) (tools in F-5.15), and Claude checks the results.
+    - **Still to do:** the M1 run, done in GitHub Actions (D-52): `.github/workflows/m1.yml` with `scripts/m1/m1-ci.sh` (server, two agents, real S3 through OIDC, the runbook's checks automated).
 - [x] **F-5.14 Headless agent host** · deps: F-5.12, F-5.13
   - `datasynx-agent` signs in (password, MFA), keeps the session (`SessionStore`, refreshed access tokens, rotated refresh token), runs the engine and the local API on a chosen folder, and signs out. This is what runs on each machine for the M1 run.
   - *Status (Session 39):* built; proven on Linux where it can be (not ticked):

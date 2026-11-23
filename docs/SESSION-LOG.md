@@ -794,4 +794,12 @@ Newest entry at the bottom. Template:
 - **F-5.15 (M1 kit):** writing the runbook showed that M1 couldn't be run with what existed. There was no way to create an account or add a store without the admin console. So the agent got `signup` and `verify-email`, the Workers got `add-store` and `set-default-profile`, and `docs/runbooks/m1-run.md` was written. Mutation-checked: 5 of 5 caught.
 
 **Batch run 45137820043** (commit 70da8c6) passed on Linux, macOS and Windows, with the 1 GB run in the Linux job: F-5.15 is ticked.
-**Next:** Jon runs M1 from the runbook. F-5.13, and with it Phase 5, is ticked when his results check out.
+**Next:** Jon runs M1 from the runbook.
+
+**2026-11-23 (later):**
+- **Jon:** "run the runbook against my AWS account".
+- **What this session could reach:** its AWS keys are placeholders that AWS rejects. The linked computer is Linux arm64 with no AWS CLI, and the agent needs macOS or Windows. The repository's CLAUDE.md is unchanged; Jon's message is the go-ahead.
+- **Jon chose:** run it in GitHub Actions (D-52).
+- **Built for it:**
+  - `.github/workflows/m1.yml` and `scripts/m1/m1-ci.sh`;
+  - a per-data-folder pipe name on Windows, so two agents of one user can run side by side (test added). F-5.13, and with it Phase 5, is ticked when his results check out.

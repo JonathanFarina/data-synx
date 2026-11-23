@@ -1,0 +1,58 @@
+name: m1
+
+# The M1 run (PLAN F-5.13, docs/runbooks/m1-run.md) on demand only: the server and two agents on one Windows runner,
+# against the real S3 bucket of the nightly setup (A10) through GitHub OIDC, so no AWS keys are stored here. The data goes
+# under a key prefix for the run and is deleted afterwards.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  m1:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      DSX_M1_BUCKET: ${{ vars.DSX_AWS_BUCKET }}
+      DSX_M1_REGION: ${{ vars.DSX_AWS_REGION }}
+      M1_DIR: ${{ runner.temp }}\m1
+      PGUSER: postgres
+      PGPASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DSX_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.DSX_AWS_REGION }}
+          role-session-name: datasynx-m1
+      - name: Start PostgreSQL and make a master keyring
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -InputObject $svc -StartupType Manual
+          Start-Service -InputObject $svc
+          "$env:PGBIN" | Out-File -FilePath $env:GITHUB_PATH -Append
+          & "$env:PGBIN\psql.exe" -h localhost -c "CREATE DATABASE datasynx"
+          & "$env:PGBIN\psql.exe" -h localhost -c "SELECT version()"
+          New-Item -ItemType Directory -Force -Path $env:M1_DIR | Out-Null
+          $bytes = [byte[]]::new(32); [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+          $id = (Get-Date -AsUTC -Format 'yyyy-MM-dd') + '-m1'
+          @{ active = $id; keys = @{ $id = [Convert]::ToBase64String($bytes) } } | ConvertTo-Json | Out-File -Encoding utf8NoBOM "$env:M1_DIR\keyring.json"
+      - name: M1 run
+        shell: bash
+        run: scripts/m1/m1-ci.sh
+      - name: Logs and listings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-results
+          path: ${{ runner.temp }}\m1\out
+      - name: Delete the run's data from the bucket
+        if: always()
+        shell: bash
+        run: aws s3 rm --recursive --only-show-errors "s3://${DSX_M1_BUCKET}/m1/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/"
