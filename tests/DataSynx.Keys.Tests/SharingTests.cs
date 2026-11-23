@@ -56,6 +56,15 @@ public sealed class SharingTests
             Assert.True(PublicLinks.CheckAuth(record.AuthVerifier, access.Auth));
             using var node = PublicLinks.OpenNodeKey(access, record, Guid.Parse(l.Str("nodeId")), NodeKind.Folder, 1);
             Assert.Equal(l.Hex("nodeKey"), node.Key.Span.ToArray());
+
+            // Link metadata v1 (F-6.7): the reference's sealing opens here, and ours round-trips and is bound to its link and node.
+            var (linkId, nodeId) = (Guid.Parse(l.Str("linkId")), Guid.Parse(l.Str("nodeId")));
+            Assert.Equal((l.GetProperty("metadataKind").GetInt32() == 1, l.Str("metadataName")), PublicLinks.OpenMetadata(access, linkId, nodeId, l.Hex("sealedMetadata")));
+            var ours = PublicLinks.SealMetadata(access, linkId, nodeId, folder: false, "Cafe\u0301.txt");
+            Assert.Equal((false, "Caf\u00e9.txt"), PublicLinks.OpenMetadata(access, linkId, nodeId, ours));
+            Assert.Equal(l.Hex("sealedMetadata").Length, PublicLinks.SealMetadata(access, linkId, nodeId, true, l.Str("metadataName")).Length);
+            Assert.Throws<InvalidDataException>(() => PublicLinks.OpenMetadata(access, nodeId, linkId, ours));
+            Assert.Throws<InvalidDataException>(() => PublicLinks.OpenMetadata(access, linkId, nodeId, ours.AsSpan(0, ours.Length - 1)));
         }
     }
 

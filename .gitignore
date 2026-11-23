@@ -39,3 +39,4 @@ secrets/
 
 # --- Local dev data ---
 .dev-data/
+src/DataSynx.Web/wwwroot/

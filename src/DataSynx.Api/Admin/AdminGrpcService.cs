@@ -235,6 +235,42 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
 
     /// <inheritdoc />
     [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<Empty> TakedownLink(TakedownLinkRequest request, ServerCallContext context)
+    {
+        // Abuse handling (F-6.7): the link stops opening at once and its sessions end. The server can't see what a link
+        // holds, so this acts on a report; the reason goes to the audit trail.
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.LinkId.Length != 16)
+        {
+            await Audit(context, "links.takedown", null, AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw Invalid("link_id must be 16 bytes.");
+        }
+
+        var linkId = new Guid(request.LinkId.Span, bigEndian: true);
+        var reason = request.Reason.Trim();
+        if (reason.Length is < 1 or > 200)
+        {
+            await Audit(context, "links.takedown", Target("link", linkId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw Invalid("Give a reason (1–200 characters).");
+        }
+
+        await using var c = await db.OpenConnectionAsync(context.CancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(context.CancellationToken).ConfigureAwait(false);
+        if (await Exec(c, tx, "UPDATE links SET taken_down_at = coalesce(taken_down_at, @now) WHERE link_id = @l", context, ("now", time.GetUtcNow()), ("l", linkId)).ConfigureAwait(false) == 0)
+        {
+            await tx.RollbackAsync(context.CancellationToken).ConfigureAwait(false);
+            await Audit(context, "links.takedown", Target("link", linkId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw new RpcException(new Status(StatusCode.NotFound, "No such link."));
+        }
+
+        await Exec(c, tx, "DELETE FROM link_sessions WHERE link_id = @l", context, ("l", linkId)).ConfigureAwait(false);
+        await tx.CommitAsync(context.CancellationToken).ConfigureAwait(false);
+        await Audit(context, "links.takedown", Target("link", linkId), details: new { reason }).ConfigureAwait(false);
+        return Done;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
     public override async Task<Empty> UnsuspendUser(UserRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

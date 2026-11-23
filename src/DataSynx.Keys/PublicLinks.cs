@@ -76,10 +76,11 @@ public sealed record PublicLinkRecord(Guid LinkId, byte[] AuthVerifier, byte[] W
 /// <summary>The keys derived from a link secret (and password, if any).</summary>
 public sealed class LinkAccess : IDisposable
 {
-    internal LinkAccess(SecretBytes kek, byte[] auth)
+    internal LinkAccess(SecretBytes kek, byte[] auth, SecretBytes meta)
     {
         Kek = kek;
         Auth = auth;
+        Meta = meta;
     }
 
     /// <summary>LinkAuth: presented to the server to prove possession of the link (and password).</summary>
@@ -87,10 +88,13 @@ public sealed class LinkAccess : IDisposable
 
     internal SecretBytes Kek { get; }
 
+    internal SecretBytes Meta { get; }
+
     /// <inheritdoc />
     public void Dispose()
     {
         Kek.Dispose();
+        Meta.Dispose();
         Array.Clear(Auth);
     }
 }
@@ -175,7 +179,7 @@ public static class PublicLinks
 
             var kek = Hkdf.DeriveKey(root, [], KdfLabels.LinkKek, context);
             using var auth = Hkdf.DeriveKey(root, [], KdfLabels.LinkAuth, context);
-            return new LinkAccess(kek, auth.Span.ToArray());
+            return new LinkAccess(kek, auth.Span.ToArray(), Hkdf.DeriveKey(root, [], KdfLabels.LinkMeta, context));
         }
         finally
         {
@@ -196,6 +200,63 @@ public static class PublicLinks
     /// <summary>Server-side check of a presented LinkAuth, in constant time.</summary>
     public static bool CheckAuth(ReadOnlySpan<byte> storedVerifier, ReadOnlySpan<byte> presentedAuth) =>
         presentedAuth.Length == 32 && ConstantTime.Equals(storedVerifier, Sha256.Hash(presentedAuth).AsSpan());
+
+    /// <summary>
+    /// Seals link metadata v1: what the link points at (kind and name), for the viewer, which can't read the name from the
+    /// parent folder. <c>1 ‖ nonce ‖ AES-256-GCM(meta key, kind ‖ name ‖ 0x80 ‖ 0…)</c>, padded to 32 bytes, with
+    /// AAD <c>1 ‖ "dsx/link/meta/v1\0" ‖ linkId ‖ nodeId</c>.
+    /// </summary>
+    public static byte[] SealMetadata(LinkAccess access, Guid linkId, Guid nodeId, bool folder, string name)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        var utf8 = System.Text.Encoding.UTF8.GetBytes(Core.Text.NodeNames.Normalize(name));
+        var plain = new byte[(utf8.Length + 2 + 31) / 32 * 32];
+        plain[0] = folder ? (byte)1 : (byte)2;
+        utf8.CopyTo(plain, 1);
+        plain[utf8.Length + 1] = 0x80;
+        var sealedMeta = new byte[1 + plain.Length + Aes256Gcm.Overhead];
+        sealedMeta[0] = 1;
+        Aes256Gcm.Seal(access.Meta, plain, MetadataAad(linkId, nodeId), sealedMeta.AsSpan(1));
+        return sealedMeta;
+    }
+
+    /// <summary>Opens link metadata v1.</summary>
+    /// <exception cref="InvalidDataException">Wrong secret, link or node, tampered, or malformed.</exception>
+    public static (bool Folder, string Name) OpenMetadata(LinkAccess access, Guid linkId, Guid nodeId, ReadOnlySpan<byte> sealedMeta)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+        var bodyLength = sealedMeta.Length - 1 - Aes256Gcm.Overhead;
+        if (sealedMeta.Length > 1024 || bodyLength < 32 || bodyLength % 32 != 0 || sealedMeta[0] != 1)
+        {
+            throw new InvalidDataException("Not link metadata v1.");
+        }
+
+        var plain = new byte[bodyLength];
+        if (!Aes256Gcm.TryOpen(access.Meta, sealedMeta[1..], MetadataAad(linkId, nodeId), plain, out _))
+        {
+            throw new InvalidDataException("Link metadata failed authentication.");
+        }
+
+        var end = Array.LastIndexOf(plain, (byte)0x80);
+        if (end < 2 || plain.AsSpan(end + 1).ContainsAnyExcept((byte)0) || plain.Length - end > 32 || plain[0] is not (1 or 2))
+        {
+            throw new InvalidDataException("Link metadata is malformed.");
+        }
+
+        string name;
+        try
+        {
+            name = new System.Text.UTF8Encoding(false, true).GetString(plain, 1, end - 1);
+        }
+        catch (System.Text.DecoderFallbackException e)
+        {
+            throw new InvalidDataException("Link metadata isn't UTF-8.", e);
+        }
+
+        return Core.Text.NodeNames.IsNormalized(name) ? (plain[0] == 1, name) : throw new InvalidDataException("Link metadata breaks the name rules.");
+    }
+
+    private static byte[] MetadataAad(Guid linkId, Guid nodeId) => [1, .. "dsx/link/meta/v1\0"u8, .. Ids.Bytes(linkId), .. Ids.Bytes(nodeId)];
 
     /// <summary>Opens the shared node's key (after the server has released the record).</summary>
     /// <exception cref="KeyUnwrapException">Wrong secret or password, or the record doesn't match the node.</exception>

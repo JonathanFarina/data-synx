@@ -3,6 +3,7 @@
   <ItemGroup>
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore.Web" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />

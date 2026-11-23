@@ -148,6 +148,22 @@ Partitioning: `journal`, `version_chunks` and `chunks` are hash-partitioned by `
 - **Uploads:** a session begun through a share is in the owner's account but records its editor and share (migration 0022). Only that editor continues or commits it (anyone else gets `NOT_FOUND`), and the share is checked again on every call, so narrowing it to Viewer stops an upload in progress. The editor needs a verified address, and so does the owner.
 - **Clients check authors themselves:** `ListShareGrants` gives a share's holder (or the owner) every grant along it: on the shared node, above it and inside it, in any status. `EditRights` (agent) accepts a version only if its author is the owner, or holds an Editor grant for the node or an ancestor, valid when the version was made, chained back to the owner through grants that carried the re-share right. A grant can't show its revocation, so this proves the right was given; refusing writes after a revocation is the server's part.
 
+**Public links (F-6.7).** `LinkService` (`datasynx.sharing.v1`), tables `links`, `link_sessions` and `link_access_log` (migration 0023). The key derivation is in encryption.md §6.2.
+- **What the server keeps:** `SHA-256(LinkAuth)`, the node key wrapped under LinkKEK, the client-sealed metadata (kind and name) and the password's Argon2id parameters. It can open none of these without the secret in the URL fragment.
+- **Creating:** links point at a live file or folder in the caller's tree, or in a share whose re-share right they hold. The root and mounts can't be linked. Shapes are checked: a 61-byte key wrap, a 32-byte hash, metadata v1, and password parameters between the floor (64 MiB × 2) and 1 GiB × 10 with one lane. The owner (of the node) and the link's creator list, change (expiry, download-only, a new secret) and revoke it, and read its access log.
+- **Opening (anonymous):** `GetLinkInfo` (is there a password, and its parameters), then `OpenLink` with LinkAuth.
+  - **What makes a link dead:** it is unknown, expired, revoked or taken down; its owner is suspended or leaving; it went through a share that has ended; or its node is in trash. A wrong LinkAuth gets the same `NOT_FOUND`, compared in constant time.
+  - **Rate limits:** guesses are limited per network (`link-open.ip`, 30 a minute) and per link (`link-open.link`, 60 a minute, so many networks can't share the work).
+  - **The session:** a successful open returns the wrapped key, the metadata, the node (without parent, name or wrapped key) and a one-hour link session. Its token is stored only as a hash.
+- **Browsing (anonymous, with the session):** `ListLinkFolder` lists the live children of a folder inside the link, without mounts. `GetLinkDownloadTickets` gives tickets for the *current* version of a live file inside it, with its manifest root and pages.
+  - Every call checks that the link is still live, so revoking it, a new secret or a takedown ends its sessions at once.
+  - Anything outside the link is `NOT_FOUND`.
+  - Bytes are metered to the owner as link bytes and added to the access log entry.
+- **Access log:** each open records the time, the network (/24 or /48, never the address), the kind of client (browser, desktop app, other, never the user-agent string) and the bytes downloaded.
+- **Secrets stay out of logs:** LinkAuth and session tokens travel only in request bodies, never in URLs or headers. A test checks the server's logs for LinkAuth, the session tokens and the secret.
+- **Takedown:** `AdminService.TakedownLink` (operator and above, with a 1–200 character reason, audited) stops a link at once and ends its sessions. The owner sees when it was taken down.
+- **Browsers** reach `LinkService` and `AdminService` over gRPC-Web, and only from the origins in `Web:Origins` (CORS). Every other service stays HTTP/2 gRPC only.
+
 **Uploads and downloads (F-4.4).** `TransferService` (`datasynx.transfer.v1`), plus `NamespaceService.GetManifest` and small-file tickets in `ListChanges`.
 - **Bytes never pass through the API.** Clients PUT packs and GET ranges straight to and from stores with short-lived tickets (1 hour, or the store's maximum if lower), and never learn which provider is behind them (G3.2).
 - **Upload sessions** (`BeginUpload`): one per new version, for 24 hours, extended by each call. They need a verified email address and an account that isn't suspended. A retried `BeginUpload` for the same version returns the same session.

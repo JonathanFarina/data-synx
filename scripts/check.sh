@@ -43,6 +43,10 @@ echo "==> test"
 dotnet test --solution DataSynx.slnx -c Release --no-build
 echo "==> web client (TypeScript, D-55): type check and the golden vectors under Node"
 (cd web && npm ci --no-audit --no-fund --loglevel=error && npm test)
+if [ -n "${DSX_PLAYWRIGHT:-}" ] || node -e "require.resolve('playwright')" 2>/dev/null; then
+  echo "==> web link viewer end-to-end (Chromium; CI adds Firefox, WebKit, Edge and the 5 GB download)"
+  (cd web && node dist/test/viewer-e2e.mjs chromium)
+fi
 echo "==> vulnerable packages"
 if dotnet list DataSynx.slnx package --vulnerable --include-transitive 2>&1 | tee /dev/stderr | grep -q "has the following vulnerable packages"; then
   echo "Vulnerable packages found." >&2; exit 1

@@ -45,6 +45,7 @@
     <Project Path="tests/DataSynx.Sync.CrashHelper/DataSynx.Sync.CrashHelper.csproj" />
     <Project Path="tests/DataSynx.Sync.Tests/DataSynx.Sync.Tests.csproj" />
     <Project Path="tests/DataSynx.Agent.Tests/DataSynx.Agent.Tests.csproj" />
+    <Project Path="tests/DataSynx.Web.Tests/DataSynx.Web.Tests.csproj" />
     <Project Path="tests/DataSynx.Testing/DataSynx.Testing.csproj" />
   </Folder>
 </Solution>

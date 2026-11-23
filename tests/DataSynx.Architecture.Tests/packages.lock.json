@@ -891,6 +891,7 @@
           "DataSynx.Storage.Registry": "[1.0.0, )",
           "DataSynx.Storage.S3": "[1.0.0, )",
           "Grpc.AspNetCore": "[2.84.0, )",
+          "Grpc.AspNetCore.Web": "[2.84.0, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )"
         }
       },
@@ -1148,6 +1149,12 @@
           "Grpc.AspNetCore.Server.ClientFactory": "2.84.0",
           "Grpc.Tools": "2.84.0"
         }
+      },
+      "Grpc.AspNetCore.Web": {
+        "type": "CentralTransitive",
+        "requested": "[2.84.0, )",
+        "resolved": "2.84.0",
+        "contentHash": "xhpKA/nWQbgFLT0Z9sANWU2n9qMcb7l5Sfo7Z7f+7JZxGxGMEKe9kbGn9K8TxJmsDJ9wlxJKp+b40HsQfuMFEQ=="
       },
       "Grpc.Net.Client": {
         "type": "CentralTransitive",

@@ -199,8 +199,15 @@ The sealed key is bound to the exact grant, so pairing it with a different grant
    - With an **optional password**: `S' = HKDF(S ‖ Argon2id(password, linkSalt, 32 bytes), "dsx/link/password/v1", linkId)`. The salt is 16 bytes. The Argon2id cost defaults to the floor (64 MiB × 2), because links are opened in browsers, including on phones; the parameters are stored with the link. Without a password, `S' = S`.
    - `LinkKEK = HKDF(S', "dsx/link/kek/v1", linkId)` wraps the node key as a key-wrap v1 record (§4.6) with purpose 8 `NodeByLink`, subject = node ID, wrapper = link ID.
    - `LinkAuth = HKDF(S', "dsx/link/auth/v1", linkId)`. The server stores only `SHA-256(LinkAuth)` and compares in constant time. Even with its database, the server can't derive LinkAuth or LinkKEK; that needs S.
+   - **Link metadata v1** (F-6.7) tells the viewer what the link points at, since the item's name lives under its parent's key, outside the link. The key is `LinkMetaKey = HKDF(S', "dsx/link/meta/v1", linkId)`. The record is `1 ‖ nonce ‖ AES-256-GCM(kind ‖ UTF-8 NFC name ‖ 0x80 ‖ 0…)`:
+     - kind is 1 for a folder and 2 for a file;
+     - the plaintext is padded to a multiple of 32 bytes;
+     - the AAD is `1 ‖ "dsx/link/meta/v1\0" ‖ linkId ‖ nodeId`.
+
+     The name must follow the name rules. The format has golden vectors in `sharing-v1.json`, which the C# and TypeScript readers both pass.
 3. URL: `https://<host>/l/<linkId>#<base64url(S)>` (43 characters, no padding; only the canonical encoding is accepted). **The `#fragment` is never sent to the server** by browsers.
-4. Opening the link: the web link viewer (or the desktop app) derives LinkAuth and presents it. The server checks it, plus expiry and revocation, and returns the wrapped node key, the encrypted subtree metadata and download tickets. Decryption happens in the browser or app.
+4. Opening the link: the web link viewer (or the desktop app) derives LinkAuth and presents it. The server checks it, plus expiry, revocation and takedown, and returns the wrapped node key, the sealed metadata and a one-hour **link session** (F-6.7). With the session, the viewer lists folders inside the link (names under each folder's key, which the viewer derives downwards from the linked node's key) and gets download tickets for current versions inside it. Decryption happens in the browser or app.
+   - **The link's key generation:** a link wraps the node key of one generation. Re-keying the linked node (§6.3) leaves the link unable to open the node's new wrappings, so the owner's client makes a new secret for each of the node's links when it re-keys (`UpdateLink.new_secret`), which changes their URLs.
 5. Because the link wraps the *node key*, **folder links are live**: they show the folder's current contents.
 6. Options: expiry date, password, download-only (no preview), revoke at any time (takes effect immediately). Access is logged for the owner (time, approximate location, no content).
 

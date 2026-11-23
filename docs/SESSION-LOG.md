@@ -830,3 +830,17 @@ Newest entry at the bottom. Template:
 - **Second push attempt blocked:** a watch test got a signal at the head under full-suite load. A notification that arrives late, or after a reconnect, could signal a stream for a position it already knew. Each watched scope now remembers the head it was told about and signals only when the head moves past it. Signals are now exact, and the reconnect test checks that a change made while the listener is down still arrives.
 - **F-6.4 editor writes**, built (not ticked): commits and uploads through a share are confined to the subtree, signed as the editor and charged to the owner. Upload sessions record their editor and share (migration 0022). `ListShareGrants` and `EditRights` let clients check authors themselves. Mutation-checked: 18 of 18 caught.
 - **Link metadata v1** (for F-6.7): the linked item's kind and name sealed under a link-derived key. It is in the Python reference and golden vectors, and the TypeScript opener passes them.
+
+## Session 40 — F-6.7 public links, F-7.2 link viewer
+- **F-6.1–F-6.4 pushed** (87992df) after a clean full check.
+- **F-6.7 public links**, built (not ticked):
+  - `LinkService` (migration 0023): owner management, anonymous open with rate limits per network and per link, link sessions for browsing and download tickets, link-byte metering, and an access log by network and client kind.
+  - `AdminService.TakedownLink`, link metadata v1 in C#, and gRPC-Web with CORS for the link and admin services.
+  - A test checks that no link secret, LinkAuth or session reaches the logs.
+  - Mutation-checked: 19 of 20 caught, and one equivalent (takedown also deletes sessions, which already require a live link). One gap the run found, that a new secret didn't end old sessions in any test, now has a test.
+  - **Tooling fix:** the mutation runner reports a pattern that didn't apply on stderr, which the batch scripts weren't capturing. Survivors are now re-run on their own before being called equivalent.
+- **F-7.2 link viewer**, built (not ticked, D-56): a dependency-free gRPC-Web client, the viewer core, previews, service-worker downloads, a streaming ZIP64 writer, and `DataSynx.Web` serving it all with strict headers. The end-to-end test against a fake link server passes in Chromium, including 5 GB in bounded memory (peak page heap 78 MiB).
+  - **Two real findings:**
+    - WebAssembly needs `'wasm-unsafe-eval'` in the policy.
+    - Service workers never see `<a download>` requests, so downloads now go through a hidden frame.
+  - Folder entries had a decorative `▸` in their accessible name. It's gone.

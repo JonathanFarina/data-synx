@@ -1,3 +1,4 @@
+using Grpc.AspNetCore.Web;
 using DataSynx.Api.Accounts;
 using DataSynx.Api.Admin;
 using DataSynx.Data;
@@ -107,10 +108,19 @@ builder.Services.AddAuthentication(AccessTokenAuthenticationHandler.SchemeName)
 builder.Services.AddAuthorization(AdminPolicies.Add);
 builder.Services.AddGrpc(o => o.Interceptors.Add<AbuseInterceptor>());
 
+// Browsers reach the link viewer and the admin console's services over gRPC-Web, from the web host's origins only (D-55).
+builder.Services.AddCors();
+builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>().Configure<IConfiguration>((o, config) => o.AddPolicy("web", p => p
+    .WithOrigins(config.GetSection("Web:Origins").Get<string[]>() ?? []).WithMethods("POST")
+    .WithHeaders("content-type", "x-grpc-web", "x-user-agent", "grpc-timeout", "authorization")
+    .WithExposedHeaders("grpc-status", "grpc-message", "grpc-status-details-bin")));
+
 var app = builder.Build();
 
 app.UseForwardedHeaders();
 
+app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = false });
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -122,9 +132,10 @@ app.MapGrpcService<DeviceGrpcService>();
 app.MapGrpcService<QuotaGrpcService>();
 app.MapGrpcService<DataSynx.Api.Nodes.NamespaceGrpcService>();
 app.MapGrpcService<DataSynx.Api.Transfers.TransferGrpcService>();
-app.MapGrpcService<AdminGrpcService>();
+app.MapGrpcService<AdminGrpcService>().EnableGrpcWeb().RequireCors("web");
 app.MapGrpcService<DataSynx.Api.Sharing.KeyDirectoryGrpcService>();
 app.MapGrpcService<DataSynx.Api.Sharing.SharingGrpcService>();
+app.MapGrpcService<DataSynx.Api.Sharing.LinkGrpcService>().EnableGrpcWeb().RequireCors("web");
 
 await app.RunAsync().ConfigureAwait(false);
 

@@ -126,7 +126,7 @@ public sealed class TransferCoordinator(NpgsqlDataSource db, StoreRegistry regis
     /// Download ranges for chunks of a version: neighbouring chunks in one pack share a range, each range gets a ticket
     /// for exactly its bytes, and the bytes are metered as downloads.
     /// </summary>
-    public async Task<IReadOnlyList<Protocol.Transfer.V1.DownloadRange>> PlanDownloadsAsync(Guid accountId, Guid versionId, IReadOnlyList<byte[]> chunkIds, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Protocol.Transfer.V1.DownloadRange>> PlanDownloadsAsync(Guid accountId, Guid versionId, IReadOnlyList<byte[]> chunkIds, CancellationToken cancellationToken, bool throughLink = false)
     {
         var locations = await TransferLedger.LocateAsync(db, accountId, versionId, chunkIds, cancellationToken).ConfigureAwait(false);
         var versionBytes = Id(versionId);
@@ -159,7 +159,7 @@ public sealed class TransferCoordinator(NpgsqlDataSource db, StoreRegistry regis
 
         if (total > 0)
         {
-            await meter.RecordTransferAsync(accountId, 0, total, 0, cancellationToken).ConfigureAwait(false);
+            await meter.RecordTransferAsync(accountId, 0, throughLink ? 0 : total, throughLink ? total : 0, cancellationToken).ConfigureAwait(false);
         }
 
         return ranges;

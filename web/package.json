@@ -5,9 +5,10 @@
   "description": "DataSynx in the browser: the public link viewer and the admin console (Phase 7, D-55).",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json",
     "test": "npm run typecheck && node scripts/build.mjs && node dist/test/golden-node.mjs && node dist/test/unit-node.mjs",
-    "test:browsers": "node scripts/browser-golden.mjs"
+    "test:browsers": "node scripts/browser-golden.mjs",
+    "test:viewer": "node scripts/build.mjs && node dist/test/viewer-e2e.mjs"
   },
   "dependencies": {
     "fzstd": "0.1.1",

@@ -24,6 +24,8 @@ public sealed partial class SignInTests
 
         public DeviceService.DeviceServiceClient Devices => new(_channel);
 
+        public DataSynx.Protocol.Sharing.V1.LinkService.LinkServiceClient Links => new(_channel);
+
         public async ValueTask DisposeAsync()
         {
             _channel.Dispose();

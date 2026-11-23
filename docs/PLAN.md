@@ -364,6 +364,12 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-6.7 Public links** · deps: F-1.10, F-6.3
   - Create links to files and folders with expiry, optional password and download-only. LinkAuth verification. Live folder links. Owner-visible access log. Revoke. Admin takedown.
   - Admin takedown is an `AdminService` call (operator+, audited), moved from F-3.10 because links don't exist before this item.
+  - *Status (Session 39):* built and tested (not ticked; waits for the batch run):
+    - **`LinkService` (migration 0023):** create, list, update (expiry, download-only, new secret), revoke and access log; anonymous info and open, rate-limited per network and per link; link sessions for browsing and download tickets inside the link, metered as link bytes.
+    - **`AdminService.TakedownLink`:** operator and above, audited.
+    - **Link metadata v1:** the linked item's sealed kind and name, with C#, TypeScript and Python implementations on shared golden vectors.
+    - **Browsers:** gRPC-Web and CORS for the link and admin services.
+    - **Secrets:** a test checks that none reach the logs.
   - Link secrets never reach server logs (tested).
 - [ ] **F-6.8 Sharing E2E suite** · deps: F-6.4, F-6.5, F-6.6, F-6.7
   - Multi-user scenarios: share/accept, editor edits, viewer write rejected, revoke mid-sync, re-share rules, link open/expire/revoke/password. "Server is blind" checks extended to shares and links.
@@ -374,9 +380,16 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Decide between Blazor WebAssembly reusing `DataSynx.Core` (crypto via WebCrypto interop) and a TypeScript implementation of the formats. Criteria: golden vectors pass in Chrome, Safari, Firefox and Edge; bundle size; throughput. Record the decision.
   - *Status (Session 39):* decided: TypeScript (D-55).
     - **`web/`:** key wraps, node keys, names, manifests, chunk envelopes and links pass all 29 golden checks under Node and in Chromium. The bundle is 58 KB.
-    - **Not ticked:** Firefox, WebKit and Edge run in CI's `web` job, which waits for the batch run, and the skeleton page is still to come.
+    - **Not ticked:** Firefox, WebKit and Edge run in CI's `web` job, which waits for the batch run.
+    - **Skeleton (Session 40):**
+      - **`DataSynx.Web`:** serves the bundle esbuild writes to `wwwroot` and the `/l/<id>` page, with a strict policy. The policy allows only this origin's scripts and styles, plus `'wasm-unsafe-eval'` for WebAssembly, which can't run JavaScript. Calls may go only to the API and the storage origins.
+      - **Tests:** `DataSynx.Web.Tests` checks it, and a gRPC-Web client with no generated code calls the API (tested against the real API, CORS included).
 - [ ] **F-7.2 Public link viewer** · deps: F-7.1, F-6.7
   - Open a link, enter a password if set, browse a folder, preview images, PDF, text, audio and video (decrypted in the browser), download files and stream-zip folders. A 5 GB download works with bounded memory.
+  - *Status (Session 40):* built and tested (not ticked; waits for CI's four-browser run):
+    - **The viewer (`web/src/viewer`):** password prompt, browsing, previews (images, PDF, text, audio, video, up to 300 MB in memory), downloads through a service worker, and folders as a streaming ZIP64 archive.
+    - **Checks along the way:** every chunk and the manifest against the version, and the whole file against its BLAKE3 hash before the download completes. A tampered chunk fails the download.
+    - **End-to-end test (`test/viewer-e2e.ts`):** drives the real page in a browser against a fake link server sealed with the real formats. In Chromium every check passed, including a 5 GB download, byte-for-byte, with the page's memory peaking at 78 MiB. CI repeats it in Firefox, WebKit and Edge.
 - [ ] **F-7.3 Admin console** · deps: F-7.1, F-3.10, F-2.7
   - Web UI over the admin API: stores (with "test connection"), profiles, tiers, users, feature flags, usage export, link takedown, system health.
 - [ ] **F-7.4 Web security hardening** · deps: F-7.2, F-7.3

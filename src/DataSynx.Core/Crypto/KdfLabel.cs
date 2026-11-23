@@ -103,6 +103,9 @@ public static class KdfLabels
     /// <summary>Combines a link secret with a link password's Argon2id output.</summary>
     public static readonly KdfLabel LinkPassword = new("dsx/link/password/v1");
 
+    /// <summary>Key sealing a public link's metadata: the linked item's kind and name (F-6.7).</summary>
+    public static readonly KdfLabel LinkMeta = new("dsx/link/meta/v1");
+
     /// <summary>Server-side: envelope key for admin-entered store credentials (from the server master key).</summary>
     public static readonly KdfLabel ServerStoreCredentials = new("dsx/server/store-credentials/v1");
 
@@ -110,6 +113,6 @@ public static class KdfLabels
     public static IReadOnlyList<KdfLabel> All { get; } =
     [
         Auth, PasswordKek, RecoveryKek, FileContent, FileChunkId, FileManifest, FileVersionMac, Chunk,
-        FolderName, FolderNameIndex, ShareSeal, DeviceApproval, DeviceName, LinkKek, LinkAuth, LinkPassword, ServerStoreCredentials,
+        FolderName, FolderNameIndex, ShareSeal, DeviceApproval, DeviceName, LinkKek, LinkAuth, LinkPassword, LinkMeta, ServerStoreCredentials,
     ];
 }

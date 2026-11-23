@@ -338,3 +338,19 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - There are two implementations of the formats a browser needs (names, manifests, envelopes, key wraps, links). Both are held to the same golden vectors, which stay the single source of truth.
 - `scripts/check.sh` runs the TypeScript type check and the Node golden suite. CI's `web` job adds the four browsers.
 - Only the formats the browser needs are ported. Writing (uploads, commits) stays in the .NET clients.
+
+### D-56 How the browser saves large files, and what the page's policy allows
+**Decision (F-7.2):**
+- **Downloads stream through a service worker.** The page decrypts, then hands each chunk to its own service worker. The worker serves it as an `attachment` response at a one-time `/dl/<random>` URL, opened by a hidden same-origin frame. Browsers send `<a download>` straight to their download manager, past the worker.
+  - Back-pressure runs end to end, so memory stays bounded whatever the size.
+  - Without a worker, files up to 256 MB are collected into a Blob; larger ones are refused with an explanation.
+- **Folders download as a stored (uncompressed) ZIP64 archive,** written as it streams, so no size or count limits apply and nothing is held whole.
+- **The page's content security policy:**
+  - `script-src 'self' 'wasm-unsafe-eval'`: `'wasm-unsafe-eval'` lets the page compile WebAssembly (BLAKE3, Argon2id) and nothing else. JavaScript `eval` stays blocked.
+  - `frame-src 'self' blob:` (the download frame, PDF previews), and `media-src`/`img-src blob:` for previews.
+  - `connect-src` lists only the API and the configured storage origins.
+
+**Why:** the File System Access API exists only in Chromium, and a Blob holds the whole file in memory. Deflating media and already-compressed files in the browser costs more than it saves.
+**Consequences:**
+- Previews decrypt into memory, so they're limited to 300 MB; larger files are download-only.
+- The storage origins download tickets point at must be listed in `Web:StorageOrigins`.

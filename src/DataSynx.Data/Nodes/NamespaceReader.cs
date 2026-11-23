@@ -261,6 +261,35 @@ public static class NamespaceReader
     private static NodeRecord AsTop(NodeRecord n, Guid root) =>
         n.NodeId == root ? n with { ParentId = null, EncName = null, NameIndex = null, WrappedKey = null } : n;
 
+    /// <summary>One live node, or null (public links, F-6.7).</summary>
+    public static async Task<NodeRecord?> NodeAsync(NpgsqlDataSource db, Guid accountId, Guid nodeId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        await using var cmd = db.CreateCommand($"SELECT {Columns} WHERE n.account_id = @a AND n.node_id = @n AND n.deleted_at IS NULL");
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.AddWithValue("n", nodeId);
+        return (await ReadAsync(cmd, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+    }
+
+    /// <summary>A folder's live children (not mounts) after <paramref name="after"/> in node-ID order, at most <paramref name="pageSize"/> (public links, F-6.7).</summary>
+    public static async Task<SnapshotPage> ChildrenAsync(NpgsqlDataSource db, Guid accountId, Guid folderId, Guid? after, int pageSize, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        await using var cmd = db.CreateCommand($"SELECT {Columns} WHERE n.account_id = @a AND n.parent_id = @f AND n.deleted_at IS NULL AND n.kind <> 3 AND (@after::uuid IS NULL OR n.node_id > @after) ORDER BY n.node_id LIMIT @limit");
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.AddWithValue("f", folderId);
+        cmd.Parameters.Add(new NpgsqlParameter<Guid?>("after", after) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
+        cmd.Parameters.AddWithValue("limit", pageSize + 1);
+        var nodes = await ReadAsync(cmd, cancellationToken).ConfigureAwait(false);
+        var more = nodes.Count > pageSize;
+        if (more)
+        {
+            nodes.RemoveAt(nodes.Count - 1);
+        }
+
+        return new SnapshotPage(nodes, more ? nodes[^1].NodeId : null);
+    }
+
     /// <summary>A version's sealed root manifest, or null if the account has no such version.</summary>
     public static async Task<byte[]?> ManifestRootAsync(NpgsqlDataSource db, Guid accountId, Guid versionId, CancellationToken cancellationToken)
     {

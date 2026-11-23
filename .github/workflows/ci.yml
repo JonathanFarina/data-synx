@@ -212,6 +212,11 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright@1.55.0
           npx playwright install --with-deps chromium firefox webkit msedge
           DSX_PLAYWRIGHT="$PWD/node_modules/playwright" node scripts/browser-golden.mjs chromium firefox webkit msedge
+      - name: Link viewer end to end (every browser; 5 GB in Chromium)
+        working-directory: web
+        run: |
+          DSX_PLAYWRIGHT="$PWD/node_modules/playwright" node dist/test/viewer-e2e.mjs firefox webkit msedge
+          DSX_PLAYWRIGHT="$PWD/node_modules/playwright" node dist/test/viewer-e2e.mjs --large chromium
 
   dev-env:
     needs: changes
