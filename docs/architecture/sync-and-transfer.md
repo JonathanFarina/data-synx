@@ -78,7 +78,7 @@ Both versions are kept. The incoming remote version takes the original name. The
 - **As built (F-5.9):**
   - **Conflict log:** conflicts the planner resolves go into the state database's `conflicts` table once their local move is done.
   - **Local trash:** `.dsx-trash` at the top of the sync root, kept 7 days.
-  - **Mass-delete guard (`MassDeleteGuard`):** the share rule applies from 50 files up, so deleting one of two files isn't a "mass" delete. Deletes this device carried to the server in the last 5 minutes count too, so a mass delete that reaches sync a few files at a time is still held as a whole (found by the M1 run).
+  - **Mass-delete guard (`MassDeleteGuard`):** the share rule applies from 50 files up, so deleting one of two files isn't a "mass" delete. Deletes this device carried to the server in the last 5 minutes count too, so a mass delete that reaches sync a few files at a time is still held as a whole. While running, a plan with remote deletes also waits for the folder to be quiet for 2 seconds and re-plans if it changed, so the guard sees a bulk deletion whole before any of it is sent (both found by the M1 run).
   - **Missing sync root:** an error, never a delete.
 
 ### 1.8 Selective sync

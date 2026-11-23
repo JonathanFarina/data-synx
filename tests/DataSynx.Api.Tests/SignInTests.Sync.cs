@@ -537,6 +537,38 @@ public sealed partial class SignInTests
     }
 
     [Fact]
+    public async Task A_running_engine_waits_for_a_bulk_deletion_to_finish_before_weighing_it()
+    {
+        var a = await SyncAccountAsync("sync-bulk-delete@example.com");
+        var asked = new List<MassDeleteVerdict>();
+        await using var one = await DeviceAsync(a, "one", confirm: (v, _) => { lock (asked) { asked.Add(v); } return Task.FromResult(false); });
+        await using var two = await DeviceAsync(a, "two");
+        for (var i = 0; i < 80; i++)
+        {
+            one.Write($"f{i:00}.txt", "x");
+        }
+
+        await ConvergeAsync(one, two);
+        one.Start();
+
+        // 60 files go a few at a time over about a second, the way a script or a slow drive would remove them.
+        for (var i = 0; i < 60; i++)
+        {
+            File.Delete(one.Os($"f{i:00}.txt"));
+            if (i % 5 == 4)
+            {
+                await Task.Delay(80, Ct);
+            }
+        }
+
+        var verdict = await WaitForAsync(() => { lock (asked) { return asked.FirstOrDefault(); } });
+        Assert.Equal((60L, 80L), (verdict.Files, verdict.Total)); // weighed whole: no slice reached the server first
+        await one.StopAsync();
+        await two.SyncAsync();
+        Assert.Equal(80, Directory.GetFiles(two.Root).Length);
+    }
+
+    [Fact]
     public async Task The_mass_delete_question_goes_to_the_user_through_the_local_API()
     {
         var a = await SyncAccountAsync("sync-ask@example.com");

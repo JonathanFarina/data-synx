@@ -812,3 +812,7 @@ Newest entry at the bottom. Template:
   - **Failed:** check 5. The guard held "93 of 97", but a first round had already carried about 7 deletes, because the watcher reported the deletions a few at a time and each round alone was under the threshold.
   - **Fix:** deletes carried within the last 5 minutes count towards the guard (`MassDeleteOptions.Window`, `recentlyDeleted`); a "yes" from the user clears them. Unit and E2E tests added, both mutants caught.
 - **Third M1 run (45184067532):** the guard held "100 of 104" and nothing was deleted, but check 5 still failed. The script counted all files in B's `Bulk`, including a `.dsx-download-*` temporary that B swept on a quiet round while the check waited. The count now leaves DataSynx's own files out, as the listings already did.
+- **Fourth M1 run (45186658763):**
+  - **The gap:** B lost 6 files. The guard's figures ("100 of 104" with 6 recent) showed the very first round had sent 6 deletes while the rest were still happening. That was legitimately under the floor on its own; the 5-minute window only catches later slices.
+  - **Fix:** while running, a plan with remote deletes waits for the folder to stay quiet for `DeleteQuietPeriod` (2 s). If the watcher reports more changes, the round plans again first.
+  - **Test:** a running engine with 60 deletions trickled over about a second; the guard is asked once with all 60, and nothing reaches the server. Its mutant is caught.

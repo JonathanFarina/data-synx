@@ -46,6 +46,13 @@ public sealed record SyncEngineOptions(string Root, string DeviceName)
     /// </summary>
     public TimeSpan FullScanInterval { get; init; } = TimeSpan.FromHours(6);
 
+    /// <summary>
+    /// While running, a plan that deletes on the server waits this long for the folder to stop changing; if it changed
+    /// meanwhile, the round plans again first. A bulk deletion is then seen (and weighed by the mass-delete guard) whole,
+    /// not a slice at a time as the watcher reports it.
+    /// </summary>
+    public TimeSpan DeleteQuietPeriod { get; init; } = TimeSpan.FromSeconds(2);
+
     /// <summary>Files settled (hashed) at once.</summary>
     public int SettleConcurrency { get; init; } = 8;
 
@@ -97,6 +104,7 @@ public sealed partial class SyncEngine : IDisposable
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private SyncPlan? _current;
     private readonly List<(DateTimeOffset At, long Files)> _recentDeletes = []; // remote deletes carried within the guard's window
+    private LocalWatcher? _watcher; // while RunAsync runs
     private bool _sweepNeeded = true; // temporary downloads may be left over (from before a restart, or a failed download)
     private DateTimeOffset _lastPurge = DateTimeOffset.MinValue;
     private readonly Stopwatch _rate = new();
@@ -152,6 +160,7 @@ public sealed partial class SyncEngine : IDisposable
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         using var watcher = new LocalWatcher(_options.Root, _options.Ignored);
+        _watcher = watcher;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var serverWatch = WatchServerAsync(stop.Token);
         var delay = _options.RetryDelay;
@@ -213,6 +222,7 @@ public sealed partial class SyncEngine : IDisposable
         }
         finally
         {
+            _watcher = null;
             await stop.CancelAsync().ConfigureAwait(false);
             try
             {
@@ -337,6 +347,15 @@ public sealed partial class SyncEngine : IDisposable
         {
             busy = true;
             Report(plan, AgentSyncState.Syncing);
+            if (_watcher is { } watcher && plan.Remote.Any(o => o is DeleteRemote))
+            {
+                await Task.Delay(_options.DeleteQuietPeriod, _options.Time, cancellationToken).ConfigureAwait(false);
+                if (watcher.HasHints)
+                {
+                    return new RoundResult(true, downloaded, 0, skipped); // still changing: plan again with everything
+                }
+            }
+
             var (proceed, deleting) = await MayDeleteAsync(plan, cancellationToken).ConfigureAwait(false);
             if (proceed)
             {
