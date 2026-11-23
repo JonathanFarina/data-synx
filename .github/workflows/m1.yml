@@ -17,7 +17,6 @@ jobs:
     env:
       DSX_M1_BUCKET: ${{ vars.DSX_AWS_BUCKET }}
       DSX_M1_REGION: ${{ vars.DSX_AWS_REGION }}
-      M1_DIR: ${{ runner.temp }}\m1
       PGUSER: postgres
       PGPASSWORD: root
     steps:
@@ -33,6 +32,8 @@ jobs:
       - name: Start PostgreSQL and make a master keyring
         shell: pwsh
         run: |
+          $env:M1_DIR = Join-Path $env:RUNNER_TEMP 'm1'
+          "M1_DIR=$env:M1_DIR" | Out-File -FilePath $env:GITHUB_ENV -Append
           $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
           Set-Service -InputObject $svc -StartupType Manual
           Start-Service -InputObject $svc
