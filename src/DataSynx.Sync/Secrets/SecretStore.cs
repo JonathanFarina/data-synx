@@ -30,10 +30,11 @@ public static partial class SecretStores
     public const string Service = "com.wckdrzr.datasynx";
 
     /// <summary>
-    /// The store for <paramref name="scope"/> (normally the account ID) on this platform: the macOS Keychain, or DPAPI
-    /// files under <paramref name="appDataDirectory"/> on Windows.
+    /// The store for <paramref name="scope"/> (normally the account ID) on this platform: the macOS Keychain, DPAPI files
+    /// under <paramref name="appDataDirectory"/> on Windows, or the Secret Service keyring on Linux (D-53).
     /// </summary>
     /// <exception cref="PlatformNotSupportedException">Any other platform: the agent keeps secrets only where the OS protects them.</exception>
+    /// <remarks>On Linux a missing Secret Service shows up on first use, as a <see cref="SecretStoreException"/>.</remarks>
     public static ISecretStore ForCurrentPlatform(string appDataDirectory, string scope)
     {
         CheckName(scope);
@@ -47,7 +48,12 @@ public static partial class SecretStores
             return new DpapiSecretStore(Path.Combine(appDataDirectory, "secrets", scope), scope);
         }
 
-        throw new PlatformNotSupportedException("DataSynx keeps device secrets only in the macOS Keychain or Windows DPAPI; this platform has neither.");
+        if (OperatingSystem.IsLinux())
+        {
+            return new LibSecretSecretStore(scope);
+        }
+
+        throw new PlatformNotSupportedException("DataSynx keeps device secrets only in the macOS Keychain, Windows DPAPI or a Linux Secret Service keyring; this platform has none of them.");
     }
 
     /// <summary>Checks a secret's (or scope's) name: 1–64 of a–z, 0–9, '-' and '.', starting with a letter or digit.</summary>

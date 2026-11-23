@@ -820,3 +820,5 @@ Newest entry at the bottom. Template:
 - **CI run 45191070326** (commit a8d5680) passed on Linux, macOS and Windows: **F-5.13 is ticked, Phase 5 is closed, and M1 is reached** (one machine, D-52).
 
 **Next:** Phase 6 (sharing and public links), starting with F-6.1 (identity key directory, pinning and fingerprints).
+- **Jon (14:48):** "continue and complete phase 6 and phase 7 focusing on MacOs and Linux Client - skip the windows client for now" (D-53).
+- **F-5.16 Linux agent**, built (not ticked): `LibSecretSecretStore` (libsecret Secret Service), tested against a real GNOME Keyring. CI's Linux job now runs inside a keyring session, and the cross-platform matrix is macOS only.

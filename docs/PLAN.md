@@ -16,13 +16,13 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 2 · Storage & multi-cloud | 10 | 3 |
 | 3 · Accounts, auth & admin | 10 | 1 |
 | 4 · Namespace, journal & transfer coordination | 10 | 0 |
-| 5 · Sync agent | 15 | 0 |
+| 5 · Sync agent | 16 | 0 |
 | 6 · Sharing & public links | 8 | 0 |
 | 7 · Web (link viewer + admin console) | 4 | 0 |
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **98** (95 for v1.0) | **20** |
+| **Total** | **99** (96 for v1.0) | **20** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -321,6 +321,12 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Tests:** an Api test of sign-up, email confirmation and sign-in; store-command tests (saved, default profile, audit with no secrets, failed probe, bad input).
     - **Mutation-checked:** 5 of 5 caught.
     - Proven on Linux, macOS and Windows in CI run 45137820043 (Session 39); the 1 GB large-transfer test ran in its Linux job.
+
+- [ ] **F-5.16 Linux agent: Secret Service secret store** · deps: F-5.2
+  - The agent signs in and runs on Linux, keeping device secrets in the user's Secret Service keyring through libsecret (D-53). With no Secret Service it refuses rather than fall back to a file.
+  - *Status (Session 39):* built and proven on Linux (not ticked):
+    - **`LibSecretSecretStore`:** schema `com.wckdrzr.datasynx` with `scope` and `name`, values base64 in native memory cleared before freeing, failures as `SecretStoreException`; `SecretStores.ForCurrentPlatform` returns it on Linux.
+    - **Tests:** a real GNOME Keyring in a D-Bus session (`scripts/with-keyring.sh`), run in CI's Linux job and required there. A machine with no keyring skips cleanly.
 
 ## Phase 6 — Sharing & public links
 

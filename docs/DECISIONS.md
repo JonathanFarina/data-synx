@@ -294,3 +294,17 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Consequences:**
 - The run covers a deployed server process, real cloud storage and two independent agents, but they share one machine, and the server is reached over loopback without TLS. A two-machine run over the internet stays in the runbook for when staging exists.
 - On Windows, the agent's pipe name now includes a hash of its data folder, so two agents of one user don't collide.
+
+### D-53 Clients for macOS and Linux first; Windows deferred
+**Decision (Jon, 2026-11-23):** "continue and complete phase 6 and phase 7 focusing on MacOs and Linux Client - skip the windows client for now".
+- **The agent supports Linux.** Device secrets go to the user's Secret Service keyring (GNOME Keyring, KWallet…) through libsecret. That's an OS-protected store, so G1.6 holds: secrets stay out of plain files.
+- **No keyring, no secrets:** a Linux machine without a Secret Service can't keep device secrets, and the agent refuses to sign in rather than fall back to a file.
+- **Windows is deferred:** cross-platform runs cover Linux and macOS only. Items are proven on those two, and a phase closes with a green Linux + macOS run.
+- **The Windows code stays and keeps building** (DPAPI, named pipe). It gets a run again when the Windows client resumes.
+
+**Why:** Jon's direction. libsecret is the standard Linux desktop secret API, and every desktop environment provides a Secret Service.
+**Rejected:** a file encrypted with a key on the same disk (not OS protection, G1.6); the Linux kernel keyring (doesn't survive a reboot, so a restarted agent couldn't sign itself in).
+**Consequences:**
+- CI's Linux job runs the checks inside a D-Bus session with an unlocked throwaway GNOME Keyring (`scripts/with-keyring.sh`, `DSX_REQUIRE_SECRET_SERVICE=1`), and the cross-platform matrix is macOS only.
+- Windows regressions can go unnoticed until the Windows client resumes, which starts with a Windows run.
+- D-49's batching still applies.

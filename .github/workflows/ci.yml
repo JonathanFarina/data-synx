@@ -152,8 +152,12 @@ jobs:
           done
           docker logs fake-gcs | tail -50
           exit 1
+      - name: GNOME Keyring for the agent's Linux secret store (F-5.16)
+        run: sudo apt-get install -y -q --no-install-recommends gnome-keyring dbus
       - name: Restore (locked), build, test, vulnerability + secret checks
-        run: scripts/check.sh
+        env:
+          DSX_REQUIRE_SECRET_SERVICE: "1"
+        run: scripts/with-keyring.sh scripts/check.sh
       - name: Emulator logs on failure
         if: failure()
         run: |
@@ -176,7 +180,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Windows is left out while the Windows client is deferred (D-53); put it back with the Windows client.
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -46,19 +46,13 @@ public sealed class AgentCliTests : IDisposable
     {
         var (code, _, err) = await Run("signin", "--email", "a@example.com");
         Assert.Equal(1, code);
-        if (OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
-        {
-            Assert.Contains("--server is required", err, StringComparison.Ordinal);
-            var (unknown, _, usage) = await Run("frobnicate");
-            Assert.Equal((2, true), (unknown, usage.Contains("datasynx-agent run", StringComparison.Ordinal)));
-            var (run, _, notSignedIn) = await Run("run", "--folder", _data);
-            Assert.Equal(1, run);
-            Assert.Contains("Not signed in", notSignedIn, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.Contains("Keychain or Windows DPAPI", err, StringComparison.Ordinal); // device secrets only where the OS protects them (G1.6)
-        }
+        // Every supported platform has a secret store (macOS Keychain, Windows DPAPI, Linux Secret Service), created lazily.
+        Assert.Contains("--server is required", err, StringComparison.Ordinal);
+        var (unknown, _, usage) = await Run("frobnicate");
+        Assert.Equal((2, true), (unknown, usage.Contains("datasynx-agent run", StringComparison.Ordinal)));
+        var (run, _, notSignedIn) = await Run("run", "--folder", _data);
+        Assert.Equal(1, run);
+        Assert.Contains("Not signed in", notSignedIn, StringComparison.Ordinal);
     }
 
     [Fact]

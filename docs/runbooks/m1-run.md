@@ -11,7 +11,7 @@ M1 ("engine proven headless", PLAN) is reached when two agents on two machines k
 - **A server** (Linux VM) reachable from both machines on HTTPS, with a DNS name and a TLS certificate. The .NET 10 SDK is needed to build. PostgreSQL 18 can run on it or be managed.
 - **A cloud store:** an S3 bucket, an Azure Blob container or a GCS bucket, with credentials (or a role) that can write, read, list and delete, and that can create presigned URLs. The [real-cloud runbook](real-cloud-nightly.md) has least-privilege policies for each provider.
 - **An SMTP account** for the verification email. Without one, see the fallback in §3.
-- **Two client machines**, macOS or Windows, each with the .NET 10 SDK. The agent keeps device secrets only in the Keychain or DPAPI, so it doesn't run on Linux (G1.6).
+- **Two client machines**, macOS, Linux (with a desktop keyring: GNOME Keyring or KWallet) or Windows, each with the .NET 10 SDK. The agent keeps device secrets only in the OS keychain (G1.6, D-53).
 
 ## 2. Deploy the server
 

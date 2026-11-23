@@ -5,8 +5,8 @@ using DataSynx.Sync.Secrets;
 namespace DataSynx.Sync.Tests;
 
 /// <summary>
-/// The real OS secret stores (F-5.2): the macOS Keychain and Windows DPAPI, each tested on its own platform (the
-/// cross-platform CI run covers both) and skipped elsewhere. A store that can't be used on its own platform fails.
+/// The real OS secret stores (F-5.2, F-5.16): the macOS Keychain, Windows DPAPI and the Linux Secret Service, each tested
+/// on its own platform and skipped elsewhere. A store that can't be used on its own platform fails.
 /// </summary>
 public sealed class PlatformSecretStoreTests : IDisposable
 {
@@ -95,6 +95,44 @@ public sealed class PlatformSecretStoreTests : IDisposable
         }
 
         Assert.IsType<KeychainSecretStore>(SecretStores.ForCurrentPlatform(_dir, _scope));
+    }
+
+    [Fact]
+    public void A_Linux_Secret_Service_keyring_stores_replaces_reads_and_removes_secrets_per_account()
+    {
+        SkipUnless(OperatingSystem.IsLinux(), "Linux");
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        // CI runs this inside a D-Bus session with an unlocked GNOME Keyring (DSX_REQUIRE_SECRET_SERVICE=1); elsewhere a
+        // machine without a Secret Service skips it.
+        var store = new LibSecretSecretStore(_scope);
+        try
+        {
+            store.Read("probe");
+        }
+        catch (SecretStoreException e) when (Environment.GetEnvironmentVariable("DSX_REQUIRE_SECRET_SERVICE") != "1")
+        {
+            Assert.Skip("No Secret Service on this machine: " + e.Message);
+        }
+
+        ExerciseStore(store);
+
+        var other = new LibSecretSecretStore(_scope + "-other");
+        using var secret = SecretBytes.Random(16);
+        try
+        {
+            store.Store("amk", secret);
+            Assert.Null(other.Read("amk")); // accounts are kept apart
+        }
+        finally
+        {
+            store.Remove("amk");
+        }
+
+        Assert.IsType<LibSecretSecretStore>(SecretStores.ForCurrentPlatform(_dir, _scope));
     }
 
     [Fact]
