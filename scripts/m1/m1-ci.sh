@@ -178,11 +178,12 @@ diff "$OUT/listing-a.txt" "$OUT/listing-b.txt" || fail "the final listings diffe
 echo "$(wc -l < "$OUT/listing-a.txt") files identical on both devices"
 
 step "5. Deleting more than a quarter of the files waits for confirmation; nothing is deleted on B"
-before=$(find "$B/Bulk" -type f | wc -l)
+bulk_files() { find "$1/Bulk" -type f -not -name '.dsx-*' | wc -l; }   # DataSynx's own temporary files don't count
+before=$(bulk_files "$B")
 rm "$A"/Bulk/f*.bin
 wait_status "$A_DATA" WaitingForConfirmation 180
 sleep 10
-[ "$(find "$B/Bulk" -type f | wc -l)" = "$before" ] || fail "B lost files while the delete was held"
+[ "$(bulk_files "$B")" = "$before" ] || fail "B lost files while the delete was held ($before before, $(bulk_files "$B") now)"
 
 step "Sign out and stop"
 stop "$A_PID"; stop "$B_PID"
