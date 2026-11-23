@@ -29,6 +29,8 @@ Before anything is saved, the server **probes** the store: it writes a small obj
 
 For S3-compatible services, leave out `use_sha256_checksum`: the probe finds out whether the service supports SHA-256 upload checksums and records the answer.
 
+**Before the admin console exists**, the same can be done on the server with the Workers binary and the server's configuration: `DataSynx.Workers add-store --id … --provider s3|azure|gcs|filesystem --name "…" --settings settings.json [--credentials credentials.json]`. It probes and saves the store the same way, prints each probe step, and records the change in the admin audit trail. `DataSynx.Workers set-default-profile --id main --store <store id>` makes a default profile. Settings and credentials come from files so secrets stay out of shell history.
+
 ## Point users at it
 
 1. `UpsertStorageProfile` with `is_default: true` makes a profile the default for everyone. There is always at most one default; to change it, make another profile the default.

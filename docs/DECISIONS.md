@@ -280,3 +280,9 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Why:** only the account's own devices should read the names, and every one of them has the AMK. Binding the device ID stops the server moving a name to another device.
 **Rejected:** a key from the password (names would break on every password change); a key from the device's own key pair (no other device could read the name); a format with no "pending" state (the first login would have to send a meaningless sealed value).
 **Consequences:** a device list shows a pending device as unnamed until it seals its name. A golden vector from the Python reference covers the format.
+
+### D-51 The large-transfer run is 1 GB for now, not 50 GB
+**Decision (Jon, 2026-11-23):** F-5.13's large-transfer acceptance is met by a 1 GB file synced between two devices. The test (`A_large_file_syncs_between_devices`, `DSX_E2E_LARGE_GB`) runs at 1 GB in every full local check and in CI's Linux job. Larger sizes are tested later.
+**Why:** a 50 GB run needs about 150 GB of free disk (source folder, store, destination). Neither the development container nor a GitHub-hosted runner has it.
+**Rejected (for now):** a self-hosted large runner; running 50 GB only during the M1 run.
+**Consequences:** G4.2's memory budget at 50 GB stays proven by the upload memory test (`UploadMemoryTests`, streaming generated data with no disk). The two-device path is proven at 1 GB. A 50 GB two-device run belongs with the scale tests (Phase 9).

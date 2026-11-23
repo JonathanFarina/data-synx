@@ -14,7 +14,7 @@ namespace DataSynx.Api.Tests;
 /// <summary>The headless agent (F-5.14): sign-in with MFA, the saved session, refresh, running against the real API, sign-out.</summary>
 public sealed partial class SignInTests
 {
-    private async Task<(AgentHost Host, string Data, InMemorySecretStore Secrets)> AgentHostAsync(string folder)
+    private (AgentHost Host, string Data, InMemorySecretStore Secrets) NewAgentHost(string folder)
     {
         var data = Path.Combine(Path.GetTempPath(), "dsx-agent-" + Guid.NewGuid().ToString("N"));
         _cleanupDirectories.Add(data);
@@ -26,7 +26,41 @@ public sealed partial class SignInTests
             ServerHandler = _factory.Server.CreateHandler(),
             Ipc = new IpcAddress(OperatingSystem.IsWindows() ? null : Path.Combine(data, "agent.sock"), OperatingSystem.IsWindows() ? "dsx-test-" + Guid.NewGuid().ToString("N") : null),
         }, secrets);
-        return await Task.FromResult((host, data, secrets));
+        return (host, data, secrets);
+    }
+
+    [Fact]
+    public async Task The_agent_creates_an_account_confirms_the_email_and_signs_in()
+    {
+        const string password = "a long enough passphrase";
+        var words = await AgentSignUp.SignUpAsync(Client, "New.User@Example.com", password, DataSynx.Core.Crypto.Argon2idParameters.Minimum, Ct);
+        Assert.Equal(24, words.Split(' ').Length);
+        using (var recovery = Keys.RecoveryKey.Parse(words))
+        {
+            Assert.Equal(words, recovery.ToWords()); // the words are a valid recovery key
+        }
+
+        string body;
+        await using (var outbox = _db.DataSource.CreateCommand("SELECT text_body FROM email_outbox ORDER BY id DESC LIMIT 1"))
+        {
+            body = (string)(await outbox.ExecuteScalarAsync(Ct))!; // the queued verification email (this host doesn't send it)
+        }
+
+        var token = System.Text.RegularExpressions.Regex.Match(body, @"/verify-email#([A-Za-z0-9_-]{43})").Groups[1].Value;
+        await Assert.ThrowsAsync<SignInFailedException>(() => AgentSignUp.VerifyEmailAsync(Client, "not-a-token", Ct));
+        await AgentSignUp.VerifyEmailAsync(Client, token, Ct);
+
+        var folder = Path.Combine(Path.GetTempPath(), "dsx-signup-" + Guid.NewGuid().ToString("N"));
+        _cleanupDirectories.Add(folder);
+        var (host, _, _) = NewAgentHost(folder);
+        var (session, account, access) = await AgentSignIn.SignInAsync(Client, new DeviceService.DeviceServiceClient(_channel), _factory.Server.BaseAddress, "new.user@example.com", password, "laptop",
+            _ => throw new InvalidOperationException("No second factor on this account."), host.Sessions, _time, Ct);
+        using (account)
+        {
+            Assert.Equal("new.user@example.com", session.Email);
+            var me = await Client.GetAccountAsync(new GetAccountRequest(), Bearer(access), cancellationToken: Ct);
+            Assert.True(me.EmailVerified);
+        }
     }
 
     [Fact]
@@ -39,7 +73,7 @@ public sealed partial class SignInTests
         await UseStoreAsync(a.AccountId, store);
         var folder = Path.Combine(Path.GetTempPath(), "dsx-headless-" + Guid.NewGuid().ToString("N"));
         _cleanupDirectories.Add(folder);
-        var (host, _, secrets) = await AgentHostAsync(folder);
+        var (host, _, secrets) = NewAgentHost(folder);
 
         // A wrong password is refused before anything is saved.
         await Assert.ThrowsAsync<SignInFailedException>(() => SignIn("wrong password"));

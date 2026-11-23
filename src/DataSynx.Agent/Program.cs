@@ -7,6 +7,8 @@ using DataSynx.Sync.Secrets;
 using Microsoft.Extensions.Logging;
 
 // datasynx-agent: the headless sync agent (F-5.14).
+//   signup --server <url> --email <email>          (password read from the terminal; prints the recovery key once)
+//   verify-email --server <url> --token <token>    (the part after '#' in the verification link)
 //   signin --server <url> --email <email> [--name <device name>]   (password and any MFA code are read from the terminal)
 //   run --folder <path>
 //   status
@@ -50,6 +52,45 @@ internal static class AgentCli
         {
             switch (args[0])
             {
+                case "signup":
+                {
+                    var server = new Uri(Required(options, "server"));
+                    var email = Required(options, "email");
+                    var host = new AgentHost(new AgentHostOptions(data, data), secrets);
+                    using var channel = host.Channel(server);
+                    await output.WriteAsync("New password: ").ConfigureAwait(false);
+                    var password = ReadSecret(input);
+                    await output.WriteAsync("Again: ").ConfigureAwait(false);
+                    if (ReadSecret(input) != password)
+                    {
+                        await error.WriteLineAsync("The passwords don't match.").ConfigureAwait(false);
+                        return 1;
+                    }
+
+                    var words = await AgentSignUp.SignUpAsync(new AccountService.AccountServiceClient(channel), email, password, cancellationToken: cancel.Token).ConfigureAwait(false);
+                    await output.WriteLineAsync($"""
+                        Account created for {email}.
+
+                        Your recovery key (write it down and keep it safe; it's shown only now, and it's the only way back in
+                        if you forget your password):
+
+                            {words}
+
+                        Then confirm your email: open the link we sent, or run
+                            datasynx-agent verify-email --server {server} --token <the part after '#' in the link>
+                        """).ConfigureAwait(false);
+                    return 0;
+                }
+
+                case "verify-email":
+                {
+                    var host = new AgentHost(new AgentHostOptions(data, data), secrets);
+                    using var channel = host.Channel(new Uri(Required(options, "server")));
+                    await AgentSignUp.VerifyEmailAsync(new AccountService.AccountServiceClient(channel), Required(options, "token"), cancel.Token).ConfigureAwait(false);
+                    await output.WriteLineAsync("Email confirmed.").ConfigureAwait(false);
+                    return 0;
+                }
+
                 case "signin":
                 {
                     var server = new Uri(Required(options, "server"));
@@ -145,6 +186,8 @@ internal static class AgentCli
     }
 
     private const string Usage = """
+        datasynx-agent signup --server <url> --email <email> [--data <dir>]
+        datasynx-agent verify-email --server <url> --token <token>
         datasynx-agent signin --server <url> --email <email> [--name <device name>] [--data <dir>]
         datasynx-agent run --folder <path> [--data <dir>]
         datasynx-agent status [--data <dir>]

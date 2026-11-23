@@ -785,4 +785,12 @@ Newest entry at the bottom. Template:
 - **A settle test's writer** hit the settler's share-deny-write lock and crashed instead of retrying. That's a test bug (the settler is right to lock), and the writer now retries.
 - **The local full check then caught a shutdown race:** stopping a running engine mid-call can surface the server's torn-down call as `Unknown`, not `Cancelled`. Anything thrown once a stop is requested now counts as stopping.
 **Batch run 45083020256** (commit 4a651d7) passed on Linux, macOS and Windows: F-5.12 and F-5.14 are ticked. F-5.13 stays open for the 50 GB run and the M1 run.
-**Next:** questions to Jon: the go-ahead and setup for the M1 run (staging server and real cloud storage), and where the 50 GB run can happen. Phase 5 closes when F-5.13 is ticked.
+**Jon's answers (2026-11-23):**
+- **M1 run:** "You deploy, I verify": Jon deploys and runs it, and Claude gives the exact steps and checks the results.
+- **Large transfer:** "do a 1GB run rather than 50GB - we can test larger sizes later" (D-51).
+
+**What followed:**
+- **1 GB run:** 1 GB synced between two devices in 43 s locally. It now runs in every full check and in CI's Linux job.
+- **F-5.15 (M1 kit):** writing the runbook showed that M1 couldn't be run with what existed. There was no way to create an account or add a store without the admin console. So the agent got `signup` and `verify-email`, the Workers got `add-store` and `set-default-profile`, and `docs/runbooks/m1-run.md` was written. Mutation-checked: 5 of 5 caught.
+
+**Next:** batch run for F-5.15, then Jon runs M1 from the runbook. F-5.13, and with it Phase 5, is ticked when his results check out.

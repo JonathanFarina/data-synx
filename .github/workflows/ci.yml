@@ -91,6 +91,8 @@ jobs:
       DSX_TEST_GCS_ENDPOINT: http://127.0.0.1:4443
       DSX_TEST_GCS_BUCKET: datasynx-ci
       # Database tests against PostgreSQL (same pinned image as the dev stack). Each test gets its own database.
+      # The multi-device large-transfer test at 1 GB (D-51; the 50 GB size comes later).
+      DSX_E2E_LARGE_GB: "1"
       DSX_REQUIRE_PG: "1"
       DSX_TEST_PG: Host=127.0.0.1;Port=5432;Username=datasynx;Password=datasynx-dev-only;Database=postgres
     steps:

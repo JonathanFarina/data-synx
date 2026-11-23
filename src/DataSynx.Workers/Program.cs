@@ -34,6 +34,19 @@ if (args.Length > 0 && args[0] == "restore-namespace")
     return await RestoreNamespaceCommand.RunAsync(args[1..]).ConfigureAwait(false);
 }
 
+// `DataSynx.Workers add-store ...` and `set-default-profile ...` set up stores and the default storage profile on the
+// server, as the admin API's AddStore and UpsertStorageProfile do (probe first; recorded in the admin audit trail).
+if (args.Length > 0 && args[0] is "add-store" or "set-default-profile")
+{
+    var storeBuilder = Host.CreateApplicationBuilder([]);
+    storeBuilder.Services.AddDataSynxDatabase(storeBuilder.Configuration.GetSection("Database"));
+    storeBuilder.Services.AddServerSecrets(storeBuilder.Configuration.GetSection("ServerKeys"));
+    storeBuilder.Services.AddStoreRegistry();
+    using var storeHost = storeBuilder.Build();
+    return await StoreCommandLine.RunAsync(args, storeHost.Services.GetRequiredService<StoreAdministration>(), storeHost.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(),
+        Console.Out, Console.Error).ConfigureAwait(false);
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.AddDataSynxDefaults("datasynx-workers");
 
