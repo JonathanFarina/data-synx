@@ -41,6 +41,7 @@
       <Button Name="OpenFolderButton" Classes="secondary" Content="Open folder" Command="{Binding OpenFolderCommand}" />
       <Button Name="PauseButton" Classes="secondary" Content="{Binding IsPaused, Converter={x:Static v:Converters.PauseLabel}}" Command="{Binding TogglePauseCommand}" />
       <Button Name="ProblemsButton" Classes="secondary" Content="History and problems…" Command="{Binding OpenProblemsCommand}" />
+      <Button Name="SecurityButton" Classes="secondary" Content="Security…" Command="{Binding OpenSecurityCommand}" />
       <Button Name="PreferencesButton" Classes="secondary" Content="Preferences…" Command="{Binding OpenPreferencesCommand}" />
       <Button Name="SignOutButton" Classes="secondary" Content="Sign out" Command="{Binding SignOutCommand}" />
     </WrapPanel>

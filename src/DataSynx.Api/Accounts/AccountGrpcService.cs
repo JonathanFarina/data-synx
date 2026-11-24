@@ -188,6 +188,16 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn,
     }
 
     /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<ReplaceRecoveryKeyResponse> ReplaceRecoveryKey(ReplaceRecoveryKeyRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        var version = await GuardKeys(() => keyChanges.ReplaceRecoveryKeyAsync(claims, request.CurrentAuthKey.ToByteArray(), request.WrappedAmkRecovery.ToByteArray(), (int)request.ExpectedKeyMaterialVersion, context.CancellationToken)).ConfigureAwait(false);
+        return new ReplaceRecoveryKeyResponse { KeyMaterialVersion = (uint)version };
+    }
+
+    /// <inheritdoc />
     public override async Task<StartRecoveryResponse> StartRecovery(StartRecoveryRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

@@ -210,6 +210,9 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
     /// <summary>The user's own tree's engine, for history and the account's trash (set by the host; null: not available).</summary>
     public Engine.SyncEngine? Engine { get; set; }
 
+    /// <summary>Password, recovery key, device approvals and contacts (set by the host; null: not available).</summary>
+    public Session.SecurityActions? Security { get; set; }
+
     /// <summary>The account's devices (set by the host once signed in; null: not available).</summary>
     public Session.DeviceActions? Devices { get; set; }
 

@@ -915,4 +915,7 @@ Newest entry at the bottom. Template:
 ## Session 44 — process change (D-62)
 - Jon asked to stop running CI after every change and to look at the slow hook. The pre-commit hook was only the gitleaks scan of staged changes (under a second here), so it stays. What was slow was the pre-push hook, which ran the full check (10–15 minutes) on every push; it now does a quick secret scan of the pushed commits.
 - From now on the full check and CI run once per stage, then the stage's items are ticked (D-62). **Current stage:** the rest of Phase 8 that can be built without signing: F-8.6, F-8.7, F-8.8, F-8.9, F-8.13 (as far as it goes without A3), F-8.14, F-8.15.
-
+- **F-8.6 security screens**, built (not ticked, D-62): see PLAN.
+  - **Server:** `ReplaceRecoveryKey`, with the same guards as a password change (current auth key, latest key-material version).
+  - **Found by the tests:** the end-to-end password test first checked the upload with the old password's helper, which can't sign in after the change. It now checks through the restarted agent's activity.
+  - Mutation-checked: 6 of 6 caught, after one gap got a test (the stale-version guard on `ReplaceRecoveryKey`).

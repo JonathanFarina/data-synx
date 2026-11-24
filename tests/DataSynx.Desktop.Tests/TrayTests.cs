@@ -49,7 +49,7 @@ public sealed class TrayTests
         await vm.StartAsync();
         var status = Assert.IsType<StatusViewModel>(vm.Page);
         await Headless.UntilAsync(() => status.Activity.Count == 2 && tray.IconKind == "ok", "the status and activity");
-        Assert.Equal(["Up to date", "—", "Recent activity", "Open DataSynx folder", "Pause syncing", "Open DataSynx…", "History and deleted files…", "Preferences…", "—", "Quit DataSynx"], Headers(tray.Menu));
+        Assert.Equal(["Up to date", "—", "Recent activity", "Open DataSynx folder", "Pause syncing", "Open DataSynx…", "History and deleted files…", "Security…", "Preferences…", "—", "Quit DataSynx"], Headers(tray.Menu));
         Assert.Equal("DataSynx — Up to date", tray.ToolTip);
         Assert.False(ItemOf(tray.Menu, "Up to date").IsEnabled);
         var recent = ItemOf(tray.Menu, "Recent activity").Menu!;

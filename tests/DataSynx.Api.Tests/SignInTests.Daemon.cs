@@ -55,6 +55,7 @@ public sealed partial class SignInTests
             PowerCheckInterval = TimeSpan.FromMilliseconds(200),
         };
         daemon.Onboarding.Kdf = DataSynx.Core.Crypto.Argon2idParameters.Minimum;
+        daemon.Onboarding.ApprovalPollInterval = TimeSpan.FromMilliseconds(200);
         daemon.Preferences = new AgentPreferences(data, daemon.Supervisor, daemon.RunWhileStoppedAsync, power ?? new FixedPower(new PowerReading(false, false)), new LoginItems(Path.Combine(data, "home")))
         {
             AgentCommand = () => ["/opt/datasynx/datasynx-agent"],

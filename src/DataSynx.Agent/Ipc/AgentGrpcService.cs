@@ -399,4 +399,88 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
         await Engine().PurgeFromServerTrashAsync(Ids(request.NodeIds), context.CancellationToken).ConfigureAwait(false);
         return new PurgeFromServerTrashResponse();
     }
+
+    private Session.SecurityActions Security() =>
+        Control().Security ?? throw new RpcException(new Status(StatusCode.Unavailable, "The agent is still starting. Try again in a moment."));
+
+    /// <inheritdoc />
+    public override async Task<SecurityOverview> GetSecurity(GetSecurityRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return await Security().OverviewAsync(Control().Devices, context.CancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public override async Task<ChangePasswordResponse> ChangePassword(ChangePasswordRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Security().ChangePasswordAsync(request.CurrentPassword, request.NewPassword, supervisor.Onboarding?.Kdf, context.CancellationToken).ConfigureAwait(false);
+        return new ChangePasswordResponse();
+    }
+
+    /// <inheritdoc />
+    public override async Task<ReplaceRecoveryKeyResponse> ReplaceRecoveryKey(ReplaceRecoveryKeyRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return new ReplaceRecoveryKeyResponse { RecoveryKey = await Security().ReplaceRecoveryKeyAsync(request.CurrentPassword, context.CancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc />
+    public override async Task<ListDeviceApprovalsResponse> ListDeviceApprovals(ListDeviceApprovalsRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var response = new ListDeviceApprovalsResponse();
+        response.Requests.AddRange(await Security().ApprovalsAsync(context.CancellationToken).ConfigureAwait(false));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<ApproveDeviceResponse> ApproveDevice(ApproveDeviceRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Security().ApproveAsync(request.RequestId, context.CancellationToken).ConfigureAwait(false);
+        return new ApproveDeviceResponse();
+    }
+
+    /// <inheritdoc />
+    public override async Task<DenyDeviceResponse> DenyDevice(DenyDeviceRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Security().DenyAsync(request.RequestId, context.CancellationToken).ConfigureAwait(false);
+        return new DenyDeviceResponse();
+    }
+
+    /// <inheritdoc />
+    public override Task<ListContactsResponse> ListContacts(ListContactsRequest request, ServerCallContext context)
+    {
+        var response = new ListContactsResponse();
+        response.Contacts.AddRange(Security().Contacts());
+        return Task.FromResult(response);
+    }
+
+    /// <inheritdoc />
+    public override Task<MarkContactVerifiedResponse> MarkContactVerified(MarkContactVerifiedRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Security().MarkVerified(ShareId(request.AccountId));
+        return Task.FromResult(new MarkContactVerifiedResponse());
+    }
+
+    /// <inheritdoc />
+    public override Task<RequestApprovalResponse> RequestApproval(RequestApprovalRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Setup().RequestApprovalAsync(request, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<CancelApprovalResponse> CancelApproval(CancelApprovalRequest request, ServerCallContext context)
+    {
+        Setup().CancelApproval();
+        return Task.FromResult(new CancelApprovalResponse());
+    }
 }

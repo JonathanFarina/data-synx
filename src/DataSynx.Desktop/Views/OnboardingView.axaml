@@ -33,6 +33,22 @@
           <Button Name="SignInButton" Classes="primary" Content="Sign in" Command="{Binding SignInCommand}" IsDefault="True" />
           <Button Classes="secondary" Content="Back" Command="{Binding BackCommand}" />
         </StackPanel>
+        <TextBlock Classes="muted small" Margin="0,12,0,0" TextWrapping="Wrap" Text="Signed in on another computer? Approve this one from there instead of typing your password." />
+        <Button Name="UseAnotherDevice" Classes="secondary" Content="Use another device…" Command="{Binding UseAnotherDeviceCommand}" />
+      </StackPanel>
+
+      <!-- Waiting for another device -->
+      <StackPanel Name="WaitingApproval" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=WaitingApproval}">
+        <TextBlock Classes="title" Text="Approve from another device" />
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="On a computer that's already signed in, open DataSynx, then Security, then New devices. Approve this computer only if it shows these same words:" />
+        <Border Classes="card">
+          <TextBlock Name="ApprovalPhrase" Text="{Binding ApprovalPhrase}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}">
+          <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center" />
+          <TextBlock Classes="muted small" Text="Waiting for the other device…" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Name="CancelApproval" Classes="secondary" Content="Cancel" Command="{Binding CancelApprovalCommand}" />
       </StackPanel>
 
       <!-- Second factor -->

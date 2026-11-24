@@ -63,6 +63,9 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
         RecoveryKeyPending = _recovery is not null,
         MfaPending = _mfaPending,
         DefaultFolder = DefaultFolder,
+        ApprovalPending = ApprovalPhrase is not null && !SignedIn,
+        ApprovalPhrase = SignedIn ? string.Empty : ApprovalPhrase ?? string.Empty,
+        ApprovalError = ApprovalError,
     });
 
     public override Task<SignUpResponse> SignUp(SignUpRequest request, ServerCallContext context)
@@ -470,5 +473,122 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
         }
 
         return Task.FromResult(new RestoreLocalTrashResponse { Restored = restored });
+    }
+
+    // Security (F-8.6).
+    public SecurityOverview Security { get; } = new() { MfaEnabled = true, BackupCodesRemaining = 8 };
+    public List<DeviceApprovalRequest> ApprovalRequests { get; } = [];
+    public List<Contact> ContactList { get; } = [];
+    public string NewRecoveryKey { get; set; } = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray";
+    public string? ApprovalPhrase { get; set; }
+    public string ApprovalError { get; set; } = string.Empty;
+
+    public override Task<SecurityOverview> GetSecurity(GetSecurityRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var o = Security.Clone();
+        o.AccountEmail = Email ?? string.Empty;
+        return Task.FromResult(o);
+    }
+
+    public override Task<ChangePasswordResponse> ChangePassword(ChangePasswordRequest request, ServerCallContext context)
+    {
+        Log($"ChangePassword {request.NewPassword}");
+        if (request.CurrentPassword != Password)
+        {
+            throw Fail(StatusCode.PermissionDenied, "Your current password isn't right.");
+        }
+
+        if (request.NewPassword.Length < 10)
+        {
+            throw Fail(StatusCode.InvalidArgument, "Choose a password of at least 10 characters.");
+        }
+
+        Password = request.NewPassword;
+        return Task.FromResult(new ChangePasswordResponse());
+    }
+
+    public override Task<ReplaceRecoveryKeyResponse> ReplaceRecoveryKey(ReplaceRecoveryKeyRequest request, ServerCallContext context)
+    {
+        Log("ReplaceRecoveryKey");
+        if (request.CurrentPassword != Password)
+        {
+            throw Fail(StatusCode.PermissionDenied, "Your current password isn't right.");
+        }
+
+        return Task.FromResult(new ReplaceRecoveryKeyResponse { RecoveryKey = NewRecoveryKey });
+    }
+
+    public override Task<ListDeviceApprovalsResponse> ListDeviceApprovals(ListDeviceApprovalsRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListDeviceApprovalsResponse();
+        r.Requests.AddRange(ApprovalRequests.Select(a => a.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<ApproveDeviceResponse> ApproveDevice(ApproveDeviceRequest request, ServerCallContext context)
+    {
+        Log($"ApproveDevice {request.RequestId.ToStringUtf8()}");
+        ApprovalRequests.RemoveAll(a => a.RequestId == request.RequestId);
+        return Task.FromResult(new ApproveDeviceResponse());
+    }
+
+    public override Task<DenyDeviceResponse> DenyDevice(DenyDeviceRequest request, ServerCallContext context)
+    {
+        Log($"DenyDevice {request.RequestId.ToStringUtf8()}");
+        ApprovalRequests.RemoveAll(a => a.RequestId == request.RequestId);
+        return Task.FromResult(new DenyDeviceResponse());
+    }
+
+    public override Task<ListContactsResponse> ListContacts(ListContactsRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListContactsResponse();
+        r.Contacts.AddRange(ContactList.Select(c => c.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<MarkContactVerifiedResponse> MarkContactVerified(MarkContactVerifiedRequest request, ServerCallContext context)
+    {
+        Log($"MarkContactVerified {request.AccountId.ToStringUtf8()}");
+        ContactList.Single(c => c.AccountId == request.AccountId).Verified = true;
+        return Task.FromResult(new MarkContactVerifiedResponse());
+    }
+
+    public override Task<RequestApprovalResponse> RequestApproval(RequestApprovalRequest request, ServerCallContext context)
+    {
+        Log($"RequestApproval {request.Email} as {request.DeviceName}");
+        if (SignedIn)
+        {
+            throw Fail(StatusCode.FailedPrecondition, "Already signed in. Sign out first.");
+        }
+
+        Server = request.Server;
+        ApprovalPhrase = "orbit maple seven lantern";
+        ApprovalError = string.Empty;
+        return Task.FromResult(new RequestApprovalResponse { Phrase = ApprovalPhrase });
+    }
+
+    public override Task<CancelApprovalResponse> CancelApproval(CancelApprovalRequest request, ServerCallContext context)
+    {
+        Log("CancelApproval");
+        ApprovalPhrase = null;
+        return Task.FromResult(new CancelApprovalResponse());
+    }
+
+    /// <summary>The other device answered.</summary>
+    public void AnswerApproval(bool approved)
+    {
+        if (approved)
+        {
+            SignedIn = true;
+        }
+        else
+        {
+            ApprovalError = "The request was refused on your other device.";
+        }
+
+        ApprovalPhrase = null;
     }
 }

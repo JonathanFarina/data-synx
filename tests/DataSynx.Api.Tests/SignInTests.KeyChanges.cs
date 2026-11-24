@@ -161,6 +161,30 @@ public sealed partial class SignInTests
         Assert.Equal(1L, await Count("SELECT key_material_version::bigint FROM accounts WHERE id = @a", ("a", a.AccountId)));
     }
 
+    [Fact]
+    public async Task A_recovery_key_replacement_needs_the_current_password_and_the_latest_keys()
+    {
+        var a = await RegisterAsync("guarded-recovery@example.com");
+        var session = (await LoginAsync(a, NewDevice())).Session;
+        var (recoveryKey, material) = a.Keys.Keys.RegenerateRecoveryKey();
+        recoveryKey.Dispose();
+        var auth = ByteString.CopyFrom(a.Keys.PasswordKeys.AuthKey.Span);
+        Task<ReplaceRecoveryKeyResponse> Replace(ByteString current, uint version) => Client.ReplaceRecoveryKeyAsync(new ReplaceRecoveryKeyRequest
+        {
+            CurrentAuthKey = current,
+            WrappedAmkRecovery = ByteString.CopyFrom(material.WrappedAmkByRecovery),
+            ExpectedKeyMaterialVersion = version,
+        }, Bearer(session.AccessToken), cancellationToken: Ct).ResponseAsync;
+
+        Assert.Equal(StatusCode.PermissionDenied, await Status(() => Replace(ByteString.CopyFrom(new byte[32]), 1)));
+        Assert.Equal(StatusCode.Aborted, await Status(() => Replace(auth, 7))); // another device changed the keys first
+        Assert.Equal(StatusCode.Unauthenticated, await Status(() => Client.ReplaceRecoveryKeyAsync(new ReplaceRecoveryKeyRequest(), cancellationToken: Ct).ResponseAsync));
+        Assert.Equal(1L, await Count("SELECT key_material_version::bigint FROM accounts WHERE id = @a", ("a", a.AccountId)));
+
+        Assert.Equal(2u, (await Replace(auth, 1)).KeyMaterialVersion);
+        Assert.Equal(1L, await Count("SELECT count(*) FROM audit_log WHERE account_id = @a AND event = 21", ("a", a.AccountId)));
+    }
+
     // ---- Recovery ----
 
     private sealed record Recovered(AccountKeys Unlocked, RecoveryKey NewRecoveryKey, CompleteRecoveryRequest Request);

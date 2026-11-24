@@ -58,6 +58,18 @@ service AgentService {
   rpc ListServerTrash(ListServerTrashRequest) returns (ListServerTrashResponse);  // deleted from the account, still restorable
   rpc RestoreFromServerTrash(RestoreFromServerTrashRequest) returns (RestoreFromServerTrashResponse);
   rpc PurgeFromServerTrash(PurgeFromServerTrashRequest) returns (PurgeFromServerTrashResponse);   // for good
+  // Security (F-8.6).
+  rpc GetSecurity(GetSecurityRequest) returns (SecurityOverview);
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);           // other devices are signed out
+  rpc ReplaceRecoveryKey(ReplaceRecoveryKeyRequest) returns (ReplaceRecoveryKeyResponse);   // returns the new key once
+  rpc ListDeviceApprovals(ListDeviceApprovalsRequest) returns (ListDeviceApprovalsResponse);   // new devices asking to join
+  rpc ApproveDevice(ApproveDeviceRequest) returns (ApproveDeviceResponse);              // after the user compared the phrase
+  rpc DenyDevice(DenyDeviceRequest) returns (DenyDeviceResponse);
+  rpc ListContacts(ListContactsRequest) returns (ListContactsResponse);                 // pinned identities and safety numbers
+  rpc MarkContactVerified(MarkContactVerifiedRequest) returns (MarkContactVerifiedResponse);
+  // Signing in without the password, approved from another device (F-8.6): the new device's side, while signed out.
+  rpc RequestApproval(RequestApprovalRequest) returns (RequestApprovalResponse);
+  rpc CancelApproval(CancelApprovalRequest) returns (CancelApprovalResponse);
 }
 
 enum SyncState {
@@ -321,6 +333,9 @@ message Setup {
   bool recovery_key_pending = 6;     // a recovery key from SignUp hasn't been confirmed yet
   bool mfa_pending = 7;              // a SignIn is waiting for CompleteSignIn
   string default_folder = 8;         // what the app suggests: ~/DataSynx
+  bool approval_pending = 9;         // waiting for another device to approve this one (RequestApproval)
+  string approval_phrase = 10;       // the phrase to compare on the approving device
+  string approval_error = 11;        // why the last request ended without a session (denied, expired)
 }
 
 message SignUpRequest {
@@ -541,4 +556,96 @@ message PurgeFromServerTrashRequest {
 }
 
 message PurgeFromServerTrashResponse {}
+
+message GetSecurityRequest {}
+
+message SecurityOverview {
+  string account_email = 1;
+  bool mfa_enabled = 2;
+  uint32 backup_codes_remaining = 3;
+  repeated AccountSecurityEvent events = 4;   // recent, newest first
+}
+
+message AccountSecurityEvent {
+  string description = 1;      // "Password changed", "New device added"…
+  string device = 2;           // the device's name, if known
+  string ip_prefix = 3;
+  int64 at_unix_seconds = 4;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1;
+  string new_password = 2;
+}
+
+message ChangePasswordResponse {}
+
+message ReplaceRecoveryKeyRequest {
+  string current_password = 1;
+}
+
+message ReplaceRecoveryKeyResponse {
+  string recovery_key = 1;   // shown once; the old key stops working
+}
+
+message ListDeviceApprovalsRequest {}
+
+message DeviceApprovalRequest {
+  bytes request_id = 1;
+  string platform = 2;                // "Mac", "Windows", "Linux or command line", "Web"
+  string phrase = 3;                  // computed here from the keys the server relayed; must match the new device's
+  int64 created_unix_seconds = 4;
+  int64 expires_unix_seconds = 5;
+}
+
+message ListDeviceApprovalsResponse {
+  repeated DeviceApprovalRequest requests = 1;
+}
+
+message ApproveDeviceRequest {
+  bytes request_id = 1;
+}
+
+message ApproveDeviceResponse {}
+
+message DenyDeviceRequest {
+  bytes request_id = 1;
+}
+
+message DenyDeviceResponse {}
+
+message ListContactsRequest {}
+
+message Contact {
+  bytes account_id = 1;
+  string email = 2;
+  string safety_number = 3;        // compare it with theirs (in person or by a call) to know no one is in between
+  bool verified = 4;               // marked as compared here
+  int64 pinned_unix_seconds = 5;
+}
+
+message ListContactsResponse {
+  repeated Contact contacts = 1;
+}
+
+message MarkContactVerifiedRequest {
+  bytes account_id = 1;
+}
+
+message MarkContactVerifiedResponse {}
+
+message RequestApprovalRequest {
+  string server = 1;
+  string email = 2;
+  string device_name = 3;
+}
+
+message RequestApprovalResponse {
+  string phrase = 1;               // show it; the approving device shows the same one
+  int64 expires_unix_seconds = 2;
+}
+
+message CancelApprovalRequest {}
+
+message CancelApprovalResponse {}
 

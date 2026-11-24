@@ -333,6 +333,20 @@ public sealed class SyncStateDb : IDisposable
             : null;
     }
 
+    /// <summary>Every pinned identity, by email (F-8.6: the app's contacts).</summary>
+    public IReadOnlyList<IdentityPin> AllPins()
+    {
+        using var cmd = Command("SELECT account_id, x25519_pub, ed25519_pub, email, pinned_at, verified FROM identity_pins ORDER BY email");
+        using var r = cmd.ExecuteReader();
+        var pins = new List<IdentityPin>();
+        while (r.Read())
+        {
+            pins.Add(new IdentityPin(FromBytes((byte[])r[0]), (byte[])r[1], (byte[])r[2], r.GetString(3), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)), r.GetInt64(5) == 1));
+        }
+
+        return pins;
+    }
+
     /// <summary>Conflicts recorded (newest first), for the UI.</summary>
     public IReadOnlyList<SyncConflict> Conflicts()
     {

@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DataSynx.Desktop.ViewModels"
+             xmlns:v="using:DataSynx.Desktop.Views"
+             x:Class="DataSynx.Desktop.Views.SecurityView"
+             x:DataType="vm:SecurityViewModel">
+  <DockPanel Margin="{StaticResource DsxPagePadding}">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="title" Text="Security" />
+        <TextBlock Name="AccountEmail" Classes="muted small" Text="{Binding AccountEmail}" />
+      </StackPanel>
+      <Button Name="CloseButton" Grid.Column="1" Classes="secondary" Content="Done" Command="{Binding CloseCommand}" VerticalAlignment="Top" />
+    </Grid>
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
+      <Border Classes="error" IsVisible="{Binding HasError}">
+        <TextBlock Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock Name="DoneText" Classes="muted" Text="{Binding Done}" TextWrapping="Wrap" IsVisible="{Binding Done, Converter={x:Static v:Converters.NotEmpty}}" />
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+    </StackPanel>
+    <TabControl Name="Tabs">
+      <TabItem Header="Account">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,12,0,0">
+            <TextBlock Name="Mfa" Text="{Binding Mfa}" TextWrapping="Wrap" />
+            <TextBlock Classes="label" Text="Your password" Margin="0,8,0,0" />
+            <TextBox Name="CurrentPassword" PasswordChar="•" Watermark="Current password" Text="{Binding CurrentPassword}" />
+            <TextBox Name="NewPassword" PasswordChar="•" Watermark="New password (at least 10 characters)" Text="{Binding NewPassword}" />
+            <TextBox Name="NewPasswordAgain" PasswordChar="•" Watermark="New password again" Text="{Binding NewPasswordAgain}" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap" Text="Changing it signs out your other devices. Your files stay encrypted with the same keys; only how the keys are locked changes." />
+            <WrapPanel ItemSpacing="8">
+              <Button Name="ChangePassword" Classes="primary" Content="Change password" Command="{Binding ChangePasswordCommand}" />
+              <Button Name="ReplaceRecoveryKey" Classes="secondary" Content="Make a new recovery key" Command="{Binding ReplaceRecoveryKeyCommand}" />
+            </WrapPanel>
+            <Border Name="NewRecoveryKeyCard" Classes="card" IsVisible="{Binding HasNewRecoveryKey}">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="heading" Text="Your new recovery key" />
+                <TextBlock Classes="muted small" TextWrapping="Wrap" Text="It's the only way back in if you forget your password. Write it down and keep it somewhere safe. It won't be shown again." />
+                <SelectableTextBlock Name="NewRecoveryKey" Text="{Binding NewRecoveryKey}" FontFamily="monospace" TextWrapping="Wrap" />
+                <Button Name="RecoveryKeyWritten" Classes="primary" Content="I've written it down" Command="{Binding RecoveryKeyWrittenCommand}" />
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="label" Text="Recent security events" Margin="0,8,0,0" />
+            <TextBlock Classes="muted small" Text="Nothing yet." IsVisible="{Binding !Events.Count}" />
+            <ItemsControl Name="Events" ItemsSource="{Binding Events}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SecurityEventItem">
+                  <StackPanel Spacing="2" Margin="0,4">
+                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted small" Text="{Binding Detail}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="New devices">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,12,0,0">
+            <TextBlock Classes="muted small" TextWrapping="Wrap" Text="A new device signing in with &quot;Use another device&quot; waits here. Approve it only if the words below match the words it shows." />
+            <Button Name="RefreshApprovals" Classes="secondary" Content="Check again" Command="{Binding RefreshApprovalsCommand}" />
+            <TextBlock Classes="muted small" Text="No devices waiting." IsVisible="{Binding !Approvals.Count}" />
+            <ItemsControl Name="Approvals" ItemsSource="{Binding Approvals}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ApprovalItem">
+                  <Border Classes="card" Margin="0,4">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="{Binding Phrase}" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap" />
+                      <TextBlock Classes="muted small" Text="{Binding Detail}" />
+                      <WrapPanel ItemSpacing="8">
+                        <Button Classes="primary" Content="They match: approve" Command="{Binding ApproveCommand}" />
+                        <Button Classes="secondary" Content="Refuse" Command="{Binding DenyCommand}" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Contacts">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,12,0,0">
+            <TextBlock Classes="muted small" TextWrapping="Wrap" Text="People you share with. Compare the safety number with theirs (in person or on a call) to be sure nobody is in between." />
+            <TextBlock Classes="muted small" Text="Nobody yet." IsVisible="{Binding !Contacts.Count}" />
+            <ItemsControl Name="Contacts" ItemsSource="{Binding Contacts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ContactItem">
+                  <Border Classes="card" Margin="0,4">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Email}" FontWeight="SemiBold" />
+                        <SelectableTextBlock Text="{Binding SafetyNumber}" FontFamily="monospace" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted small" Text="Compared ✓" IsVisible="{Binding Verified}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="secondary" Content="They match" Command="{Binding MarkVerifiedCommand}" IsVisible="{Binding NotVerified}" VerticalAlignment="Top" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

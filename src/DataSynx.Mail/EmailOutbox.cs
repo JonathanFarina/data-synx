@@ -27,6 +27,9 @@ public enum EmailKind : short
 
     /// <summary>Someone shared something with an account (F-6.2).</summary>
     ShareReceived = 7,
+
+    /// <summary>The recovery key was replaced.</summary>
+    RecoveryKeyReplaced = 8,
 }
 
 /// <summary>Queues email in the caller's transaction, so it is sent if and only if the change that caused it commits.</summary>

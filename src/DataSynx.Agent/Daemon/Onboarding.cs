@@ -25,6 +25,17 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
 
     private sealed record PendingSignIn(TaskCompletionSource<SecondFactor> Factor, Task<SignInResponse> Done, CancellationTokenSource Abandon);
 
+    private sealed record WaitingApproval(AgentSignIn.ApprovalRequest Request, Uri Server, string DeviceName, CancellationTokenSource Stop);
+
+    private WaitingApproval? _approval;
+    private string _approvalError = string.Empty;
+
+    /// <summary>How often a waiting approval is asked about.</summary>
+    public TimeSpan ApprovalPollInterval { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>The last approval wait (tests).</summary>
+    public Task ApprovalWait { get; private set; } = Task.CompletedTask;
+
     /// <summary>Told when setup changes (signed in or out, folder chosen, selection done).</summary>
     public AgentSupervisor? Supervisor { get; set; }
 
@@ -54,6 +65,9 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
                 RecoveryKeyPending = _recoveryWords is not null,
                 MfaPending = _pending is not null,
                 DefaultFolder = DefaultFolder,
+                ApprovalPending = _approval is not null,
+                ApprovalPhrase = _approval?.Request.Phrase ?? string.Empty,
+                ApprovalError = _approvalError,
             };
         }
     }
@@ -211,6 +225,115 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
         finally
         {
             pending.Abandon.Dispose();
+            Supervisor?.Changed();
+        }
+    }
+
+    /// <summary>
+    /// Asks to join the account from this device without its password (F-8.6): returns the phrase to compare on the
+    /// signed-in device that approves it. The agent waits for the answer and signs in when it comes.
+    /// </summary>
+    public async Task<RequestApprovalResponse> RequestApprovalAsync(RequestApprovalRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (SessionInfo() is not null)
+        {
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "Already signed in. Sign out first."));
+        }
+
+        var server = ServerOf(request.Server);
+        var name = request.DeviceName.Trim() is { Length: > 0 } n ? n : Environment.MachineName;
+        AgentSignIn.ApprovalRequest asked;
+        using (var c = channel(server))
+        {
+            try
+            {
+                asked = await AgentSignIn.RequestApprovalAsync(new DeviceService.DeviceServiceClient(c), request.Email, time, cancellationToken).ConfigureAwait(false);
+            }
+            catch (SignInFailedException e)
+            {
+                throw new RpcException(new Status(StatusCode.InvalidArgument, e.Message));
+            }
+        }
+
+        CancelApproval();
+        var waiting = new WaitingApproval(asked, server, name, new CancellationTokenSource());
+        lock (_gate)
+        {
+            _approval = waiting;
+            _approvalError = string.Empty;
+        }
+
+        (AgentSettings.Load(dataDirectory) with { Server = server }).Save(dataDirectory);
+        ApprovalWait = Task.Run(() => WaitForApprovalAsync(waiting), CancellationToken.None);
+        Supervisor?.Changed();
+        return new RequestApprovalResponse { Phrase = asked.Phrase, ExpiresUnixSeconds = asked.Response.ExpiresUnixSeconds };
+    }
+
+    private async Task WaitForApprovalAsync(WaitingApproval waiting)
+    {
+        var error = string.Empty;
+        try
+        {
+            using var c = channel(waiting.Server);
+            var devices = new DeviceService.DeviceServiceClient(c);
+            while (true)
+            {
+                await Task.Delay(ApprovalPollInterval, time ?? TimeProvider.System, waiting.Stop.Token).ConfigureAwait(false);
+                try
+                {
+                    if (await AgentSignIn.CollectApprovalAsync(devices, waiting.Request, waiting.Server, waiting.DeviceName, sessions, time, waiting.Stop.Token).ConfigureAwait(false) is { } done)
+                    {
+                        done.Account.Dispose();
+                        break;
+                    }
+                }
+                catch (RpcException e) when (e.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
+                {
+                    // offline for a moment: ask again
+                }
+            }
+        }
+        catch (SignInFailedException e)
+        {
+            error = e.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            return; // cancelled, or replaced by a new request
+        }
+        finally
+        {
+            waiting.Request.Device.Dispose();
+        }
+
+        lock (_gate)
+        {
+            if (_approval == waiting)
+            {
+                _approval = null;
+                _approvalError = error;
+            }
+        }
+
+        waiting.Stop.Dispose();
+        Supervisor?.Changed();
+    }
+
+    /// <summary>Stops waiting for an approval.</summary>
+    public void CancelApproval()
+    {
+        WaitingApproval? waiting;
+        lock (_gate)
+        {
+            waiting = _approval;
+            _approval = null;
+            _approvalError = string.Empty;
+        }
+
+        if (waiting is not null)
+        {
+            waiting.Stop.Cancel();
             Supervisor?.Changed();
         }
     }

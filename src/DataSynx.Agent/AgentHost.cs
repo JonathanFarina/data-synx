@@ -150,6 +150,8 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         await using var mountsScope = mounts;
         control.Shares = new ShareActions(account, directory, engine, mounts, options.Time);
         control.Devices = new DeviceActions(new DeviceService.DeviceServiceClient(channel), account, tokens.Header);
+        control.Security = new SecurityActions(new AccountService.AccountServiceClient(channel), new DeviceService.DeviceServiceClient(channel), account, Sessions,
+            new IdentityPins(state, gate, options.Time), tokens.Header);
         control.Refresh = engine.RefreshRemoteAsync;
         control.Engine = engine;
         if (!options.WaitForStart)

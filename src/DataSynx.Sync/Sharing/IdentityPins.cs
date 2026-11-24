@@ -103,6 +103,15 @@ public sealed class IdentityPins(SyncStateDb state, Lock stateGate, TimeProvider
         }
     }
 
+    /// <summary>Everyone pinned, by email.</summary>
+    public IReadOnlyList<IdentityPin> All()
+    {
+        lock (stateGate)
+        {
+            return state.AllPins();
+        }
+    }
+
     /// <summary>The safety number between this account and a pinned one.</summary>
     public static string SafetyNumberWith(Guid ownAccount, ReadOnlySpan<byte> ownFingerprint, IdentityPin other)
     {

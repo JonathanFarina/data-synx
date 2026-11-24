@@ -265,6 +265,13 @@ public sealed partial class StatusViewModel : ViewModelBase
     [RelayCommand]
     private Task OpenProblemsAsync() => ShowProblems?.Invoke() ?? Task.CompletedTask;
 
+    /// <summary>Opens security (set by the window).</summary>
+    public Func<Task>? ShowSecurity { get; set; }
+
+    /// <summary>Opens security.</summary>
+    [RelayCommand]
+    private Task OpenSecurityAsync() => ShowSecurity?.Invoke() ?? Task.CompletedTask;
+
     /// <summary>Opens preferences (set by the window).</summary>
     public Func<Task>? ShowPreferences { get; set; }
 

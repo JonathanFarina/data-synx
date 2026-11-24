@@ -109,6 +109,113 @@ public static class AgentSignIn
         }
     }
 
+    /// <summary>A request to join the account, approved from a signed-in device (no password on this one).</summary>
+    /// <param name="Email">The account's address (normalised).</param>
+    /// <param name="DeviceId">This device's ID.</param>
+    /// <param name="Device">This device's keys (the caller disposes them).</param>
+    /// <param name="Response">The server's request ID, poll token and expiry.</param>
+    public sealed record ApprovalRequest(string Email, Guid DeviceId, DeviceKeys Device, RequestDeviceApprovalResponse Response)
+    {
+        /// <summary>The phrase to compare on the approving device.</summary>
+        public string Phrase => Device.ComparisonPhrase();
+    }
+
+    /// <summary>Asks to join <paramref name="email"/>'s account from this device; a signed-in device approves it.</summary>
+    /// <exception cref="SignInFailedException">Not an email address, or refused.</exception>
+    public static async Task<ApprovalRequest> RequestApprovalAsync(DeviceService.DeviceServiceClient devices, string email, TimeProvider? time = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(devices);
+        var normalized = EmailAddresses.Normalize(email) ?? throw new SignInFailedException("That isn't an email address.");
+        time ??= TimeProvider.System;
+        var device = DeviceKeys.Generate();
+        try
+        {
+            var deviceId = Guid.CreateVersion7();
+            var now = time.GetUtcNow().ToUnixTimeSeconds();
+            var x = device.Agreement.PublicKey;
+            var response = await Call(() => devices.RequestDeviceApprovalAsync(new RequestDeviceApprovalRequest
+            {
+                Email = normalized,
+                Device = new DeviceRegistration
+                {
+                    DeviceId = Id(deviceId),
+                    Platform = OperatingSystem.IsWindows() ? DevicePlatform.Windows : OperatingSystem.IsMacOS() ? DevicePlatform.Macos : DevicePlatform.Cli,
+                    X25519Public = ByteString.CopyFrom(x),
+                    Ed25519Public = ByteString.CopyFrom(device.Signing.PublicKey),
+                    ProofUnixSeconds = now,
+                    ProofSignature = ByteString.CopyFrom(DeviceProof.SignLogin(device.Signing, normalized, deviceId, x, now)),
+                },
+            }, cancellationToken: cancellationToken).ResponseAsync).ConfigureAwait(false);
+            return new ApprovalRequest(normalized, deviceId, device, response);
+        }
+        catch
+        {
+            device.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Asks once whether the request was answered. Approved: opens the AMK sealed to this device, unlocks the account,
+    /// names the device and saves the session (returned, with the keys). Still pending: null.
+    /// </summary>
+    /// <exception cref="SignInFailedException">Denied, expired, or the sealed key doesn't open (not for this device).</exception>
+    public static async Task<(AgentSession Session, AccountKeys Account)?> CollectApprovalAsync(
+        DeviceService.DeviceServiceClient devices, ApprovalRequest request, Uri server, string deviceName, SessionStore store, TimeProvider? time = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(devices);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(store);
+        time ??= TimeProvider.System;
+        var now = time.GetUtcNow().ToUnixTimeSeconds();
+        var poll = await Call(() => devices.GetDeviceApprovalAsync(new GetDeviceApprovalRequest
+        {
+            RequestId = request.Response.RequestId,
+            PollToken = request.Response.PollToken,
+            ProofUnixSeconds = now,
+            ProofSignature = ByteString.CopyFrom(DeviceProof.SignApprovalPoll(request.Device.Signing, request.Response.PollToken, request.DeviceId, now)),
+        }, cancellationToken: cancellationToken).ResponseAsync).ConfigureAwait(false);
+        switch (poll.State)
+        {
+            case ApprovalState.Pending:
+                return null;
+            case ApprovalState.Denied:
+                throw new SignInFailedException("The request was refused on your other device.");
+            case ApprovalState.Approved:
+                break;
+            default:
+                throw new SignInFailedException("The request expired. Ask again.");
+        }
+
+        var material = FromProto(poll.Login.Keys);
+        AccountKeys account;
+        try
+        {
+            using var amk = request.Device.OpenApproval(material.AccountId, poll.SealedAmk.Span);
+            account = AccountKeys.UnlockWithAmk(material, SecretBytes.CopyOf(amk.Span));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            throw new SignInFailedException("The approval didn't open on this device. Ask again.", e);
+        }
+
+        try
+        {
+            var auth = new Metadata { { "authorization", "Bearer " + poll.Login.Session.AccessToken } };
+            await devices.RenameDeviceAsync(new RenameDeviceRequest { DeviceId = Id(request.DeviceId), EncName = ByteString.CopyFrom(account.SealDeviceName(request.DeviceId, deviceName)) },
+                auth, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var session = new AgentSession(server, material.AccountId, request.DeviceId, request.Email, material, time.GetUtcNow());
+            using var secrets = SessionSecrets.From(account, request.Device, poll.Login.Session.RefreshToken);
+            store.Save(session, secrets);
+            return (session, account);
+        }
+        catch
+        {
+            account.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Signs this device out: ends the session on the server (if it can be reached) and forgets everything locally.</summary>
     public static async Task SignOutAsync(AccountService.AccountServiceClient account, string? accessToken, SessionStore store, CancellationToken cancellationToken = default)
     {

@@ -18,6 +18,9 @@ public enum OnboardingStep
     /// <summary>The second factor.</summary>
     Mfa,
 
+    /// <summary>Waiting for another signed-in device to approve this one.</summary>
+    WaitingApproval,
+
     /// <summary>A new account.</summary>
     SignUp,
 
@@ -93,6 +96,18 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
 
     /// <summary>Raised when syncing has started (the app moves on to its status window).</summary>
     public event EventHandler? Completed;
+
+    /// <summary>The phrase to compare on the approving device.</summary>
+    [ObservableProperty]
+    public partial string ApprovalPhrase { get; set; } = string.Empty;
+
+    /// <summary>How often to check whether the other device answered.</summary>
+    public TimeSpan ApprovalPollInterval { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The wait for approval (tests wait for it).</summary>
+    public Task ApprovalWait { get; private set; } = Task.CompletedTask;
+
+    private int _approvalGeneration;
 
     /// <summary>Where onboarding is.</summary>
     [ObservableProperty]
@@ -171,6 +186,10 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
             if (setup.MfaPending)
             {
                 Step = OnboardingStep.Mfa;
+            }
+            else if (setup.ApprovalPending)
+            {
+                ShowApprovalWait(setup.ApprovalPhrase);
             }
             else if (!setup.SignedIn)
             {
@@ -266,6 +285,83 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
             Code = string.Empty;
             Step = OnboardingStep.SignIn;
         }
+    }
+
+    /// <summary>Signs in without the password: another signed-in device approves this one after comparing a phrase.</summary>
+    [RelayCommand]
+    private async Task UseAnotherDeviceAsync()
+    {
+        if (Email.Trim().Length == 0)
+        {
+            Error = "Enter your email address.";
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            var response = await _agent.RequestApprovalAsync(new RequestApprovalRequest { Server = Server.Trim(), Email = Email.Trim(), DeviceName = DeviceName.Trim() });
+            Password = string.Empty;
+            ShowApprovalWait(response.Phrase);
+        });
+    }
+
+    private void ShowApprovalWait(string phrase)
+    {
+        ApprovalPhrase = phrase;
+        Step = OnboardingStep.WaitingApproval;
+        ApprovalWait = WaitForApprovalAsync(++_approvalGeneration);
+    }
+
+    private async Task WaitForApprovalAsync(int generation)
+    {
+        while (generation == _approvalGeneration)
+        {
+            await Task.Delay(ApprovalPollInterval).ConfigureAwait(true);
+            if (generation != _approvalGeneration)
+            {
+                return;
+            }
+
+            Setup setup;
+            try
+            {
+                setup = await _agent.GetSetupAsync(new GetSetupRequest()).ConfigureAwait(true);
+            }
+            catch (Grpc.Core.RpcException)
+            {
+                continue; // the agent restarting: try again
+            }
+
+            if (generation != _approvalGeneration || Step != OnboardingStep.WaitingApproval)
+            {
+                return;
+            }
+
+            if (setup.SignedIn)
+            {
+                ApprovalPhrase = string.Empty;
+                await RunAsync(() => SignedInAsync(setup.AccountEmail)).ConfigureAwait(true);
+                return;
+            }
+
+            if (!setup.ApprovalPending)
+            {
+                ApprovalPhrase = string.Empty;
+                Error = setup.ApprovalError.Length > 0 ? setup.ApprovalError : "The request ended. Ask again.";
+                Step = OnboardingStep.SignIn;
+                return;
+            }
+        }
+    }
+
+    /// <summary>Stops waiting for the other device.</summary>
+    [RelayCommand]
+    private async Task CancelApprovalAsync()
+    {
+        _approvalGeneration++;
+        await RunAsync(async () => await _agent.CancelApprovalAsync(new CancelApprovalRequest()));
+        ApprovalPhrase = string.Empty;
+        Step = OnboardingStep.SignIn;
     }
 
     private async Task SignedInAsync(string email)

@@ -52,6 +52,10 @@ service AccountService {
   // so all data and shares stay readable. Other sessions are signed out (F-3.5).
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
 
+  // Replaces the recovery key while signed in (requires the current password): the AMK gets a new recovery wrap, made on
+  // the device; the old recovery key stops working. Other sessions carry on (F-8.6).
+  rpc ReplaceRecoveryKey(ReplaceRecoveryKeyRequest) returns (ReplaceRecoveryKeyResponse);
+
   // Forgotten password, step 1: returns what the client needs to unlock with its recovery key, and a one-time challenge.
   // Unknown addresses get a decoy of the same shape.
   rpc StartRecovery(StartRecoveryRequest) returns (StartRecoveryResponse);
@@ -262,6 +266,16 @@ message ChangePasswordResponse {
   uint32 key_material_version = 1;
 }
 
+message ReplaceRecoveryKeyRequest {
+  bytes current_auth_key = 1;
+  bytes wrapped_amk_recovery = 2;               // the AMK wrapped under the new recovery key (AccountKeys.RegenerateRecoveryKey)
+  uint32 expected_key_material_version = 3;
+}
+
+message ReplaceRecoveryKeyResponse {
+  uint32 key_material_version = 1;
+}
+
 message StartRecoveryRequest {
   string email = 1;
   bool send_email_code = 2;   // two-factor lost too: email a code that can stand in for it (and turns two-factor off)
@@ -309,6 +323,7 @@ enum SecurityEventType {
   SECURITY_EVENT_TYPE_DEVICE_RENAMED = 18;
   SECURITY_EVENT_TYPE_ACCOUNT_SUSPENDED = 19;
   SECURITY_EVENT_TYPE_ACCOUNT_UNSUSPENDED = 20;
+  SECURITY_EVENT_TYPE_RECOVERY_KEY_REPLACED = 21;
 }
 
 message SecurityEvent {

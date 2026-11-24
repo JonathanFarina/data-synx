@@ -128,6 +128,9 @@ public enum AuditEvent : short
 
     /// <summary>An administrator lifted the suspension.</summary>
     AccountUnsuspended = 20,
+
+    /// <summary>The recovery key was replaced while signed in (the old one stopped working).</summary>
+    RecoveryKeyReplaced = 21,
 }
 
 /// <summary>
@@ -443,6 +446,13 @@ public static class EmailTemplates
         to,
         "Your DataSynx password was changed",
         "The password for your DataSynx account was just changed, and your other devices were signed out.\n\nIf this was you, there's nothing to do. If it wasn't, recover your account now with your recovery key: that replaces the password and signs everyone else out.\n",
+        null);
+
+    /// <summary>The recovery key was replaced.</summary>
+    public static EmailMessage RecoveryKeyReplaced(string to) => new(
+        to,
+        "Your DataSynx recovery key was replaced",
+        "A new recovery key was just made for your DataSynx account, and the old one no longer works. Keep the new one somewhere safe.\n\nIf this wasn't you, change your password now: someone who knows it could be using one of your devices.\n",
         null);
 
     /// <summary>A code to finish recovery when the second factor is lost.</summary>

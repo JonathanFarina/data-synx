@@ -98,6 +98,59 @@ public sealed class AccountKeyChanges(NpgsqlDataSource db, AuthPepper pepper, Se
     }
 
     /// <summary>
+    /// Replaces the recovery wrap of the AMK while signed in (F-8.6): the current password is checked as for a password
+    /// change, and the key material moves on a version. Other sessions carry on (the password didn't change).
+    /// </summary>
+    public async Task<int> ReplaceRecoveryKeyAsync(AccessTokenClaims claims, byte[]? currentAuthKey, byte[]? wrappedAmkRecovery, int expectedKeyMaterialVersion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(claims);
+        if (currentAuthKey is not { Length: 32 })
+        {
+            throw Invalid("current_auth_key must be 32 bytes");
+        }
+
+        if (wrappedAmkRecovery is null || wrappedAmkRecovery.Length is < 32 or > 512)
+        {
+            throw Invalid("wrapped_amk_recovery must be 32–512 bytes");
+        }
+
+        var currentVerifier = await pepper.VerifierAsync(currentAuthKey, cancellationToken).ConfigureAwait(false);
+        await using var connection = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        string email;
+        await using (var find = new NpgsqlCommand("SELECT auth_verifier, key_material_version, email_normalized FROM accounts WHERE id = @a FOR UPDATE", connection, tx))
+        {
+            find.Parameters.AddWithValue("a", claims.AccountId);
+            await using var r = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false) || !ConstantTime.Equals(currentVerifier, (byte[])r[0]))
+            {
+                throw new KeyChangeRejectedException(KeyChangeRejection.Unauthenticated, "Your current password isn't right.");
+            }
+
+            if (r.GetInt32(1) != expectedKeyMaterialVersion)
+            {
+                throw Conflict();
+            }
+
+            email = r.GetString(2);
+        }
+
+        int version;
+        await using (var update = new NpgsqlCommand("UPDATE accounts SET wrapped_amk_recovery = @w, key_material_version = key_material_version + 1, updated_at = @now WHERE id = @a RETURNING key_material_version", connection, tx))
+        {
+            update.Parameters.AddWithValue("w", wrappedAmkRecovery);
+            update.Parameters.AddWithValue("now", time.GetUtcNow());
+            update.Parameters.AddWithValue("a", claims.AccountId);
+            version = (int)(await update.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }
+
+        await Audit(connection, tx, claims.AccountId, claims.DeviceId, AuditEvent.RecoveryKeyReplaced, cancellationToken).ConfigureAwait(false);
+        await EmailOutbox.EnqueueAsync(connection, tx, EmailKind.RecoveryKeyReplaced, EmailTemplates.RecoveryKeyReplaced(email), cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return version;
+    }
+
+    /// <summary>
     /// Starts a recovery. Unknown addresses get a decoy of the same shape (stable per address, from a server secret),
     /// so the reply doesn't reveal whether an account exists. With <paramref name="emailCode"/>, an account with
     /// two-factor on is also sent a one-time code that can stand in for the lost second factor.

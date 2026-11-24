@@ -87,6 +87,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         var status = new StatusViewModel(_agent) { Time = Clock, OpenPath = OpenPath };
         status.ShowPreferences = OpenPreferencesAsync;
         status.ShowProblems = OpenProblemsAsync;
+        status.ShowSecurity = OpenSecurityAsync;
         status.SignedOut += async (_, _) =>
         {
             if (StatusPage == status && Page is not OnboardingViewModel)
@@ -151,6 +152,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         };
         Page = problems;
         await problems.LoadAsync();
+    }
+
+    /// <summary>Opens security: password, recovery key, new devices and contacts (from the status page or the tray).</summary>
+    [RelayCommand]
+    public async Task OpenSecurityAsync()
+    {
+        if (Page is SecurityViewModel or OnboardingViewModel or null)
+        {
+            return;
+        }
+
+        var security = new SecurityViewModel(_agent) { Time = Clock };
+        security.Closed += (_, _) =>
+        {
+            if (Page == security)
+            {
+                Page = StatusPage;
+            }
+        };
+        Page = security;
+        await security.LoadAsync();
     }
 
     private void StopWatching()

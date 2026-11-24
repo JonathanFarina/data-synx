@@ -123,6 +123,11 @@ public sealed class TrayMenu : IDisposable
                 _showWindow();
                 _ = _main.OpenProblemsAsync();
             }));
+            Menu.Items.Add(Item("Security…", () =>
+            {
+                _showWindow();
+                _ = _main.OpenSecurityAsync();
+            }));
             Menu.Items.Add(Item("Preferences…", () =>
             {
                 _showWindow();
