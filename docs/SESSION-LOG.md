@@ -888,3 +888,8 @@ Newest entry at the bottom. Template:
   - `DataSynx.Desktop.Tests` runs the real views headless (Avalonia.Headless, no xUnit adapter needed) against a fake agent through the real generated gRPC client, and checks the app's connection against the agent's real local API.
   - **The wire test found:** the app's "is the agent running?" probe called `GetSetup`, which a plain `run` agent doesn't serve. It probes with `GetStatus` now.
   - Mutation-checked: 10 of 10 caught, after one gap got a test (an agent still starting must not send the app back to sign-in).
+- **Pushed** 2c79a02 and 4fd846f (the first push was stopped by the pre-push check: the architecture tests' lock file needed refreshing after the app's assembly name changed, which is now kept as it was). Batch run 45404296684 started.
+- **F-8.3 tray and activity**, built (not ticked):
+  - The agent records what synced (`ListActivity`) and how many bytes are left (`bytes_pending`).
+  - The app has a tray / menu-bar icon and menu, and the status page shows transfers with the time left and recent activity.
+

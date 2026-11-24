@@ -169,6 +169,25 @@ public sealed class IpcTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Recent_activity_is_listed_newest_first_and_only_the_last_hundred_are_kept()
+    {
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(1_000_000);
+        for (var i = 0; i < AgentControl.ActivityKept + 5; i++)
+        {
+            _control.RecordActivity(Path.Combine(Root, $"f{i}.txt"), i % 2 == 0 ? ActivityKind.Uploaded : ActivityKind.Downloaded, at.AddSeconds(i));
+        }
+
+        var three = (await _client.ListActivityAsync(new ListActivityRequest { Limit = 3 }, cancellationToken: Ct)).Activity;
+        Assert.Equal(["f104.txt", "f103.txt", "f102.txt"], three.Select(a => Path.GetFileName(a.Path)));
+        Assert.Equal((ActivityKind.Uploaded, at.AddSeconds(104).ToUnixTimeMilliseconds()), (three[0].Kind, three[0].UnixMs));
+        var all = (await _client.ListActivityAsync(new ListActivityRequest(), cancellationToken: Ct)).Activity;
+        Assert.Equal(AgentControl.ActivityKept, all.Count);
+        Assert.Equal("f5.txt", Path.GetFileName(all[^1].Path));
+        Assert.Equal(AgentControl.ActivityKept, (await _client.ListActivityAsync(new ListActivityRequest { Limit = 5000 }, cancellationToken: Ct)).Activity.Count);
+        Assert.Equal(AgentControl.ActivityKept, _control.RecentActivity(int.MaxValue).Count); // older ones are dropped, not just hidden
+    }
+
+    [Fact]
     public async Task The_token_file_goes_when_the_agent_stops()
     {
         Assert.NotNull(IpcEndpoint.ReadToken(_endpoint.Address));

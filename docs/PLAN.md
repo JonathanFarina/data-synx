@@ -435,6 +435,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **App:** welcome, sign-in, the second factor (a wrong code starts again from the password), sign-up, the recovery key (copy, "written down" check, three words typed back), email confirmation by pasted link (then signed in), the folder (OS dialog), the first selection as a lazy tree, then the status. Reopened half way, it picks up where setup is.
     - **Tests:** three daemon tests against the real API (a new account and a returning one end to end, MFA in two steps, a missing folder reported and recovered) and the app's headless tests. Mutation-checked: agent 8 of 8 caught, app 10 of 10.
 - [ ] **F-8.3 Tray / menu-bar status & activity** · deps: F-8.1
+  - *Status (Session 42):* built and tested (not ticked: waits for the batch run):
+    - **Agent:** `ListActivity` (the last 100 changes that synced, newest first, with full paths: uploaded, downloaded, deleted here, removed because deleted elsewhere, moved), and `bytes_pending` in the status for the time left.
+    - **App:** a menu-bar / tray icon whose image follows the state, and a menu with the status, transfers (speed each way and time left), recent activity (a click opens the file's folder), open folder, pause/resume, open the window and quit. The status page shows the same activity. On macOS closing the window keeps the app in the menu bar.
+    - **Tests:** the activity list and bytes left against the real API, the RPC's limits, and the tray menu headless.
 - [ ] **F-8.4 Preferences** · deps: F-8.1
 - [ ] **F-8.5 Problems, version history & trash UI** · deps: F-8.1, F-4.6
 - [ ] **F-8.6 Security screens** · deps: F-8.1, F-3.5, F-3.6

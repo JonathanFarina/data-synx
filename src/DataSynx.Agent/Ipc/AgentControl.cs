@@ -327,6 +327,34 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
         downloads.BytesPerSecond = (long)Math.Min(downloadBytesPerSecond, long.MaxValue);
     }
 
+    /// <summary>How many recent changes are kept for <see cref="RecentActivity"/>.</summary>
+    public const int ActivityKept = 100;
+
+    private readonly LinkedList<Activity> _activity = new();
+
+    /// <summary>Notes a change that synced (the engine, after it's done), for the app's activity list.</summary>
+    public void RecordActivity(string fullPath, ActivityKind kind, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(fullPath);
+        lock (_activity)
+        {
+            _activity.AddFirst(new Activity { Path = fullPath, Kind = kind, UnixMs = at.ToUnixTimeMilliseconds() });
+            while (_activity.Count > ActivityKept)
+            {
+                _activity.RemoveLast();
+            }
+        }
+    }
+
+    /// <summary>The most recent changes, newest first (<paramref name="limit"/> 0: all kept).</summary>
+    public IReadOnlyList<Activity> RecentActivity(int limit)
+    {
+        lock (_activity)
+        {
+            return [.. _activity.Take(limit > 0 ? limit : ActivityKept).Select(a => a.Clone())];
+        }
+    }
+
     private string? RemotePath(Guid node)
     {
         var names = new List<string>();

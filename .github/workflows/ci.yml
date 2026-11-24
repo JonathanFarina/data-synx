@@ -97,6 +97,14 @@ jobs:
       DSX_REQUIRE_PG: "1"
       DSX_TEST_PG: Host=127.0.0.1;Port=5432;Username=datasynx;Password=datasynx-dev-only;Database=postgres
     steps:
+      # The full check and the coverage run each build everything, and the 1 GB multi-device test keeps several copies
+      # of its data; with the desktop app's projects that outgrew the runner's free space (run 45404296684 ran out of
+      # disk mid-coverage). Toolchains this job never uses are removed first.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          df -h /
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -166,6 +174,8 @@ jobs:
           docker logs azurite 2>&1 | tail -100
           docker logs fake-gcs 2>&1 | tail -100
           docker logs postgres 2>&1 | tail -100
+      - name: Disk before the coverage run
+        run: df -h / /tmp
       - name: Test with coverage
         # In the same throwaway keyring as the checks: the runner's own session has a Secret Service with no default collection.
         env:

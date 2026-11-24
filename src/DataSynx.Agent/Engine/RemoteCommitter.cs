@@ -43,6 +43,9 @@ public sealed class RemoteCommitter(
     /// <summary>Reports progress after each upload: (bytes uploaded so far in this run, files done).</summary>
     public Action<long, int>? Progress { get; init; }
 
+    /// <summary>Told after each commit the server applied, with the operations it held (for the activity list).</summary>
+    public Action<IReadOnlyList<RemoteOp>>? Committed { get; init; }
+
     /// <summary>Uploads and commits <paramref name="ops"/>.</summary>
     public async Task<CommitRun> CommitAsync(IReadOnlyList<RemoteOp> ops, CancellationToken cancellationToken = default)
     {
@@ -54,6 +57,7 @@ public sealed class RemoteCommitter(
             var batch = ops.Skip(start).Take(MaxOperations).ToList();
             var created = new List<NodeKey>();
             var operations = new List<Operation>();
+            var sent = new List<RemoteOp>();
             var files = 0;
             try
             {
@@ -68,6 +72,7 @@ public sealed class RemoteCommitter(
                     }
 
                     operations.Add(operation);
+                    sent.Add(op);
                     if (op is CreateRemoteFile or UpdateRemoteFile)
                     {
                         Progress?.Invoke(bytes, ++files);
@@ -95,6 +100,7 @@ public sealed class RemoteCommitter(
 
                 committed += operations.Count;
                 created.Clear(); // the keyring keeps them now
+                Committed?.Invoke(sent);
                 if (!await fetcher.ApplyCommittedAsync(response.Committed.Nodes, cancellationToken).ConfigureAwait(false))
                 {
                     lock (stateGate)

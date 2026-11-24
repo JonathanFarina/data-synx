@@ -289,4 +289,13 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
 
     private Daemon.Onboarding Setup() =>
         supervisor.Onboarding ?? throw new RpcException(new Status(StatusCode.Unimplemented, "Run the agent with 'serve' for setup from the app."));
+
+    /// <inheritdoc />
+    public override Task<ListActivityResponse> ListActivity(ListActivityRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var response = new ListActivityResponse();
+        response.Activity.AddRange(Control().RecentActivity((int)Math.Min(request.Limit, AgentControl.ActivityKept)));
+        return Task.FromResult(response);
+    }
 }

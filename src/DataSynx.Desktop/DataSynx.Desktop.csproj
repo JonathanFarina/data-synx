@@ -15,6 +15,9 @@
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="DataSynx.Desktop.Tests" />
   </ItemGroup>
 </Project>

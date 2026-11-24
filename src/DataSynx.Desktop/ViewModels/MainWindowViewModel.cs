@@ -32,6 +32,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _positions = positions;
     }
 
+    /// <summary>The clock the status page uses ("5 minutes ago").</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+
+    /// <summary>Opens a folder in the file manager.</summary>
+    public Action<string> OpenPath { get; init; } = StatusViewModel.PlatformOpen;
+
     /// <summary>What the window shows: null while connecting, then an <see cref="OnboardingViewModel"/> or a <see cref="StatusViewModel"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Connecting))]
@@ -77,7 +83,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private void ShowStatus()
     {
         StopWatching();
-        var status = new StatusViewModel(_agent);
+        var status = new StatusViewModel(_agent) { Time = Clock, OpenPath = OpenPath };
         status.SignedOut += async (_, _) =>
         {
             if (Page == status)

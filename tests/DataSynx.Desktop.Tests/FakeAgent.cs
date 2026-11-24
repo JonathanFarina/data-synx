@@ -299,4 +299,14 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
             }
         }
     }
+
+    public List<Activity> Recent { get; } = [];
+
+    public override Task<ListActivityResponse> ListActivity(ListActivityRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var response = new ListActivityResponse();
+        response.Activity.AddRange(Recent.Take(request.Limit > 0 ? (int)request.Limit : 100));
+        return Task.FromResult(response);
+    }
 }

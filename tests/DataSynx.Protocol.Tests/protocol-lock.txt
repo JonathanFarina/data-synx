@@ -8,6 +8,7 @@ enum datasynx.account.v1.QuotaBasis
 enum datasynx.account.v1.SecurityEventType
 enum datasynx.admin.v1.Role
 enum datasynx.admin.v1.StoreProvider
+enum datasynx.agent.v1.ActivityKind
 enum datasynx.agent.v1.ConflictKind
 enum datasynx.agent.v1.OwnedShareStatus
 enum datasynx.agent.v1.ReceivedShareStatus
@@ -355,10 +356,14 @@ field datasynx.admin.v1.UserUsageResponse 1 name=days type=datasynx.admin.v1.Usa
 field datasynx.agent.v1.AcceptShareRequest 1 name=share_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.AcceptShareRequest 2 name=name type=string label=singular oneof=-
 field datasynx.agent.v1.AcceptShareResponse 1 name=mount_path type=string label=singular oneof=-
+field datasynx.agent.v1.Activity 1 name=path type=string label=singular oneof=-
+field datasynx.agent.v1.Activity 2 name=kind type=datasynx.agent.v1.ActivityKind label=singular oneof=-
+field datasynx.agent.v1.Activity 3 name=unix_ms type=int64 label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 1 name=state type=datasynx.agent.v1.SyncState label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 10 name=sync_root type=string label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 11 name=mounts type=datasynx.agent.v1.MountStatus label=repeated oneof=-
 field datasynx.agent.v1.AgentStatus 12 name=notices type=string label=repeated oneof=-
+field datasynx.agent.v1.AgentStatus 13 name=bytes_pending type=uint64 label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 2 name=files_pending type=uint32 label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 3 name=upload_bytes_per_second type=uint64 label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 4 name=download_bytes_per_second type=uint64 label=singular oneof=-
@@ -387,6 +392,8 @@ field datasynx.agent.v1.DismissConflictRequest 2 name=forget type=bool label=sin
 field datasynx.agent.v1.ExcludedFolder 1 name=node_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.ExcludedFolder 2 name=path type=string label=singular oneof=-
 field datasynx.agent.v1.GetSelectiveSyncResponse 1 name=excluded type=datasynx.agent.v1.ExcludedFolder label=repeated oneof=-
+field datasynx.agent.v1.ListActivityRequest 1 name=limit type=uint32 label=singular oneof=-
+field datasynx.agent.v1.ListActivityResponse 1 name=activity type=datasynx.agent.v1.Activity label=repeated oneof=-
 field datasynx.agent.v1.ListConflictsResponse 1 name=conflicts type=datasynx.agent.v1.Conflict label=repeated oneof=-
 field datasynx.agent.v1.ListLocalTrashResponse 1 name=items type=datasynx.agent.v1.TrashedItem label=repeated oneof=-
 field datasynx.agent.v1.ListOwnedSharesResponse 1 name=shares type=datasynx.agent.v1.OwnedShare label=repeated oneof=-
@@ -926,6 +933,7 @@ message datasynx.admin.v1.UserUsageRequest
 message datasynx.admin.v1.UserUsageResponse
 message datasynx.agent.v1.AcceptShareRequest
 message datasynx.agent.v1.AcceptShareResponse
+message datasynx.agent.v1.Activity
 message datasynx.agent.v1.AgentStatus
 message datasynx.agent.v1.ChooseFolderRequest
 message datasynx.agent.v1.ChooseFolderResponse
@@ -944,6 +952,8 @@ message datasynx.agent.v1.GetSelectiveSyncRequest
 message datasynx.agent.v1.GetSelectiveSyncResponse
 message datasynx.agent.v1.GetSetupRequest
 message datasynx.agent.v1.GetStatusRequest
+message datasynx.agent.v1.ListActivityRequest
+message datasynx.agent.v1.ListActivityResponse
 message datasynx.agent.v1.ListConflictsRequest
 message datasynx.agent.v1.ListConflictsResponse
 message datasynx.agent.v1.ListLocalTrashRequest
@@ -1177,6 +1187,7 @@ rpc datasynx.agent.v1.AgentService.DismissConflict in=datasynx.agent.v1.DismissC
 rpc datasynx.agent.v1.AgentService.GetSelectiveSync in=datasynx.agent.v1.GetSelectiveSyncRequest out=datasynx.agent.v1.GetSelectiveSyncResponse stream=none
 rpc datasynx.agent.v1.AgentService.GetSetup in=datasynx.agent.v1.GetSetupRequest out=datasynx.agent.v1.Setup stream=none
 rpc datasynx.agent.v1.AgentService.GetStatus in=datasynx.agent.v1.GetStatusRequest out=datasynx.agent.v1.AgentStatus stream=none
+rpc datasynx.agent.v1.AgentService.ListActivity in=datasynx.agent.v1.ListActivityRequest out=datasynx.agent.v1.ListActivityResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListConflicts in=datasynx.agent.v1.ListConflictsRequest out=datasynx.agent.v1.ListConflictsResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListLocalTrash in=datasynx.agent.v1.ListLocalTrashRequest out=datasynx.agent.v1.ListLocalTrashResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListOwnedShares in=datasynx.agent.v1.ListOwnedSharesRequest out=datasynx.agent.v1.ListOwnedSharesResponse stream=none
@@ -1283,6 +1294,12 @@ value datasynx.admin.v1.StoreProvider 1 name=STORE_PROVIDER_S3
 value datasynx.admin.v1.StoreProvider 2 name=STORE_PROVIDER_AZURE_BLOB
 value datasynx.admin.v1.StoreProvider 3 name=STORE_PROVIDER_GCS
 value datasynx.admin.v1.StoreProvider 4 name=STORE_PROVIDER_FILE_SYSTEM
+value datasynx.agent.v1.ActivityKind 0 name=ACTIVITY_KIND_UNSPECIFIED
+value datasynx.agent.v1.ActivityKind 1 name=ACTIVITY_KIND_UPLOADED
+value datasynx.agent.v1.ActivityKind 2 name=ACTIVITY_KIND_DOWNLOADED
+value datasynx.agent.v1.ActivityKind 3 name=ACTIVITY_KIND_DELETED
+value datasynx.agent.v1.ActivityKind 4 name=ACTIVITY_KIND_REMOVED
+value datasynx.agent.v1.ActivityKind 5 name=ACTIVITY_KIND_MOVED
 value datasynx.agent.v1.ConflictKind 0 name=CONFLICT_KIND_UNSPECIFIED
 value datasynx.agent.v1.ConflictKind 1 name=CONFLICT_KIND_CONTENT
 value datasynx.agent.v1.ConflictKind 2 name=CONFLICT_KIND_NAME

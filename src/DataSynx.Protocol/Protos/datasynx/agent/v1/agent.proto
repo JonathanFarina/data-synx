@@ -43,6 +43,8 @@ service AgentService {
   rpc ListRemoteFolders(ListRemoteFoldersRequest) returns (ListRemoteFoldersResponse);   // for the initial selective sync
   rpc StartSync(StartSyncRequest) returns (StartSyncResponse);                           // after the initial selection
   rpc SignOut(SignOutRequest) returns (SignOutResponse);
+  // The app's tray and activity (F-8.3).
+  rpc ListActivity(ListActivityRequest) returns (ListActivityResponse);   // what synced lately, newest first
 }
 
 enum SyncState {
@@ -73,6 +75,7 @@ message AgentStatus {
   string sync_root = 10;
   repeated MountStatus mounts = 11;   // shares placed in this tree, each synced through its share (F-6.5)
   repeated string notices = 12;       // recent things the user should know (a viewer's edit kept as a copy, a share that ended…)
+  uint64 bytes_pending = 13;          // the size of the files still to upload or download (for an estimate of time left)
 }
 
 message MountStatus {
@@ -388,3 +391,26 @@ message StartSyncResponse {}
 message SignOutRequest {}
 
 message SignOutResponse {}
+
+enum ActivityKind {
+  ACTIVITY_KIND_UNSPECIFIED = 0;
+  ACTIVITY_KIND_UPLOADED = 1;     // a file added or changed here reached the account
+  ACTIVITY_KIND_DOWNLOADED = 2;   // a file added or changed elsewhere arrived here
+  ACTIVITY_KIND_DELETED = 3;      // deleted here: in the account's trash now
+  ACTIVITY_KIND_REMOVED = 4;      // deleted elsewhere: moved to this device's local trash
+  ACTIVITY_KIND_MOVED = 5;        // moved or renamed here (path is where it is now)
+}
+
+message Activity {
+  string path = 1;       // full path on this device
+  ActivityKind kind = 2;
+  int64 unix_ms = 3;
+}
+
+message ListActivityRequest {
+  uint32 limit = 1;      // 0: all kept (the last 100)
+}
+
+message ListActivityResponse {
+  repeated Activity activity = 1;
+}

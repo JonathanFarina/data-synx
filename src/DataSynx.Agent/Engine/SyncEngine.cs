@@ -13,6 +13,7 @@ using DataSynx.Transfer.Upload;
 using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using ActivityKind = DataSynx.Protocol.Agent.V1.ActivityKind;
 using AgentSyncState = DataSynx.Protocol.Agent.V1.SyncState;
 
 namespace DataSynx.Agent.Engine;
@@ -158,6 +159,7 @@ public sealed partial class SyncEngine : IDisposable
         _committer = new RemoteCommitter(state, stateGate, api, _keyring, _fetcher, uploads, account, options.Root)
         {
             Progress = (bytes, _) => Interlocked.Exchange(ref _uploadedBytes, bytes),
+            Committed = RecordCommitted,
         };
         _scanner = new LocalScanner(state, options.Root, options.Ignored);
         _settler = new FileSettler(options.Root, options.Settle, options.Time);
@@ -371,8 +373,12 @@ public sealed partial class SyncEngine : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             switch (await ExecuteAsync(op, cancellationToken).ConfigureAwait(false))
             {
-                case true when op is DownloadFile:
+                case true when op is DownloadFile d:
                     downloaded++;
+                    RecordActivity(d.Path, ActivityKind.Downloaded);
+                    break;
+                case true when op is TrashLocal t:
+                    RecordActivity(t.Path, ActivityKind.Removed);
                     break;
                 case false:
                     skipped++;
@@ -408,6 +414,7 @@ public sealed partial class SyncEngine : IDisposable
             var (proceed, deleting) = await MayDeleteAsync(plan, cancellationToken).ConfigureAwait(false);
             if (proceed)
             {
+                _activityPaths = ActivityPaths(plan.Remote);
                 var run = await _committer.CommitAsync(plan.Remote, cancellationToken).ConfigureAwait(false);
                 if (run.Conflict is null && deleting > 0)
                 {
@@ -819,6 +826,72 @@ public sealed partial class SyncEngine : IDisposable
         }
     }
 
+    // ---- activity (F-8.3) ----
+
+    private Dictionary<RemoteOp, (string Path, ActivityKind Kind)> _activityPaths = [];
+
+    /// <summary>Where each file operation is on this device, worked out before committing (afterwards, deletes are gone).</summary>
+    private Dictionary<RemoteOp, (string Path, ActivityKind Kind)> ActivityPaths(IReadOnlyList<RemoteOp> ops)
+    {
+        var paths = new Dictionary<RemoteOp, (string, ActivityKind)>(ReferenceEqualityComparer.Instance);
+        lock (_gate)
+        {
+            foreach (var op in ops)
+            {
+                switch (op)
+                {
+                    case CreateRemoteFile c:
+                        paths[op] = (c.LocalPath, ActivityKind.Uploaded);
+                        break;
+                    case UpdateRemoteFile u:
+                        paths[op] = (u.LocalPath, ActivityKind.Uploaded);
+                        break;
+                    case DeleteRemote d when SyncedPath(d.Node) is { } path:
+                        paths[op] = (path, ActivityKind.Deleted);
+                        break;
+                    case MoveRemote m when (m.Parent == _rootId ? string.Empty : SyncedPath(m.Parent) ?? _state.LocalByNode(m.Parent)?.Path) is { } parent:
+                        paths[op] = (parent.Length == 0 ? m.Name : parent + "/" + m.Name, ActivityKind.Moved);
+                        break;
+                }
+            }
+        }
+
+        return paths;
+    }
+
+    /// <summary>A node's path as last synced (call holding the gate).</summary>
+    private string? SyncedPath(Guid node)
+    {
+        var names = new List<string>();
+        for (Guid? at = node; at is { } id && id != _rootId;)
+        {
+            if (_state.GetSynced(id) is not { Name: { } name } s)
+            {
+                return null;
+            }
+
+            names.Add(name);
+            at = s.ParentId;
+        }
+
+        names.Reverse();
+        return string.Join('/', names);
+    }
+
+    private void RecordCommitted(IReadOnlyList<RemoteOp> ops)
+    {
+        foreach (var op in ops)
+        {
+            if (_activityPaths.TryGetValue(op, out var a))
+            {
+                RecordActivity(a.Path, a.Kind);
+            }
+        }
+    }
+
+    private void RecordActivity(string path, ActivityKind kind) =>
+        _control?.RecordActivity(Path.Combine(_options.Root, path.Replace('/', Path.DirectorySeparatorChar)), kind, _options.Time.GetUtcNow());
+
     // ---- status ----
 
     private void Report(SyncPlan plan, AgentSyncState state)
@@ -829,11 +902,31 @@ public sealed partial class SyncEngine : IDisposable
         }
 
         var pending = plan.Local.Count(o => o is DownloadFile) + plan.Remote.Count(o => o is CreateRemoteFile or UpdateRemoteFile);
+        long bytesPending = 0;
+        lock (_gate)
+        {
+            foreach (var op in plan.Local.OfType<DownloadFile>())
+            {
+                bytesPending += _state.GetRemote(op.Node)?.Size ?? 0;
+            }
+
+            foreach (var op in plan.Remote)
+            {
+                bytesPending += op switch
+                {
+                    CreateRemoteFile c => _state.GetLocal(c.LocalPath)?.Size ?? 0,
+                    UpdateRemoteFile u => _state.GetLocal(u.LocalPath)?.Size ?? 0,
+                    _ => 0,
+                };
+            }
+        }
+
         var seconds = Math.Max(_rate.Elapsed.TotalSeconds, 0.001);
         _control.Publish(new AgentStatus
         {
             State = state,
             FilesPending = (uint)pending,
+            BytesPending = (ulong)Math.Max(bytesPending, 0),
             UploadBytesPerSecond = (ulong)(Interlocked.Read(ref _uploadedBytes) / seconds),
             DownloadBytesPerSecond = (ulong)(Interlocked.Read(ref _downloadedBytes) / seconds),
             AccountEmail = _options.AccountEmail,

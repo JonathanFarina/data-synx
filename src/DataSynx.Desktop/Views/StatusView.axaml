@@ -15,6 +15,7 @@
       <TextBlock Name="Headline" Classes="title" Text="{Binding Headline}" />
     </StackPanel>
     <TextBlock Name="Detail" Classes="muted" Text="{Binding Detail}" />
+    <TextBlock Name="Transfers" Classes="muted" Text="{Binding Transfers}" IsVisible="{Binding Transfers, Converter={x:Static v:Converters.NotEmpty}}" />
     <ItemsControl Name="Notices" ItemsSource="{Binding Notices}">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="x:String">
@@ -24,7 +25,20 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <TextBlock Classes="heading" Text="Recent activity" Margin="0,8,0,0" />
+    <TextBlock Classes="muted small" Text="Nothing has synced yet." IsVisible="{Binding !Activity.Count}" />
+    <ItemsControl Name="Activity" ItemsSource="{Binding Activity}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ActivityItem">
+          <StackPanel Margin="0,3">
+            <TextBlock Text="{Binding Name}" />
+            <TextBlock Classes="muted small" Text="{Binding Summary}" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
     <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,8,0,0">
+      <Button Name="OpenFolderButton" Classes="secondary" Content="Open folder" Command="{Binding OpenFolderCommand}" />
       <Button Name="PauseButton" Classes="secondary" Content="{Binding IsPaused, Converter={x:Static v:Converters.PauseLabel}}" Command="{Binding TogglePauseCommand}" />
       <Button Name="SignOutButton" Classes="secondary" Content="Sign out" Command="{Binding SignOutCommand}" />
     </StackPanel>
