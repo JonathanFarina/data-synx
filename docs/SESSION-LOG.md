@@ -908,4 +908,5 @@ Newest entry at the bottom. Template:
 - **F-8.5 history, problems and trash**, built (not ticked): see PLAN.
   - Restoring a version works by downloading it, checking it, and putting it in the folder. The normal sync then uploads it, so no new sealing code was needed. An unsynced local edit is never overwritten: a mutant that only compared the file with its last scan survived until a test made an edit that was scanned but couldn't upload (offline).
   - **Found by the tests:** the app cleared the "Restored …" message as it reloaded the history.
+- **Batch run 45445019975:** macOS, web and real S3 green; Linux failed the random share-feed test (F-6.3) on seed 784014 with an index error in the test itself. Deleting an ancestor of the shared folder can leave nothing live, and the "move something" step then picked from an empty list. That step now needs something live; the seed and six new random ones pass.
 

@@ -167,7 +167,7 @@ public sealed partial class SignInTests
                         var gone = candidates[rng.Next(candidates.Count)];
                         await CommittedAsync(ownerAuth, new Operation { Delete = new DeleteNode { NodeId = IdOf(gone.Id), BaseSeq = (ulong)gone.Seq } });
                         break;
-                    default:
+                    case >= 2 when live.Count > 0: // a delete of the share's ancestor can leave nothing live but the root
                         var node = live[rng.Next(live.Count)];
                         var targets = liveFolders.Where(f => !Under(tree, f, node.Id) && f != node.Parent).ToList();
                         if (targets.Count > 0)
