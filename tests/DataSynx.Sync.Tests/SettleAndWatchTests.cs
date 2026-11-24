@@ -131,11 +131,13 @@ public sealed class SettleAndWatchTests : IDisposable
                     // the settler holds the file share-deny-write while it reads (Windows): the writer tries again
                 }
 
-                await Task.Delay(40, CancellationToken.None);
+                await Task.Delay(10, CancellationToken.None);
             }
         }, Ct);
 
-        var result = await Settler(Root, windowMs: 200, maxWaitMs: 800).SettleAsync("busy.log", Ct);
+        // A window well above any scheduling stall of the writer on a loaded CI runner (at 200 ms with a write every
+        // 40 ms, one stall let the file look settled, run 45434282315).
+        var result = await Settler(Root, windowMs: 600, maxWaitMs: 2400).SettleAsync("busy.log", Ct);
         await stop.CancelAsync();
         await writer;
 
