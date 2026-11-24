@@ -133,7 +133,7 @@ public sealed partial class StatusViewModel : ViewModelBase
             1 => "Syncing 1 file…",
             var n => $"Syncing {n:N0} files…",
         },
-        SyncState.Paused => "Paused",
+        SyncState.Paused => Status.PausedReason.Length > 0 ? Status.PausedReason : "Paused",
         SyncState.Offline => "Offline — will sync when the connection is back",
         SyncState.Error => "Can't sync",
         SyncState.WaitingForConfirmation => "Waiting for you: many files would be deleted",
@@ -257,6 +257,13 @@ public sealed partial class StatusViewModel : ViewModelBase
 
     /// <summary>Opens a folder in the file manager (the app's: Finder, the desktop's file manager; tests: recorded).</summary>
     public Action<string> OpenPath { get; init; } = PlatformOpen;
+
+    /// <summary>Opens preferences (set by the window).</summary>
+    public Func<Task>? ShowPreferences { get; set; }
+
+    /// <summary>Opens preferences.</summary>
+    [RelayCommand]
+    private Task OpenPreferencesAsync() => ShowPreferences?.Invoke() ?? Task.CompletedTask;
 
     /// <summary>Opens the sync folder.</summary>
     [RelayCommand]

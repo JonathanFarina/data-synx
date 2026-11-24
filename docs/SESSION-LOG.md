@@ -897,3 +897,10 @@ Newest entry at the bottom. Template:
 - **Next:** F-8.4 preferences (account and devices, folder move, selective sync, bandwidth, pausing on metered or battery, start at login, ignore patterns, proxy), then F-8.5–F-8.7 screens, F-8.8/F-8.9 macOS integration and F-8.15 Linux. Signing (F-8.12) waits for Jon's action A3.
 - **Bug found by the pre-push check (F-7.3, F-2.x):** the admin console's browser test failed about 1 run in 8. The server log showed "a command is already in progress" and a call waiting a minute. `GetUser`, `StoreAdministration.LoadSpecAsync` and the recovery-key lookup disposed a reader by hand and again at the end of its `await using`. For a data-source command's reader the first dispose returns the connection to the pool, so the second could act on a connection another call already had. Each reader is now disposed once, in a block. A new architecture test scans `src` for the pattern (and finds a planted one); the console test then passed 16 runs of 16.
 
+## Session 43 — F-8.4 preferences
+- **F-8.4 preferences**, built (not ticked: waits for the batch run). See PLAN for what's in it.
+  - The background agent can now run work with the session stopped (`RunWhileStoppedAsync`): changing ignore patterns or the proxy, and moving the folder, go through it.
+  - Transfers have two pauses: the user's own, and a preference's (battery, metered), which carries its reason. Resuming by hand doesn't override a preference that still applies.
+  - **Found by the tests:** a device whose sealed name doesn't open (tampered, or a test's random bytes) made the whole device list fail. It's now shown as "(name can't be read)".
+  - Mutation-checked: 15 of 15 caught, after one gap got a test (a change of only the proxy must restart the session). Two first-try mutants didn't compile or didn't change behaviour and were redone.
+

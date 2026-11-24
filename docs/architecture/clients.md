@@ -32,6 +32,12 @@ flowchart LR
   - **Tray / menu bar:** `TrayMenu` builds the menu from the same view models, and the icon follows the state (ok, busy, paused, offline, attention).
   - **Design system:** `Styles/Theme.axaml`, with light and dark colour tokens, type sizes, spacing and a few control classes. Screens use the tokens, never raw colours.
   - **Tests:** `DataSynx.Desktop.Tests` runs the real views headless against a fake agent through the real gRPC client, with a wire test against the agent's real local API.
+- **As built (F-8.4), preferences:** kept by the background agent in `settings.json` and set from the app as a whole.
+  - **Applied at once:** bandwidth limits; pausing on battery or a metered connection (checked every 30 seconds; the status carries the reason, and the user's own pause is kept apart from it).
+  - **Applied by restarting the session:** ignore patterns (on top of the built-in ones) and the proxy (`system`, `none`, or `manual` with an http(s) address).
+  - **Start at login:** `~/Library/LaunchAgents/com.datasynx.agent.plist` and `com.datasynx.app.plist` on macOS, `~/.config/autostart/com.datasynx.*.desktop` on Linux. The app starts with `--background`. Run at load, not kept alive, so quitting is respected.
+  - **Moving the folder:** syncing stops, the folder is renamed into place (the same disk only, so file identities and the state database stay valid), then syncing restarts there.
+  - **Devices:** names are opened and sealed on the device (D-50). This device can't revoke itself; it signs out.
 - **As built (F-6.5), shares in the agent (D-57):** `datasynx-agent shares | accept --share <id> [--name <folder>] | decline --share <id> | trust-keys --share <id>`, through the local API of the running agent.
   - **Accepting:** the granter's keys are checked against this device's pins and the grant against those keys. Then the share is placed in `Shared with me` (its name sealed under that folder's keys like any other) through the server's `AcceptShare`.
   - **Syncing (`ShareMounts`):** one more engine per mount, through the share, with its state in `shares/<share>.db` in the data folder. They are checked after every round of the user's own engine and every 30 seconds. A share that ended, changed role or moved stops or restarts its engine, and the user sees a notice in `status`.

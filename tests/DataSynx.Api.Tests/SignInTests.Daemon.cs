@@ -30,7 +30,19 @@ public sealed partial class SignInTests
         }
     }
 
-    private async Task<RunningDaemon> StartDaemonAsync(string? data = null, InMemorySecretStore? secrets = null)
+    /// <summary>A power state the test sets.</summary>
+    private sealed class FixedPower(PowerReading reading) : IPowerState
+    {
+        public PowerReading Reading { get; set; } = reading;
+
+        public bool BatterySupported => true;
+
+        public bool MeteredSupported => true;
+
+        public Task<PowerReading> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(Reading);
+    }
+
+    private async Task<RunningDaemon> StartDaemonAsync(string? data = null, InMemorySecretStore? secrets = null, IPowerState? power = null)
     {
         data ??= Path.Combine(Path.GetTempPath(), "dsx-daemon-" + Guid.NewGuid().ToString("N")[..8]);
         _cleanupDirectories.Add(data);
@@ -40,8 +52,13 @@ public sealed partial class SignInTests
         var daemon = new AgentDaemon(new AgentHostOptions(data, data) { DeviceName = "desktop", ServerHandler = _factory.Server.CreateHandler(), Ipc = address }, secrets ?? new InMemorySecretStore())
         {
             RetryDelay = TimeSpan.FromSeconds(1),
+            PowerCheckInterval = TimeSpan.FromMilliseconds(200),
         };
         daemon.Onboarding.Kdf = DataSynx.Core.Crypto.Argon2idParameters.Minimum;
+        daemon.Preferences = new AgentPreferences(data, daemon.Supervisor, daemon.RunWhileStoppedAsync, power ?? new FixedPower(new PowerReading(false, false)), new LoginItems(Path.Combine(data, "home")))
+        {
+            AgentCommand = () => ["/opt/datasynx/datasynx-agent"],
+        };
         var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         daemon.Listening += (_, _) => listening.TrySetResult();
         var stop = new CancellationTokenSource();

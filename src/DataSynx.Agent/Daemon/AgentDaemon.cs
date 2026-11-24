@@ -34,6 +34,85 @@ public sealed partial class AgentDaemon
         Onboarding = new Onboarding(options.DataDirectory, Sessions, host.Channel, options.Time);
         Supervisor = new AgentSupervisor { Onboarding = Onboarding };
         Onboarding.Supervisor = Supervisor;
+        Preferences = new AgentPreferences(options.DataDirectory, Supervisor, RunWhileStoppedAsync, new OsPowerState(), LoginItems.ForCurrentUser());
+        Supervisor.Preferences = Preferences;
+    }
+
+    /// <summary>The preferences (F-8.4). Replace before <see cref="RunAsync"/> to use a fake power state or login folder.</summary>
+    public AgentPreferences Preferences
+    {
+        get;
+        set
+        {
+            field = value ?? throw new ArgumentNullException(nameof(value));
+            Supervisor.Preferences = value;
+        }
+    }
+
+    /// <summary>How often the power preferences are checked.</summary>
+    public TimeSpan PowerCheckInterval { get; init; } = TimeSpan.FromSeconds(30);
+
+    private readonly Lock _gate = new();
+    private readonly Queue<(Func<Task> Action, TaskCompletionSource Done)> _stopped = new();
+    private CancellationTokenSource? _session;
+
+    /// <summary>
+    /// Runs <paramref name="action"/> with the sync session stopped (stopping it if it's running), then lets the session
+    /// start again with whatever the settings say then.
+    /// </summary>
+    public Task RunWhileStoppedAsync(Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            _stopped.Enqueue((action, done));
+            _session?.Cancel();
+        }
+
+        Supervisor.Changed(); // wakes the loop if it's waiting
+        return done.Task;
+    }
+
+    private async Task RunStoppedWorkAsync()
+    {
+        while (true)
+        {
+            (Func<Task> Action, TaskCompletionSource Done) work;
+            lock (_gate)
+            {
+                if (!_stopped.TryDequeue(out work))
+                {
+                    return;
+                }
+            }
+
+            try
+            {
+                await work.Action().ConfigureAwait(false);
+                work.Done.TrySetResult();
+            }
+            catch (Exception e)
+            {
+                work.Done.TrySetException(e);
+            }
+        }
+    }
+
+    private async Task PowerLoopAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Preferences.ApplyPowerAsync(cancellationToken).ConfigureAwait(false);
+                await Task.WhenAny(Task.Delay(PowerCheckInterval, _options.Time, cancellationToken), Supervisor.NextChangeAsync(cancellationToken)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+        }
     }
 
     /// <summary>The session store.</summary>
@@ -64,9 +143,57 @@ public sealed partial class AgentDaemon
         using var held = HoldLock();
         await using var ipc = await IpcEndpoint.StartAsync(_options.Ipc ?? IpcAddress.ForCurrentUser(_options.DataDirectory), Supervisor, cancellationToken).ConfigureAwait(false);
         Listening?.Invoke(this, ipc);
+        RefreshLoginItems();
+        using var power = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var powerLoop = PowerLoopAsync(power.Token);
+        try
+        {
+            await ServeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await power.CancelAsync().ConfigureAwait(false);
+            await Quietly(powerLoop).ConfigureAwait(false);
+            lock (_gate)
+            {
+                foreach (var (_, done) in _stopped)
+                {
+                    done.TrySetCanceled(cancellationToken);
+                }
+
+                _stopped.Clear();
+            }
+        }
+    }
+
+    /// <summary>Keeps the login items pointing at this agent (its path may have changed with an update).</summary>
+    private void RefreshLoginItems()
+    {
+        var settings = AgentSettings.Load(_options.DataDirectory);
+        if (!settings.StartAtLogin || OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            Preferences.LoginItems.Apply(true, Preferences.AgentCommand(), _options.DataDirectory, settings.AppPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            if (_log is not null)
+            {
+                LogLoginItems(_log, e);
+            }
+        }
+    }
+
+    private async Task ServeAsync(CancellationToken cancellationToken)
+    {
         while (!cancellationToken.IsCancellationRequested)
         {
             var change = Supervisor.NextChangeAsync(cancellationToken);
+            await RunStoppedWorkAsync().ConfigureAwait(false);
             var settings = AgentSettings.Load(_options.DataDirectory);
             if (!SignedIn() || settings.Folder is not { } folder)
             {
@@ -74,15 +201,39 @@ public sealed partial class AgentDaemon
                 continue;
             }
 
+            using var session = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            lock (_gate)
+            {
+                _session = session;
+                if (_stopped.Count > 0)
+                {
+                    _session = null;
+                    continue; // work waiting for a stopped session: do it first
+                }
+            }
+
             try
             {
-                var host = new AgentHost(_options with { SyncRoot = folder, Supervisor = Supervisor, WaitForStart = !settings.SelectionDone }, _secrets, _logging);
-                await host.RunAsync(cancellationToken).ConfigureAwait(false);
-                Supervisor.Changed(); // back to signed out (or stopping)
+                var host = new AgentHost(_options with
+                {
+                    SyncRoot = folder,
+                    Supervisor = Supervisor,
+                    WaitForStart = !settings.SelectionDone,
+                    Network = NetworkSettings.Of(settings),
+                    Ignored = settings.IgnorePatterns,
+                    UploadLimit = settings.UploadLimit,
+                    DownloadLimit = settings.DownloadLimit,
+                }, _secrets, _logging);
+                await host.RunAsync(session.Token).ConfigureAwait(false);
+                Supervisor.Changed(); // back to signed out, stopped for a change, or stopping
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 return;
+            }
+            catch (OperationCanceledException) when (session.IsCancellationRequested)
+            {
+                Supervisor.Changed(); // stopped for a change: start again
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -99,6 +250,13 @@ public sealed partial class AgentDaemon
                 await Quietly(Task.WhenAny(Supervisor.NextChangeAsync(wait.Token), Task.Delay(RetryDelay, _options.Time, wait.Token))).ConfigureAwait(false);
                 await wait.CancelAsync().ConfigureAwait(false);
                 Supervisor.Problem = null;
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _session = null;
+                }
             }
         }
     }
@@ -125,6 +283,9 @@ public sealed partial class AgentDaemon
             // stopping
         }
     }
+
+    [LoggerMessage(EventId = 5202, Level = LogLevel.Warning, Message = "The login items couldn't be updated")]
+    private static partial void LogLoginItems(ILogger logger, Exception exception);
 
     [LoggerMessage(EventId = 5201, Level = LogLevel.Warning, Message = "The sync session stopped; trying again later")]
     private static partial void LogStopped(ILogger logger, Exception exception);

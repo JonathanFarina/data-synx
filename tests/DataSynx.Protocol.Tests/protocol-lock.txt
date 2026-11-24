@@ -11,6 +11,7 @@ enum datasynx.admin.v1.StoreProvider
 enum datasynx.agent.v1.ActivityKind
 enum datasynx.agent.v1.ConflictKind
 enum datasynx.agent.v1.OwnedShareStatus
+enum datasynx.agent.v1.ProxyMode
 enum datasynx.agent.v1.ReceivedShareStatus
 enum datasynx.agent.v1.SyncState
 enum datasynx.agent.v1.UnsyncableReason
@@ -356,6 +357,11 @@ field datasynx.admin.v1.UserUsageResponse 1 name=days type=datasynx.admin.v1.Usa
 field datasynx.agent.v1.AcceptShareRequest 1 name=share_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.AcceptShareRequest 2 name=name type=string label=singular oneof=-
 field datasynx.agent.v1.AcceptShareResponse 1 name=mount_path type=string label=singular oneof=-
+field datasynx.agent.v1.AccountDevice 1 name=device_id type=bytes label=singular oneof=-
+field datasynx.agent.v1.AccountDevice 2 name=name type=string label=singular oneof=-
+field datasynx.agent.v1.AccountDevice 3 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.agent.v1.AccountDevice 4 name=last_seen_unix_seconds type=int64 label=singular oneof=-
+field datasynx.agent.v1.AccountDevice 5 name=current type=bool label=singular oneof=-
 field datasynx.agent.v1.Activity 1 name=path type=string label=singular oneof=-
 field datasynx.agent.v1.Activity 2 name=kind type=datasynx.agent.v1.ActivityKind label=singular oneof=-
 field datasynx.agent.v1.Activity 3 name=unix_ms type=int64 label=singular oneof=-
@@ -364,6 +370,7 @@ field datasynx.agent.v1.AgentStatus 10 name=sync_root type=string label=singular
 field datasynx.agent.v1.AgentStatus 11 name=mounts type=datasynx.agent.v1.MountStatus label=repeated oneof=-
 field datasynx.agent.v1.AgentStatus 12 name=notices type=string label=repeated oneof=-
 field datasynx.agent.v1.AgentStatus 13 name=bytes_pending type=uint64 label=singular oneof=-
+field datasynx.agent.v1.AgentStatus 14 name=paused_reason type=string label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 2 name=files_pending type=uint32 label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 3 name=upload_bytes_per_second type=uint64 label=singular oneof=-
 field datasynx.agent.v1.AgentStatus 4 name=download_bytes_per_second type=uint64 label=singular oneof=-
@@ -392,6 +399,7 @@ field datasynx.agent.v1.DismissConflictRequest 2 name=forget type=bool label=sin
 field datasynx.agent.v1.ExcludedFolder 1 name=node_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.ExcludedFolder 2 name=path type=string label=singular oneof=-
 field datasynx.agent.v1.GetSelectiveSyncResponse 1 name=excluded type=datasynx.agent.v1.ExcludedFolder label=repeated oneof=-
+field datasynx.agent.v1.ListAccountDevicesResponse 1 name=devices type=datasynx.agent.v1.AccountDevice label=repeated oneof=-
 field datasynx.agent.v1.ListActivityRequest 1 name=limit type=uint32 label=singular oneof=-
 field datasynx.agent.v1.ListActivityResponse 1 name=activity type=datasynx.agent.v1.Activity label=repeated oneof=-
 field datasynx.agent.v1.ListConflictsResponse 1 name=conflicts type=datasynx.agent.v1.Conflict label=repeated oneof=-
@@ -407,6 +415,8 @@ field datasynx.agent.v1.MountStatus 1 name=path type=string label=singular oneof
 field datasynx.agent.v1.MountStatus 2 name=owner_email type=string label=singular oneof=-
 field datasynx.agent.v1.MountStatus 3 name=read_only type=bool label=singular oneof=-
 field datasynx.agent.v1.MountStatus 4 name=state type=string label=singular oneof=-
+field datasynx.agent.v1.MoveFolderRequest 1 name=path type=string label=singular oneof=-
+field datasynx.agent.v1.MoveFolderResponse 1 name=path type=string label=singular oneof=-
 field datasynx.agent.v1.OwnedShare 1 name=share_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.OwnedShare 2 name=path type=string label=singular oneof=-
 field datasynx.agent.v1.OwnedShare 3 name=recipient_email type=string label=singular oneof=-
@@ -415,6 +425,17 @@ field datasynx.agent.v1.OwnedShare 5 name=can_reshare type=bool label=singular o
 field datasynx.agent.v1.OwnedShare 6 name=status type=datasynx.agent.v1.OwnedShareStatus label=singular oneof=-
 field datasynx.agent.v1.OwnedShare 7 name=expires_unix_seconds type=int64 label=singular oneof=-
 field datasynx.agent.v1.OwnedShare 8 name=by_me type=bool label=singular oneof=-
+field datasynx.agent.v1.Preferences 1 name=upload_limit_bytes_per_second type=uint64 label=singular oneof=-
+field datasynx.agent.v1.Preferences 10 name=battery_supported type=bool label=singular oneof=-
+field datasynx.agent.v1.Preferences 11 name=metered_supported type=bool label=singular oneof=-
+field datasynx.agent.v1.Preferences 2 name=download_limit_bytes_per_second type=uint64 label=singular oneof=-
+field datasynx.agent.v1.Preferences 3 name=pause_on_battery type=bool label=singular oneof=-
+field datasynx.agent.v1.Preferences 4 name=pause_on_metered type=bool label=singular oneof=-
+field datasynx.agent.v1.Preferences 5 name=start_at_login type=bool label=singular oneof=-
+field datasynx.agent.v1.Preferences 6 name=ignore_patterns type=string label=repeated oneof=-
+field datasynx.agent.v1.Preferences 7 name=proxy_mode type=datasynx.agent.v1.ProxyMode label=singular oneof=-
+field datasynx.agent.v1.Preferences 8 name=proxy_url type=string label=singular oneof=-
+field datasynx.agent.v1.Preferences 9 name=app_path type=string label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 1 name=share_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 10 name=safety_number type=string label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 11 name=keys_changed type=bool label=singular oneof=-
@@ -433,8 +454,11 @@ field datasynx.agent.v1.RemoteFolder 1 name=node_id type=bytes label=singular on
 field datasynx.agent.v1.RemoteFolder 2 name=name type=string label=singular oneof=-
 field datasynx.agent.v1.RemoteFolder 3 name=excluded type=bool label=singular oneof=-
 field datasynx.agent.v1.RemoteFolder 4 name=has_folders type=bool label=singular oneof=-
+field datasynx.agent.v1.RenameAccountDeviceRequest 1 name=device_id type=bytes label=singular oneof=-
+field datasynx.agent.v1.RenameAccountDeviceRequest 2 name=name type=string label=singular oneof=-
 field datasynx.agent.v1.RestoreLocalTrashRequest 1 name=id type=string label=singular oneof=-
 field datasynx.agent.v1.RestoreLocalTrashResponse 1 name=restored type=bool label=singular oneof=-
+field datasynx.agent.v1.RevokeAccountDeviceRequest 1 name=device_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.RevokeShareRequest 1 name=share_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.RevokeShareResponse 1 name=rekeyed type=bool label=singular oneof=-
 field datasynx.agent.v1.RevokeShareResponse 2 name=renewed type=uint32 label=singular oneof=-
@@ -933,6 +957,7 @@ message datasynx.admin.v1.UserUsageRequest
 message datasynx.admin.v1.UserUsageResponse
 message datasynx.agent.v1.AcceptShareRequest
 message datasynx.agent.v1.AcceptShareResponse
+message datasynx.agent.v1.AccountDevice
 message datasynx.agent.v1.Activity
 message datasynx.agent.v1.AgentStatus
 message datasynx.agent.v1.ChooseFolderRequest
@@ -948,10 +973,13 @@ message datasynx.agent.v1.DeclineShareResponse
 message datasynx.agent.v1.DismissConflictRequest
 message datasynx.agent.v1.DismissConflictResponse
 message datasynx.agent.v1.ExcludedFolder
+message datasynx.agent.v1.GetPreferencesRequest
 message datasynx.agent.v1.GetSelectiveSyncRequest
 message datasynx.agent.v1.GetSelectiveSyncResponse
 message datasynx.agent.v1.GetSetupRequest
 message datasynx.agent.v1.GetStatusRequest
+message datasynx.agent.v1.ListAccountDevicesRequest
+message datasynx.agent.v1.ListAccountDevicesResponse
 message datasynx.agent.v1.ListActivityRequest
 message datasynx.agent.v1.ListActivityResponse
 message datasynx.agent.v1.ListConflictsRequest
@@ -968,16 +996,23 @@ message datasynx.agent.v1.ListUnsyncableRequest
 message datasynx.agent.v1.ListUnsyncableResponse
 message datasynx.agent.v1.MassDeletePending
 message datasynx.agent.v1.MountStatus
+message datasynx.agent.v1.MoveFolderRequest
+message datasynx.agent.v1.MoveFolderResponse
 message datasynx.agent.v1.OwnedShare
 message datasynx.agent.v1.PauseRequest
 message datasynx.agent.v1.PauseResponse
+message datasynx.agent.v1.Preferences
 message datasynx.agent.v1.ReceivedShare
 message datasynx.agent.v1.RecoveryWord
 message datasynx.agent.v1.RemoteFolder
+message datasynx.agent.v1.RenameAccountDeviceRequest
+message datasynx.agent.v1.RenameAccountDeviceResponse
 message datasynx.agent.v1.RestoreLocalTrashRequest
 message datasynx.agent.v1.RestoreLocalTrashResponse
 message datasynx.agent.v1.ResumeRequest
 message datasynx.agent.v1.ResumeResponse
+message datasynx.agent.v1.RevokeAccountDeviceRequest
+message datasynx.agent.v1.RevokeAccountDeviceResponse
 message datasynx.agent.v1.RevokeShareRequest
 message datasynx.agent.v1.RevokeShareResponse
 message datasynx.agent.v1.SetBandwidthLimitsRequest
@@ -1184,9 +1219,11 @@ rpc datasynx.agent.v1.AgentService.ConfirmMassDelete in=datasynx.agent.v1.Confir
 rpc datasynx.agent.v1.AgentService.ConfirmRecoveryKey in=datasynx.agent.v1.ConfirmRecoveryKeyRequest out=datasynx.agent.v1.ConfirmRecoveryKeyResponse stream=none
 rpc datasynx.agent.v1.AgentService.DeclineShare in=datasynx.agent.v1.DeclineShareRequest out=datasynx.agent.v1.DeclineShareResponse stream=none
 rpc datasynx.agent.v1.AgentService.DismissConflict in=datasynx.agent.v1.DismissConflictRequest out=datasynx.agent.v1.DismissConflictResponse stream=none
+rpc datasynx.agent.v1.AgentService.GetPreferences in=datasynx.agent.v1.GetPreferencesRequest out=datasynx.agent.v1.Preferences stream=none
 rpc datasynx.agent.v1.AgentService.GetSelectiveSync in=datasynx.agent.v1.GetSelectiveSyncRequest out=datasynx.agent.v1.GetSelectiveSyncResponse stream=none
 rpc datasynx.agent.v1.AgentService.GetSetup in=datasynx.agent.v1.GetSetupRequest out=datasynx.agent.v1.Setup stream=none
 rpc datasynx.agent.v1.AgentService.GetStatus in=datasynx.agent.v1.GetStatusRequest out=datasynx.agent.v1.AgentStatus stream=none
+rpc datasynx.agent.v1.AgentService.ListAccountDevices in=datasynx.agent.v1.ListAccountDevicesRequest out=datasynx.agent.v1.ListAccountDevicesResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListActivity in=datasynx.agent.v1.ListActivityRequest out=datasynx.agent.v1.ListActivityResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListConflicts in=datasynx.agent.v1.ListConflictsRequest out=datasynx.agent.v1.ListConflictsResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListLocalTrash in=datasynx.agent.v1.ListLocalTrashRequest out=datasynx.agent.v1.ListLocalTrashResponse stream=none
@@ -1194,12 +1231,16 @@ rpc datasynx.agent.v1.AgentService.ListOwnedShares in=datasynx.agent.v1.ListOwne
 rpc datasynx.agent.v1.AgentService.ListRemoteFolders in=datasynx.agent.v1.ListRemoteFoldersRequest out=datasynx.agent.v1.ListRemoteFoldersResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListShares in=datasynx.agent.v1.ListSharesRequest out=datasynx.agent.v1.ListSharesResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListUnsyncable in=datasynx.agent.v1.ListUnsyncableRequest out=datasynx.agent.v1.ListUnsyncableResponse stream=none
+rpc datasynx.agent.v1.AgentService.MoveFolder in=datasynx.agent.v1.MoveFolderRequest out=datasynx.agent.v1.MoveFolderResponse stream=none
 rpc datasynx.agent.v1.AgentService.Pause in=datasynx.agent.v1.PauseRequest out=datasynx.agent.v1.PauseResponse stream=none
+rpc datasynx.agent.v1.AgentService.RenameAccountDevice in=datasynx.agent.v1.RenameAccountDeviceRequest out=datasynx.agent.v1.RenameAccountDeviceResponse stream=none
 rpc datasynx.agent.v1.AgentService.RestoreLocalTrash in=datasynx.agent.v1.RestoreLocalTrashRequest out=datasynx.agent.v1.RestoreLocalTrashResponse stream=none
 rpc datasynx.agent.v1.AgentService.Resume in=datasynx.agent.v1.ResumeRequest out=datasynx.agent.v1.ResumeResponse stream=none
+rpc datasynx.agent.v1.AgentService.RevokeAccountDevice in=datasynx.agent.v1.RevokeAccountDeviceRequest out=datasynx.agent.v1.RevokeAccountDeviceResponse stream=none
 rpc datasynx.agent.v1.AgentService.RevokeShare in=datasynx.agent.v1.RevokeShareRequest out=datasynx.agent.v1.RevokeShareResponse stream=none
 rpc datasynx.agent.v1.AgentService.SetBandwidthLimits in=datasynx.agent.v1.SetBandwidthLimitsRequest out=datasynx.agent.v1.SetBandwidthLimitsResponse stream=none
 rpc datasynx.agent.v1.AgentService.SetExcluded in=datasynx.agent.v1.SetExcludedRequest out=datasynx.agent.v1.SetExcludedResponse stream=none
+rpc datasynx.agent.v1.AgentService.SetPreferences in=datasynx.agent.v1.Preferences out=datasynx.agent.v1.Preferences stream=none
 rpc datasynx.agent.v1.AgentService.ShareFolder in=datasynx.agent.v1.ShareFolderRequest out=datasynx.agent.v1.ShareFolderResponse stream=none
 rpc datasynx.agent.v1.AgentService.SignIn in=datasynx.agent.v1.SignInRequest out=datasynx.agent.v1.SignInResponse stream=none
 rpc datasynx.agent.v1.AgentService.SignOut in=datasynx.agent.v1.SignOutRequest out=datasynx.agent.v1.SignOutResponse stream=none
@@ -1308,6 +1349,10 @@ value datasynx.agent.v1.OwnedShareStatus 1 name=OWNED_SHARE_STATUS_INVITED
 value datasynx.agent.v1.OwnedShareStatus 2 name=OWNED_SHARE_STATUS_PENDING
 value datasynx.agent.v1.OwnedShareStatus 3 name=OWNED_SHARE_STATUS_ACTIVE
 value datasynx.agent.v1.OwnedShareStatus 4 name=OWNED_SHARE_STATUS_ENDED
+value datasynx.agent.v1.ProxyMode 0 name=PROXY_MODE_UNSPECIFIED
+value datasynx.agent.v1.ProxyMode 1 name=PROXY_MODE_SYSTEM
+value datasynx.agent.v1.ProxyMode 2 name=PROXY_MODE_NONE
+value datasynx.agent.v1.ProxyMode 3 name=PROXY_MODE_MANUAL
 value datasynx.agent.v1.ReceivedShareStatus 0 name=RECEIVED_SHARE_STATUS_UNSPECIFIED
 value datasynx.agent.v1.ReceivedShareStatus 1 name=RECEIVED_SHARE_STATUS_PENDING
 value datasynx.agent.v1.ReceivedShareStatus 2 name=RECEIVED_SHARE_STATUS_ACTIVE

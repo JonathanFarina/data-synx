@@ -45,6 +45,18 @@ public sealed record AgentHostOptions(string DataDirectory, string SyncRoot)
 
     /// <summary>Wait for <c>StartSync</c> before syncing (the initial selective sync hasn't been done).</summary>
     public bool WaitForStart { get; init; }
+
+    /// <summary>How to reach the server (proxy settings, F-8.4). Ignored with <see cref="ServerHandler"/>.</summary>
+    public Daemon.NetworkSettings Network { get; init; } = Daemon.NetworkSettings.System;
+
+    /// <summary>Names never synced, on top of the built-in ones (F-8.4).</summary>
+    public IReadOnlyCollection<string>? Ignored { get; init; }
+
+    /// <summary>Upload limit in bytes per second (0: none) to start with.</summary>
+    public long UploadLimit { get; init; }
+
+    /// <summary>Download limit in bytes per second (0: none) to start with.</summary>
+    public long DownloadLimit { get; init; }
 }
 
 /// <summary>
@@ -63,7 +75,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
     /// <summary>A channel to <paramref name="server"/> through the configured handler.</summary>
     public GrpcChannel Channel(Uri server) => GrpcChannel.ForAddress(server, new GrpcChannelOptions
     {
-        HttpHandler = options.ServerHandler ?? new SocketsHttpHandler { EnableMultipleHttp2Connections = true },
+        HttpHandler = options.ServerHandler ?? options.Network.Handler(),
         DisposeHttpClient = options.ServerHandler is null,
     });
 
@@ -99,12 +111,12 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         using var state = SyncStateDb.Open(Path.Combine(options.DataDirectory, $"state-{session.AccountId:N}.db"), session.AccountId); // one per account
         var gate = new Lock();
         var scheduler = new TransferScheduler(new SchedulerOptions());
-        var uploadLimit = new BandwidthLimiter(0, options.Time);
-        var downloadLimit = new BandwidthLimiter(0, options.Time);
+        var uploadLimit = new BandwidthLimiter(Math.Max(options.UploadLimit, 0), options.Time);
+        var downloadLimit = new BandwidthLimiter(Math.Max(options.DownloadLimit, 0), options.Time);
         var trash = new LocalTrash(options.SyncRoot, options.Time);
         var control = new AgentControl(state, gate, scheduler, trash, uploadLimit, downloadLimit, session.KeyMaterial.RootFolderId);
         Control = control;
-        using var http = new HttpClient(options.ServerHandler ?? new SocketsHttpHandler(), disposeHandler: options.ServerHandler is null);
+        using var http = new HttpClient(options.ServerHandler ?? options.Network.Handler(), disposeHandler: options.ServerHandler is null);
         var tickets = new TicketExecutor(http, options.Time, new TicketExecutorOptions { OnCongestion = scheduler.ReportCongestion });
         var transfer = new TransferService.TransferServiceClient(channel);
         var ns = new NamespaceService.NamespaceServiceClient(channel);
@@ -121,6 +133,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         {
             Time = options.Time,
             AccountEmail = session.Email,
+            Ignored = options.Ignored,
             AfterRound = () => mounts?.Wake(),
             Authors = new GrantAuthors(account.AccountId, account.Material.IdentitySigningPublicKey, account.AccountId, async ct =>
                 [.. (await directory.OwnedAsync(ct).ConfigureAwait(false)).Where(s => s.Grant is not null).Select(s => (s.Grant.Grant.ToByteArray(), s.Grant.Signature.ToByteArray()))],
@@ -135,6 +148,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         };
         await using var mountsScope = mounts;
         control.Shares = new ShareActions(account, directory, engine, mounts, options.Time);
+        control.Devices = new DeviceActions(new DeviceService.DeviceServiceClient(channel), account, tokens.Header);
         control.Refresh = engine.RefreshRemoteAsync;
         if (!options.WaitForStart)
         {

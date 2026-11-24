@@ -71,7 +71,7 @@ public sealed partial class WordCheck(int position) : ObservableObject
 /// words checked, then the email confirmed), choose the folder, choose what to sync, start. Every step is a call to the
 /// background agent, which makes and keeps the keys; this only shows and asks.
 /// </summary>
-public sealed partial class OnboardingViewModel : ViewModelBase
+public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
 {
     private readonly AgentService.AgentServiceClient _agent;
     private readonly IFolderPicker _picker;
@@ -447,7 +447,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     }
 
     /// <summary>The agent starts the session just after the folder is chosen: wait for it (up to 30 seconds).</summary>
-    internal async Task<IReadOnlyList<RemoteFolder>> ListWhenReadyAsync(ByteString parent)
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<RemoteFolder>> ListWhenReadyAsync(ByteString parent)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -473,7 +474,8 @@ public sealed partial class OnboardingViewModel : ViewModelBase
         }
     }
 
-    internal Task<bool> RunCallAsync(Func<Task> call) => RunAsync(call);
+    /// <inheritdoc />
+    public Task<bool> RunCallAsync(Func<Task> work) => RunAsync(work);
 
     private static int[] RandomPositions(int count, int of)
     {
@@ -483,15 +485,26 @@ public sealed partial class OnboardingViewModel : ViewModelBase
     }
 }
 
+/// <summary>A screen with a tree of the account's folders (onboarding, preferences).</summary>
+public interface IFolderTreeHost
+{
+    /// <summary>Runs a call to the agent, showing its error on the screen; whether it worked.</summary>
+    Task<bool> RunCallAsync(Func<Task> work);
+
+    /// <summary>The folders in <paramref name="parent"/> (empty: the top), waiting for the session if it's starting.</summary>
+    Task<IReadOnlyList<RemoteFolder>> ListWhenReadyAsync(ByteString parent);
+}
+
 /// <summary>A folder in the account, with whether it syncs to this device (excluded folders stay on the server only).</summary>
 public sealed partial class RemoteFolderItem : ObservableObject
 {
     private readonly AgentService.AgentServiceClient _agent;
-    private readonly OnboardingViewModel _owner;
+    private readonly IFolderTreeHost _owner;
     private bool _loaded;
     private bool _applying;
 
-    internal RemoteFolderItem(AgentService.AgentServiceClient agent, RemoteFolder folder, OnboardingViewModel owner)
+    /// <summary>A folder shown in the tree of <paramref name="owner"/>.</summary>
+    public RemoteFolderItem(AgentService.AgentServiceClient agent, RemoteFolder folder, IFolderTreeHost owner)
     {
         _agent = agent;
         _owner = owner;

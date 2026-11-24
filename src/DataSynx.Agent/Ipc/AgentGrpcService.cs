@@ -298,4 +298,55 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
         response.Activity.AddRange(Control().RecentActivity((int)Math.Min(request.Limit, AgentControl.ActivityKept)));
         return Task.FromResult(response);
     }
+
+    private Daemon.AgentPreferences Preferences() =>
+        supervisor.Preferences ?? throw new RpcException(new Status(StatusCode.Unimplemented, "Run the agent with 'serve' for preferences from the app."));
+
+    private Session.DeviceActions Devices() =>
+        Control().Devices ?? throw new RpcException(new Status(StatusCode.Unavailable, "The agent is still starting. Try again in a moment."));
+
+    /// <inheritdoc />
+    public override Task<Preferences> GetPreferences(GetPreferencesRequest request, ServerCallContext context) => Task.FromResult(Preferences().Get());
+
+    /// <inheritdoc />
+    public override Task<Preferences> SetPreferences(Preferences request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Preferences().SetAsync(request, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override async Task<MoveFolderResponse> MoveFolder(MoveFolderRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return new MoveFolderResponse { Path = await Preferences().MoveFolderAsync(request.Path, context.CancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc />
+    public override async Task<ListAccountDevicesResponse> ListAccountDevices(ListAccountDevicesRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var response = new ListAccountDevicesResponse();
+        response.Devices.AddRange(await Devices().ListAsync(context.CancellationToken).ConfigureAwait(false));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<RenameAccountDeviceResponse> RenameAccountDevice(RenameAccountDeviceRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Devices().RenameAsync(ShareId(request.DeviceId), request.Name, context.CancellationToken).ConfigureAwait(false);
+        return new RenameAccountDeviceResponse();
+    }
+
+    /// <inheritdoc />
+    public override async Task<RevokeAccountDeviceResponse> RevokeAccountDevice(RevokeAccountDeviceRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Devices().RevokeAsync(ShareId(request.DeviceId), context.CancellationToken).ConfigureAwait(false);
+        return new RevokeAccountDeviceResponse();
+    }
 }

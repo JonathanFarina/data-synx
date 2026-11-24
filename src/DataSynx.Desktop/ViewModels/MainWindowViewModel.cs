@@ -74,6 +74,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     private async Task ShowOnboardingAsync()
     {
         StopWatching();
+        StatusPage = null;
         var onboarding = new OnboardingViewModel(_agent, _picker, _positions);
         onboarding.Completed += (_, _) => ShowStatus();
         Page = onboarding;
@@ -84,16 +85,47 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     {
         StopWatching();
         var status = new StatusViewModel(_agent) { Time = Clock, OpenPath = OpenPath };
+        status.ShowPreferences = OpenPreferencesAsync;
         status.SignedOut += async (_, _) =>
         {
-            if (Page == status)
+            if (StatusPage == status && Page is not OnboardingViewModel)
             {
                 await ShowOnboardingAsync();
             }
         };
+        StatusPage = status;
         Page = status;
         _watch = new CancellationTokenSource();
         Watching = status.WatchAsync(_watch.Token);
+    }
+
+    /// <summary>This app's executable (started at login with the agent).</summary>
+    public string? AppPath { get; init; } = Environment.ProcessPath;
+
+    /// <summary>The status while signed in and syncing (also while preferences are open); null otherwise.</summary>
+    [ObservableProperty]
+    public partial StatusViewModel? StatusPage { get; private set; }
+
+    /// <summary>Opens preferences (from the status page or the tray).</summary>
+    [RelayCommand]
+    public async Task OpenPreferencesAsync()
+    {
+        if (Page is PreferencesViewModel or OnboardingViewModel or null)
+        {
+            return;
+        }
+
+        var preferences = new PreferencesViewModel(_agent, _picker, AppPath) { Time = Clock };
+        preferences.Closed += (_, _) =>
+        {
+            if (Page == preferences)
+            {
+                Page = StatusPage;
+            }
+        };
+        preferences.SignedOut += async (_, _) => await ShowOnboardingAsync();
+        Page = preferences;
+        await preferences.LoadAsync();
     }
 
     private void StopWatching()

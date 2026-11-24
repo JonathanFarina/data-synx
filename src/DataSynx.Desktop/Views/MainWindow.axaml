@@ -15,6 +15,9 @@
         <DataTemplate DataType="vm:StatusViewModel">
           <v:StatusView />
         </DataTemplate>
+        <DataTemplate DataType="vm:PreferencesViewModel">
+          <v:PreferencesView />
+        </DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
     <StackPanel Name="Connecting" IsVisible="{Binding Connecting}" Margin="{StaticResource DsxPagePadding}" Spacing="{StaticResource DsxGap}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">

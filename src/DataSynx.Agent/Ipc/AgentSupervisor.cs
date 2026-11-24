@@ -32,6 +32,9 @@ public sealed class AgentSupervisor
     /// <summary>The onboarding calls (the background agent only).</summary>
     public Daemon.Onboarding? Onboarding { get; init; }
 
+    /// <summary>The preferences (the background agent only).</summary>
+    public Daemon.AgentPreferences? Preferences { get; set; }
+
     /// <summary>The sync session starts serving.</summary>
     public void Attach(AgentControl control)
     {

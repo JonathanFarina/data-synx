@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DataSynx.Desktop.ViewModels"
+             xmlns:v="using:DataSynx.Desktop.Views"
+             x:Class="DataSynx.Desktop.Views.PreferencesView"
+             x:DataType="vm:PreferencesViewModel">
+  <DockPanel Margin="{StaticResource DsxPagePadding}">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+      <TextBlock Classes="title" Text="Preferences" />
+      <Button Name="CloseButton" Grid.Column="1" Classes="secondary" Content="Done" Command="{Binding CloseCommand}" />
+    </Grid>
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
+      <Border Classes="error" IsVisible="{Binding HasError}">
+        <TextBlock Name="ErrorText" Text="{Binding Error}" />
+      </Border>
+      <TextBlock Name="SavedText" Classes="muted" Text="{Binding Saved}" IsVisible="{Binding Saved, Converter={x:Static v:Converters.NotEmpty}}" />
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+    </StackPanel>
+    <TabControl Name="Tabs">
+      <TabItem Header="General">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,12,0,0">
+            <CheckBox Name="StartAtLogin" Content="Start DataSynx when I log in" IsChecked="{Binding StartAtLogin}" />
+            <CheckBox Name="PauseOnBattery" Content="Pause syncing while on battery power" IsChecked="{Binding PauseOnBattery}" IsEnabled="{Binding BatterySupported}" />
+            <CheckBox Name="PauseOnMetered" Content="Pause syncing on a metered connection" IsChecked="{Binding PauseOnMetered}" IsEnabled="{Binding MeteredSupported}" />
+            <TextBlock Classes="muted small" Text="This computer can't tell when its connection is metered yet." IsVisible="{Binding !MeteredSupported}" />
+            <Button Name="SaveGeneral" Classes="primary" Content="Save" Command="{Binding SaveCommand}" Margin="0,8,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Account">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,12,0,0">
+            <TextBlock Classes="heading" Text="{Binding AccountEmail}" />
+            <TextBlock Classes="label" Text="Devices" />
+            <ItemsControl Name="Devices" ItemsSource="{Binding Devices}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DeviceItem">
+                  <Border Classes="card" Margin="0,4">
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Text="{Binding NewName}" />
+                        <Button Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Rename" Command="{Binding RenameCommand}" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="muted small" Text="{Binding Seen}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="secondary" Content="{Binding RevokeLabel}" Command="{Binding RevokeCommand}" IsVisible="{Binding Other}" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted small" Text="Revoking a device stops it syncing at once; it needs approving again to come back." />
+            <Button Name="PrefsSignOut" Classes="secondary" Content="Sign out of this computer" Command="{Binding SignOutCommand}" Margin="0,8,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Sync">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,12,0,0">
+            <TextBlock Classes="label" Text="DataSynx folder" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Name="FolderPath" Text="{Binding Folder}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <Button Name="MoveFolder" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Move…" Command="{Binding MoveFolderCommand}" />
+            </Grid>
+            <TextBlock Classes="label" Text="Folders on this computer" />
+            <TextBlock Classes="muted small" Text="Unticked folders stay in your account but aren't kept on this computer." />
+            <Border Classes="card" MinHeight="100">
+              <TreeView Name="RemoteFolders" ItemsSource="{Binding RemoteFolders}">
+                <TreeView.Styles>
+                  <Style Selector="TreeViewItem" x:DataType="vm:RemoteFolderItem">
+                    <Setter Property="IsExpanded" Value="{Binding Expanded, Mode=TwoWay}" />
+                  </Style>
+                </TreeView.Styles>
+                <TreeView.ItemTemplate>
+                  <TreeDataTemplate x:DataType="vm:RemoteFolderItem" ItemsSource="{Binding Children}">
+                    <CheckBox Content="{Binding Name}" IsChecked="{Binding Included}" />
+                  </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+              </TreeView>
+            </Border>
+            <TextBlock Classes="label" Text="Never sync these names" />
+            <TextBox Name="IgnorePatterns" Text="{Binding IgnorePatterns}" AcceptsReturn="True" MinHeight="80" Watermark="One per line, like *.log or node_modules" />
+            <Button Name="SaveSync" Classes="primary" Content="Save" Command="{Binding SaveCommand}" Margin="0,8,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Network">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,12,0,0">
+            <TextBlock Classes="label" Text="Upload limit (KB/s)" />
+            <TextBox Name="UploadLimit" Text="{Binding UploadLimit}" Watermark="No limit" />
+            <TextBlock Classes="label" Text="Download limit (KB/s)" />
+            <TextBox Name="DownloadLimit" Text="{Binding DownloadLimit}" Watermark="No limit" />
+            <TextBlock Classes="label" Text="Proxy" />
+            <RadioButton Name="ProxySystem" GroupName="proxy" Content="Use the system's settings" IsChecked="{Binding ProxySystem}" />
+            <RadioButton Name="ProxyNone" GroupName="proxy" Content="No proxy" IsChecked="{Binding ProxyNone}" />
+            <RadioButton Name="ProxyManual" GroupName="proxy" Content="This proxy:" IsChecked="{Binding ProxyManual}" />
+            <TextBox Name="ProxyUrl" Text="{Binding ProxyUrl}" Watermark="http://proxy.example.com:8080" IsEnabled="{Binding ProxyManual}" />
+            <Button Name="SaveNetwork" Classes="primary" Content="Save" Command="{Binding SaveCommand}" Margin="0,8,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

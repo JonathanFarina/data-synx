@@ -45,6 +45,13 @@ service AgentService {
   rpc SignOut(SignOutRequest) returns (SignOutResponse);
   // The app's tray and activity (F-8.3).
   rpc ListActivity(ListActivityRequest) returns (ListActivityResponse);   // what synced lately, newest first
+  // Preferences (F-8.4).
+  rpc GetPreferences(GetPreferencesRequest) returns (Preferences);
+  rpc SetPreferences(Preferences) returns (Preferences);                  // the whole set; returns what was applied
+  rpc MoveFolder(MoveFolderRequest) returns (MoveFolderResponse);         // syncing stops, the folder moves, syncing restarts
+  rpc ListAccountDevices(ListAccountDevicesRequest) returns (ListAccountDevicesResponse);
+  rpc RenameAccountDevice(RenameAccountDeviceRequest) returns (RenameAccountDeviceResponse);
+  rpc RevokeAccountDevice(RevokeAccountDeviceRequest) returns (RevokeAccountDeviceResponse);   // another device (this one signs out instead)
 }
 
 enum SyncState {
@@ -76,6 +83,7 @@ message AgentStatus {
   repeated MountStatus mounts = 11;   // shares placed in this tree, each synced through its share (F-6.5)
   repeated string notices = 12;       // recent things the user should know (a viewer's edit kept as a copy, a share that ended…)
   uint64 bytes_pending = 13;          // the size of the files still to upload or download (for an estimate of time left)
+  string paused_reason = 14;          // with SYNC_STATE_PAUSED by a preference: why ("on battery power", "on a metered connection")
 }
 
 message MountStatus {
@@ -414,3 +422,62 @@ message ListActivityRequest {
 message ListActivityResponse {
   repeated Activity activity = 1;
 }
+
+enum ProxyMode {
+  PROXY_MODE_UNSPECIFIED = 0;   // as SYSTEM
+  PROXY_MODE_SYSTEM = 1;        // the OS's / environment's proxy settings
+  PROXY_MODE_NONE = 2;          // direct
+  PROXY_MODE_MANUAL = 3;        // proxy_url
+}
+
+message GetPreferencesRequest {}
+
+message Preferences {
+  uint64 upload_limit_bytes_per_second = 1;     // 0: no limit
+  uint64 download_limit_bytes_per_second = 2;   // 0: no limit
+  bool pause_on_battery = 3;
+  bool pause_on_metered = 4;
+  bool start_at_login = 5;
+  repeated string ignore_patterns = 6;          // names never synced: exact, or with * wildcards (on top of the built-in ones)
+  ProxyMode proxy_mode = 7;
+  string proxy_url = 8;                         // with PROXY_MODE_MANUAL: http://host:port
+  string app_path = 9;                          // set by the app: started at login too (with --background)
+  bool battery_supported = 10;                  // read-only: this device can tell when it's on battery
+  bool metered_supported = 11;                  // read-only: this device can tell when its connection is metered
+}
+
+message MoveFolderRequest {
+  string path = 1;   // full path; it mustn't exist yet (the folder is moved there, keeping its name only if the path says so)
+}
+
+message MoveFolderResponse {
+  string path = 1;
+}
+
+message AccountDevice {
+  bytes device_id = 1;
+  string name = 2;                   // decrypted here (the server only has it sealed)
+  int64 created_unix_seconds = 3;
+  int64 last_seen_unix_seconds = 4;  // 0 if never
+  bool current = 5;                  // this device
+}
+
+message ListAccountDevicesRequest {}
+
+message ListAccountDevicesResponse {
+  repeated AccountDevice devices = 1;   // live devices only
+}
+
+message RenameAccountDeviceRequest {
+  bytes device_id = 1;
+  string name = 2;
+}
+
+message RenameAccountDeviceResponse {}
+
+message RevokeAccountDeviceRequest {
+  bytes device_id = 1;
+}
+
+message RevokeAccountDeviceResponse {}
+

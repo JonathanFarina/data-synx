@@ -39,6 +39,7 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
                 if (scheduler.IsPaused && status.State is SyncState.UpToDate or SyncState.Syncing)
                 {
                     status.State = SyncState.Paused;
+                    status.PausedReason = _userPaused ? string.Empty : _autoPause ?? string.Empty;
                 }
 
                 status.Mounts.AddRange(_mounts.Select(m => m.Clone()));
@@ -142,19 +143,72 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
         }
     }
 
+    private bool _userPaused;
+    private string? _autoPause;
+
     /// <summary>Pauses transfers (running ones finish).</summary>
     public void Pause()
     {
-        scheduler.Pause();
+        lock (_gate)
+        {
+            _userPaused = true;
+        }
+
+        ApplyPause();
+    }
+
+    /// <summary>Resumes transfers (unless a preference still holds them: on battery, on a metered connection).</summary>
+    public void Resume()
+    {
+        lock (_gate)
+        {
+            _userPaused = false;
+        }
+
+        ApplyPause();
+    }
+
+    /// <summary>Holds transfers for a preference (F-8.4), with the reason the user sees; null lets them go.</summary>
+    public void SetAutoPause(string? reason)
+    {
+        lock (_gate)
+        {
+            if (_autoPause == reason)
+            {
+                return;
+            }
+
+            _autoPause = reason;
+        }
+
+        ApplyPause();
+    }
+
+    private void ApplyPause()
+    {
+        bool pause;
+        lock (_gate)
+        {
+            pause = _userPaused || _autoPause is not null;
+        }
+
+        if (pause)
+        {
+            scheduler.Pause();
+        }
+        else
+        {
+            scheduler.Resume();
+        }
+
         Notify();
     }
 
-    /// <summary>Resumes transfers.</summary>
-    public void Resume()
-    {
-        scheduler.Resume();
-        Notify();
-    }
+    /// <summary>The bandwidth limits in force, in bytes per second (0: none).</summary>
+    public (long Upload, long Download) BandwidthLimits => (uploads.BytesPerSecond, downloads.BytesPerSecond);
+
+    /// <summary>The account's devices (set by the host once signed in; null: not available).</summary>
+    public Session.DeviceActions? Devices { get; set; }
 
     /// <summary>The conflict log, newest first.</summary>
     public IReadOnlyList<SyncConflict> Conflicts()

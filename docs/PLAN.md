@@ -440,6 +440,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **App:** a menu-bar / tray icon whose image follows the state, and a menu with the status, transfers (speed each way and time left), recent activity (a click opens the file's folder), open folder, pause/resume, open the window and quit. The status page shows the same activity. On macOS closing the window keeps the app in the menu bar.
     - **Tests:** the activity list and bytes left against the real API, the RPC's limits, and the tray menu headless.
 - [ ] **F-8.4 Preferences** · deps: F-8.1
+  - *Status (Session 43):* built and tested (not ticked: waits for the batch run):
+    - **Agent:** `GetPreferences` / `SetPreferences` (saved in `settings.json`): bandwidth limits applied at once; pausing on battery or a metered connection, checked every 30 seconds, with the reason in the status; starting at login (a LaunchAgent on macOS, an XDG autostart entry on Linux, for the agent and the app); ignore patterns and the proxy (system, none, or a given one) applied by restarting the session. `MoveFolder` stops syncing, moves the folder on the same disk and restarts there. `ListAccountDevices`, `RenameAccountDevice`, `RevokeAccountDevice` (names opened and sealed on the device; this device signs out instead).
+    - **Power readings:** Linux from sysfs and NetworkManager; macOS battery from `pmset`. macOS can't report a metered connection without the native integration (F-8.8), so that option is shown disabled there.
+    - **App:** Preferences with General, Account (devices: rename, revoke after confirming; sign out), Sync (move the folder, what syncs, names never synced) and Network (limits, proxy). It opens from the status page and the tray.
+    - **Tests:** unit tests of saving, checking, power and login items, four end-to-end tests against the real API, and the app's screens headless. Mutation-checked: 15 of 15.
 - [ ] **F-8.5 Problems, version history & trash UI** · deps: F-8.1, F-4.6
 - [ ] **F-8.6 Security screens** · deps: F-8.1, F-3.5, F-3.6
   - Change password, recovery key, device approval, contact key fingerprints.

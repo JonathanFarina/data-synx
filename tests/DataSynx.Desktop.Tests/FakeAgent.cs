@@ -309,4 +309,54 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
         response.Activity.AddRange(Recent.Take(request.Limit > 0 ? (int)request.Limit : 100));
         return Task.FromResult(response);
     }
+
+    public Preferences Prefs { get; set; } = new() { BatterySupported = true, MeteredSupported = false };
+
+    public List<AccountDevice> AccountDevices { get; } = [];
+
+    public override Task<Preferences> GetPreferences(GetPreferencesRequest request, ServerCallContext context) => Task.FromResult(Prefs.Clone());
+
+    public override Task<Preferences> SetPreferences(Preferences request, ServerCallContext context)
+    {
+        Log($"SetPreferences up={request.UploadLimitBytesPerSecond} down={request.DownloadLimitBytesPerSecond} login={request.StartAtLogin} battery={request.PauseOnBattery} proxy={request.ProxyMode}:{request.ProxyUrl} ignore={string.Join(",", request.IgnorePatterns)} app={request.AppPath}");
+        if (request.ProxyMode == ProxyMode.Manual && !request.ProxyUrl.StartsWith("http", StringComparison.Ordinal))
+        {
+            throw Fail(StatusCode.InvalidArgument, "A proxy address looks like http://proxy.example.com:8080 (no user name or path).");
+        }
+
+        var saved = request.Clone();
+        saved.BatterySupported = Prefs.BatterySupported;
+        saved.MeteredSupported = Prefs.MeteredSupported;
+        Prefs = saved;
+        return Task.FromResult(saved.Clone());
+    }
+
+    public override Task<MoveFolderResponse> MoveFolder(MoveFolderRequest request, ServerCallContext context)
+    {
+        Log($"MoveFolder {request.Path}");
+        Folder = request.Path;
+        return Task.FromResult(new MoveFolderResponse { Path = request.Path });
+    }
+
+    public override Task<ListAccountDevicesResponse> ListAccountDevices(ListAccountDevicesRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var response = new ListAccountDevicesResponse();
+        response.Devices.AddRange(AccountDevices.Select(d => d.Clone()));
+        return Task.FromResult(response);
+    }
+
+    public override Task<RenameAccountDeviceResponse> RenameAccountDevice(RenameAccountDeviceRequest request, ServerCallContext context)
+    {
+        Log($"Rename {request.Name}");
+        AccountDevices.Single(d => d.DeviceId == request.DeviceId).Name = request.Name.Trim();
+        return Task.FromResult(new RenameAccountDeviceResponse());
+    }
+
+    public override Task<RevokeAccountDeviceResponse> RevokeAccountDevice(RevokeAccountDeviceRequest request, ServerCallContext context)
+    {
+        Log("Revoke");
+        AccountDevices.RemoveAll(d => d.DeviceId == request.DeviceId);
+        return Task.FromResult(new RevokeAccountDeviceResponse());
+    }
 }

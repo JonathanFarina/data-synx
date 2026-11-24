@@ -29,7 +29,7 @@ public sealed class TrayMenu : IDisposable
         _showWindow = showWindow;
         _quit = quit;
         _main.PropertyChanged += OnMainChanged;
-        Follow(_main.Page as StatusViewModel);
+        Follow(_main.StatusPage);
         Rebuild();
     }
 
@@ -47,9 +47,9 @@ public sealed class TrayMenu : IDisposable
 
     private void OnMainChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.Page))
+        if (e.PropertyName is nameof(MainWindowViewModel.Page) or nameof(MainWindowViewModel.StatusPage))
         {
-            Follow(_main.Page as StatusViewModel);
+            Follow(_main.StatusPage);
             Rebuild();
         }
     }
@@ -118,6 +118,11 @@ public sealed class TrayMenu : IDisposable
             Menu.Items.Add(Item("Open DataSynx folder", s.Status.SyncRoot.Length > 0 ? () => s.OpenFolderCommand.Execute(null) : null));
             Menu.Items.Add(Item(s.IsPaused ? "Resume syncing" : "Pause syncing", () => s.TogglePauseCommand.Execute(null)));
             Menu.Items.Add(Item("Open DataSynx…", _showWindow));
+            Menu.Items.Add(Item("Preferences…", () =>
+            {
+                _showWindow();
+                _ = _main.OpenPreferencesAsync();
+            }));
         }
 
         Menu.Items.Add(new NativeMenuItemSeparator());
