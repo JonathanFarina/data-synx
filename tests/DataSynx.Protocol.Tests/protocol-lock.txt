@@ -476,6 +476,7 @@ field datasynx.agent.v1.OwnedShare 8 name=by_me type=bool label=singular oneof=-
 field datasynx.agent.v1.Preferences 1 name=upload_limit_bytes_per_second type=uint64 label=singular oneof=-
 field datasynx.agent.v1.Preferences 10 name=battery_supported type=bool label=singular oneof=-
 field datasynx.agent.v1.Preferences 11 name=metered_supported type=bool label=singular oneof=-
+field datasynx.agent.v1.Preferences 12 name=share_diagnostics type=bool label=singular oneof=-
 field datasynx.agent.v1.Preferences 2 name=download_limit_bytes_per_second type=uint64 label=singular oneof=-
 field datasynx.agent.v1.Preferences 3 name=pause_on_battery type=bool label=singular oneof=-
 field datasynx.agent.v1.Preferences 4 name=pause_on_metered type=bool label=singular oneof=-
@@ -596,6 +597,20 @@ field datasynx.agent.v1.UpdateLinkRequest 2 name=expires_unix_seconds type=int64
 field datasynx.agent.v1.UpdateLinkRequest 3 name=download_only type=bool label=singular oneof=-
 field datasynx.agent.v1.VerifyEmailRequest 1 name=server type=string label=singular oneof=-
 field datasynx.agent.v1.VerifyEmailRequest 2 name=token type=string label=singular oneof=-
+field datasynx.diagnostics.v1.Crash 1 name=component type=string label=singular oneof=-
+field datasynx.diagnostics.v1.Crash 2 name=at_unix_seconds type=int64 label=singular oneof=-
+field datasynx.diagnostics.v1.Crash 3 name=exception_types type=string label=repeated oneof=-
+field datasynx.diagnostics.v1.Crash 4 name=frames type=string label=repeated oneof=-
+field datasynx.diagnostics.v1.ReportRequest 1 name=version type=string label=singular oneof=-
+field datasynx.diagnostics.v1.ReportRequest 2 name=os type=string label=singular oneof=-
+field datasynx.diagnostics.v1.ReportRequest 3 name=os_version type=string label=singular oneof=-
+field datasynx.diagnostics.v1.ReportRequest 4 name=arch type=string label=singular oneof=-
+field datasynx.diagnostics.v1.ReportRequest 5 name=crashes type=datasynx.diagnostics.v1.Crash label=repeated oneof=-
+field datasynx.diagnostics.v1.ReportRequest 6 name=usage type=datasynx.diagnostics.v1.Usage label=singular oneof=-
+field datasynx.diagnostics.v1.Usage 1 name=period_seconds type=uint32 label=singular oneof=-
+field datasynx.diagnostics.v1.Usage 2 name=files_uploaded type=uint64 label=singular oneof=-
+field datasynx.diagnostics.v1.Usage 3 name=files_downloaded type=uint64 label=singular oneof=-
+field datasynx.diagnostics.v1.Usage 4 name=sync_failures type=uint64 label=singular oneof=-
 field datasynx.namespace.v1.ChangeSignal 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
 field datasynx.namespace.v1.ChangeSignal 2 name=access_lost type=bool label=singular oneof=-
 field datasynx.namespace.v1.CommitRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
@@ -1181,6 +1196,10 @@ message datasynx.agent.v1.UpdateLinkResponse
 message datasynx.agent.v1.VerifyEmailRequest
 message datasynx.agent.v1.VerifyEmailResponse
 message datasynx.agent.v1.WatchStatusRequest
+message datasynx.diagnostics.v1.Crash
+message datasynx.diagnostics.v1.ReportRequest
+message datasynx.diagnostics.v1.ReportResponse
+message datasynx.diagnostics.v1.Usage
 message datasynx.namespace.v1.ChangeSignal
 message datasynx.namespace.v1.CommitRequest
 message datasynx.namespace.v1.CommitResponse
@@ -1288,6 +1307,7 @@ message datasynx.transfer.v1.Ticket.HeadersEntry
 package datasynx.account.v1 csharp=DataSynx.Protocol.Account.V1
 package datasynx.admin.v1 csharp=DataSynx.Protocol.Admin.V1
 package datasynx.agent.v1 csharp=DataSynx.Protocol.Agent.V1
+package datasynx.diagnostics.v1 csharp=DataSynx.Protocol.Diagnostics.V1
 package datasynx.namespace.v1 csharp=DataSynx.Protocol.Namespace.V1
 package datasynx.sharing.v1 csharp=DataSynx.Protocol.Sharing.V1
 package datasynx.transfer.v1 csharp=DataSynx.Protocol.Transfer.V1
@@ -1415,6 +1435,7 @@ rpc datasynx.agent.v1.AgentService.TrustNewKeys in=datasynx.agent.v1.TrustNewKey
 rpc datasynx.agent.v1.AgentService.UpdateLink in=datasynx.agent.v1.UpdateLinkRequest out=datasynx.agent.v1.UpdateLinkResponse stream=none
 rpc datasynx.agent.v1.AgentService.VerifyEmail in=datasynx.agent.v1.VerifyEmailRequest out=datasynx.agent.v1.VerifyEmailResponse stream=none
 rpc datasynx.agent.v1.AgentService.WatchStatus in=datasynx.agent.v1.WatchStatusRequest out=datasynx.agent.v1.AgentStatus stream=server
+rpc datasynx.diagnostics.v1.DiagnosticsService.Report in=datasynx.diagnostics.v1.ReportRequest out=datasynx.diagnostics.v1.ReportResponse stream=none
 rpc datasynx.namespace.v1.NamespaceService.Commit in=datasynx.namespace.v1.CommitRequest out=datasynx.namespace.v1.CommitResponse stream=none
 rpc datasynx.namespace.v1.NamespaceService.GetManifest in=datasynx.namespace.v1.GetManifestRequest out=datasynx.namespace.v1.GetManifestResponse stream=none
 rpc datasynx.namespace.v1.NamespaceService.GetSnapshot in=datasynx.namespace.v1.GetSnapshotRequest out=datasynx.namespace.v1.GetSnapshotResponse stream=none
@@ -1453,6 +1474,7 @@ service datasynx.account.v1.DeviceService
 service datasynx.account.v1.QuotaService
 service datasynx.admin.v1.AdminService
 service datasynx.agent.v1.AgentService
+service datasynx.diagnostics.v1.DiagnosticsService
 service datasynx.namespace.v1.NamespaceService
 service datasynx.sharing.v1.KeyDirectoryService
 service datasynx.sharing.v1.LinkService

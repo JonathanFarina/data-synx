@@ -71,7 +71,7 @@ public sealed partial class ProtocolContractTests
     {
         var assembly = typeof(Account.V1.AccountService).Assembly;
         var services = ProtocolContract.Files().SelectMany(f => f.Services).ToList();
-        Assert.Equal(10, services.Count); // nine server services and the agent's local AgentService
+        Assert.Equal(11, services.Count); // ten server services (with DiagnosticsService, F-8.14) and the agent's local AgentService
         foreach (var s in services)
         {
             var container = assembly.GetTypes().Single(t => t.FullName == ProtoToClr(s.File) + "." + s.Name);

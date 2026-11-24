@@ -71,6 +71,59 @@ public sealed class PreferencesTests
     }
 
     [Fact]
+    public Task Sending_diagnostics_is_off_until_the_user_turns_it_on() => Headless.RunAsync(async () =>
+    {
+        var (window, vm, agent, prefs) = await OpenAsync();
+        var box = Find<CheckBox>(window, "ShareDiagnostics");
+        Assert.False(box.IsChecked);
+        box.IsChecked = true;
+        await Click(window, "SaveGeneral");
+        Assert.True(agent.Prefs.ShareDiagnostics);
+        Assert.True(prefs.ShareDiagnostics);
+        window.Close();
+        vm.Dispose();
+    });
+
+    [Fact]
+    public void The_apps_crash_reports_are_sanitized_exactly_as_the_agents()
+    {
+        Exception e;
+        try
+        {
+            try
+            {
+                throw new FileNotFoundException("Could not find /home/jon/Secret.docx", "/home/jon/Secret.docx");
+            }
+            catch (FileNotFoundException inner)
+            {
+                throw new InvalidOperationException("Opening /home/jon/Secret.docx failed", inner);
+            }
+        }
+        catch (InvalidOperationException outer)
+        {
+            e = outer;
+        }
+
+        var at = DateTimeOffset.FromUnixTimeSeconds(1_790_000_000);
+        var app = DataSynx.Desktop.Agent.AppCrashes.Report(e, at);
+        var agent = DataSynx.Agent.Daemon.CrashReports.From(e, "app", at);
+        Assert.Equal(agent, app);
+        Assert.DoesNotContain("Secret", app.ToString(), StringComparison.Ordinal);
+
+        var data = Path.Combine(Path.GetTempPath(), "dsx-appcrash-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            DataSynx.Desktop.Agent.AppCrashes.Save(data, e, at);
+            var waiting = Assert.Single(new DataSynx.Agent.Daemon.DiagnosticsStore(data).Pending()); // the agent reads the app's file
+            Assert.Equal(app, waiting.Crash);
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
+    [Fact]
     public Task General_and_network_settings_are_shown_edited_and_saved_whole() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, prefs) = await OpenAsync();

@@ -47,6 +47,9 @@ public sealed record AgentSettings
     /// <summary>With a manual proxy: its address.</summary>
     public string? ProxyUrl { get; init; }
 
+    /// <summary>Opted in to sending crash reports and usage counts (F-8.14). Off unless the user turns it on.</summary>
+    public bool ShareDiagnostics { get; init; }
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>The settings in <paramref name="dataDirectory"/>, or empty ones.</summary>

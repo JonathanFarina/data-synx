@@ -552,6 +552,7 @@ message Preferences {
   string app_path = 9;                          // set by the app: started at login too (with --background)
   bool battery_supported = 10;                  // read-only: this device can tell when it's on battery
   bool metered_supported = 11;                  // read-only: this device can tell when its connection is metered
+  bool share_diagnostics = 12;                  // opt-in: send crash reports and usage counts (no names, paths or content; F-8.14)
 }
 
 message MoveFolderRequest {

@@ -49,6 +49,10 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
     [ObservableProperty]
     public partial bool PauseOnBattery { get; set; }
 
+    /// <summary>Send crash reports and usage counts (opt-in; no names, paths or content).</summary>
+    [ObservableProperty]
+    public partial bool ShareDiagnostics { get; set; }
+
     /// <summary>Pause on a metered connection.</summary>
     [ObservableProperty]
     public partial bool PauseOnMetered { get; set; }
@@ -136,6 +140,7 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
         StartAtLogin = p.StartAtLogin;
         PauseOnBattery = p.PauseOnBattery;
         PauseOnMetered = p.PauseOnMetered;
+        ShareDiagnostics = p.ShareDiagnostics;
         BatterySupported = p.BatterySupported;
         MeteredSupported = p.MeteredSupported;
         UploadLimit = Kb(p.UploadLimitBytesPerSecond);
@@ -203,6 +208,7 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
             StartAtLogin = StartAtLogin,
             PauseOnBattery = PauseOnBattery,
             PauseOnMetered = PauseOnMetered,
+            ShareDiagnostics = ShareDiagnostics,
             UploadLimitBytesPerSecond = up * 1000,
             DownloadLimitBytesPerSecond = down * 1000,
             ProxyMode = ProxyManual ? ProxyMode.Manual : ProxyNone ? ProxyMode.None : ProxyMode.System,

@@ -437,3 +437,10 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - **Trade-off:** a break can sit on `main` until the stage ends. Mitigated by running the tests of everything an item touches, and by the stage-end run fixing it before more is built on top.
 - **Supersedes** D-48's "the full local check gates every push"; CI stays on demand.
 
+### D-63 Client diagnostics go through the API
+**Decision (Session 44, for F-8.14):** clients send opt-in crash reports and usage counts to the server they sign in with (`DiagnosticsService.Report`), not straight to an OTLP collector.
+- **Why:** clients don't know the operator's collector, and shouldn't need a route to it. With the API in between, the server decides what it takes: a strict allow-list of versions, OS names, .NET type and method names, and bounded counts. That leaves nothing a user named or typed. The report then joins the server's own OpenTelemetry pipeline (a structured log entry per crash, counters for the rest), which is what clients.md §5 asked for.
+- **Anonymous:** no account, device or install ID is sent, and the call needs no sign-in. It is rate-limited per network (30 an hour), and nothing is stored in the database.
+- **On the device:** off by default. Crash reports wait in the agent's data folder and are deleted unsent unless the user has opted in. The app drops its own reports there for the agent to send.
+- **Not included:** exception messages, file or source paths, stack-frame line numbers, and anything else free-form.
+

@@ -481,6 +481,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
 - [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
 - [ ] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
+  - *Status (Session 44):* built and tested (not ticked: waits for the stage's batch run, D-62). D-63:
+    - **Server:** `DiagnosticsService.Report` is anonymous and rate-limited per network. It refuses anything off its allow-list without echoing it, and writes what it takes into the server's telemetry: a warning log per crash, and counters for crashes, files moved and failed sessions (meter `DataSynx.Clients`). Nothing goes into the database.
+    - **Agent:** a crash report holds the exception's type names (outermost first, at most 8) and the code locations it passed through (`Namespace.Type.Method`, at most 64); never its message or file paths. Reports come from unhandled exceptions and from sessions that fail in ways that look like bugs (not the network, the disk or a missing folder). They wait in `diagnostics/` in the data folder, at most 10. With the user's opt-in (Preferences, General, off by default) they go, with counts of files uploaded and downloaded and of failed sessions, two minutes after start and daily. Without it they're deleted unsent.
+    - **App:** its own crashes are written there too, by the same rules, for the agent to send.
+    - **Tests:** the server's allow-list (paths, addresses, sentences, oversized or malformed fields refused; nothing refused is logged) and its rate limit; the agent sending only after the opt-in, with no path, name or address reaching the server's logs; the sanitizer and the store; the app's reports matching the agent's. Mutation-checked: 6 of 6.
 - [ ] **F-8.15 Linux desktop integration** · deps: F-8.1
   - Added with D-61. XDG autostart for the agent, a `.desktop` entry, a tray icon (StatusNotifierItem), and the `datasynx:` link handler. Packaging (AppImage, tarball) is in F-8.12.
   - *Status (Session 44):* built and tested (not ticked: waits for the stage's batch run, D-62):

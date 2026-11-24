@@ -92,6 +92,7 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 ## 5. Updates, crash reporting, telemetry
 - Velopack update channels: `stable` and `beta`. Delta updates. Signature verification before applying.
 - Crash reports and telemetry are **opt-in** and contain **no file names, paths or content**. Only counts, timings, error codes and versions. They go through the same OpenTelemetry pipeline.
+- **As built (F-8.14, D-63):** the agent sends them to the API's anonymous `DiagnosticsService`, which allow-lists every field and passes them into the server's telemetry. Crash reports are exception type names and `Namespace.Type.Method` frames only.
 
 ## 6. Build reality check
 - macOS client builds, the Finder extension, signing and notarisation **need macOS + Xcode**. The Windows client and Explorer integration need **Windows**.

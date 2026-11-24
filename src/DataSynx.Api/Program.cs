@@ -136,6 +136,7 @@ app.MapGrpcService<AdminGrpcService>().EnableGrpcWeb().RequireCors("web");
 app.MapGrpcService<DataSynx.Api.Sharing.KeyDirectoryGrpcService>();
 app.MapGrpcService<DataSynx.Api.Sharing.SharingGrpcService>();
 app.MapGrpcService<DataSynx.Api.Sharing.LinkGrpcService>().EnableGrpcWeb().RequireCors("web");
+app.MapGrpcService<DataSynx.Api.Diagnostics.DiagnosticsGrpcService>();
 
 await app.RunAsync().ConfigureAwait(false);
 

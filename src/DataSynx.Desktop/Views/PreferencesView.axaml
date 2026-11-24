@@ -24,6 +24,8 @@
             <CheckBox Name="PauseOnBattery" Content="Pause syncing while on battery power" IsChecked="{Binding PauseOnBattery}" IsEnabled="{Binding BatterySupported}" />
             <CheckBox Name="PauseOnMetered" Content="Pause syncing on a metered connection" IsChecked="{Binding PauseOnMetered}" IsEnabled="{Binding MeteredSupported}" />
             <TextBlock Classes="muted small" Text="This computer can't tell when its connection is metered yet." IsVisible="{Binding !MeteredSupported}" />
+            <CheckBox Name="ShareDiagnostics" Content="Send crash reports and usage counts to my DataSynx server" IsChecked="{Binding ShareDiagnostics}" Margin="0,8,0,0" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap" Text="Off unless you turn it on. Only the app's version, your system's version, how many files synced, and where in DataSynx's code a crash happened. Never file names, folder names, contents or your account." />
             <Button Name="SaveGeneral" Classes="primary" Content="Save" Command="{Binding SaveCommand}" Margin="0,8,0,0" />
           </StackPanel>
         </ScrollViewer>

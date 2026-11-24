@@ -399,6 +399,15 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
     public void RecordActivity(string fullPath, ActivityKind kind, DateTimeOffset at)
     {
         ArgumentException.ThrowIfNullOrEmpty(fullPath);
+        if (kind == ActivityKind.Uploaded)
+        {
+            Daemon.UsageCounters.Uploaded();
+        }
+        else if (kind == ActivityKind.Downloaded)
+        {
+            Daemon.UsageCounters.Downloaded();
+        }
+
         lock (_activity)
         {
             _activity.AddFirst(new Activity { Path = fullPath, Kind = kind, UnixMs = at.ToUnixTimeMilliseconds() });

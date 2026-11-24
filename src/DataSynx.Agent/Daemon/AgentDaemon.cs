@@ -36,6 +36,55 @@ public sealed partial class AgentDaemon
         Onboarding.Supervisor = Supervisor;
         Preferences = new AgentPreferences(options.DataDirectory, Supervisor, RunWhileStoppedAsync, new OsPowerState(), LoginItems.ForCurrentUser());
         Supervisor.Preferences = Preferences;
+        Crashes = new DiagnosticsStore(options.DataDirectory);
+        Diagnostics = new DiagnosticsReporter(Crashes, options.DataDirectory, host.Channel, options.Time);
+    }
+
+    /// <summary>Crash reports waiting to be sent (F-8.14).</summary>
+    public DiagnosticsStore Crashes { get; }
+
+    /// <summary>Sends them, with usage counts, if the user opted in.</summary>
+    public DiagnosticsReporter Diagnostics { get; }
+
+    /// <summary>How long after starting the first diagnostics report goes (then every <see cref="DiagnosticsInterval"/>).</summary>
+    public TimeSpan DiagnosticsFirstDelay { get; init; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>How often diagnostics are sent.</summary>
+    public TimeSpan DiagnosticsInterval { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>Whether a session's failure is worth a crash report: not the network, the disk or the folder being gone.</summary>
+    internal static bool IsBug(Exception e) => e is not (SyncRootMissingException or Grpc.Core.RpcException or HttpRequestException
+        or System.Net.Sockets.SocketException or IOException or UnauthorizedAccessException or TimeoutException or OperationCanceledException);
+
+    private void OnUnhandled(object? sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception exception)
+        {
+            try
+            {
+                Crashes.Save(CrashReports.From(exception, "agent", _options.Time.GetUtcNow()));
+            }
+            catch (IOException)
+            {
+                // Dying anyway; nothing more to do.
+            }
+        }
+    }
+
+    private async Task DiagnosticsLoopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(DiagnosticsFirstDelay, _options.Time, cancellationToken).ConfigureAwait(false);
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Diagnostics.SendAsync(cancellationToken).ConfigureAwait(false);
+                await Task.Delay(DiagnosticsInterval, _options.Time, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
     }
 
     /// <summary>The preferences (F-8.4). Replace before <see cref="RunAsync"/> to use a fake power state or login folder.</summary>
@@ -146,14 +195,18 @@ public sealed partial class AgentDaemon
         RefreshLoginItems();
         using var power = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var powerLoop = PowerLoopAsync(power.Token);
+        var diagnosticsLoop = DiagnosticsLoopAsync(power.Token);
+        AppDomain.CurrentDomain.UnhandledException += OnUnhandled;
         try
         {
             await ServeAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
+            AppDomain.CurrentDomain.UnhandledException -= OnUnhandled;
             await power.CancelAsync().ConfigureAwait(false);
             await Quietly(powerLoop).ConfigureAwait(false);
+            await Quietly(diagnosticsLoop).ConfigureAwait(false);
             lock (_gate)
             {
                 foreach (var (_, done) in _stopped)
@@ -242,6 +295,19 @@ public sealed partial class AgentDaemon
                 if (_log is not null)
                 {
                     LogStopped(_log, e);
+                }
+
+                UsageCounters.Failed();
+                if (IsBug(e))
+                {
+                    try
+                    {
+                        Crashes.Save(CrashReports.From(e, "agent", _options.Time.GetUtcNow()));
+                    }
+                    catch (Exception saving) when (saving is IOException or UnauthorizedAccessException)
+                    {
+                        // A report that can't be kept isn't a reason to stop retrying the session.
+                    }
                 }
 
                 Supervisor.Problem = e is SyncRootMissingException ? $"The sync folder {folder} is missing. Reconnect it, or sign out to choose another." : e.Message;

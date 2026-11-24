@@ -1,0 +1,37 @@
+// Opt-in crash reports and usage counts from the clients (F-8.14, D-63, clients.md §5). Only versions, counts, error
+// types and code locations: never file names, paths, content, message text or who sent it. Anonymous, size-capped,
+// allow-listed and rate-limited per network; the API passes what it accepts into its own OpenTelemetry pipeline.
+syntax = "proto3";
+
+package datasynx.diagnostics.v1;
+
+option csharp_namespace = "DataSynx.Protocol.Diagnostics.V1";
+
+service DiagnosticsService {
+  rpc Report(ReportRequest) returns (ReportResponse);   // anonymous
+}
+
+message ReportRequest {
+  string version = 1;            // the client's version: 1.2.3
+  string os = 2;                 // "macos", "linux" or "windows"
+  string os_version = 3;         // major.minor: "14.5"
+  string arch = 4;               // "arm64" or "x64"
+  repeated Crash crashes = 5;    // at most 10
+  Usage usage = 6;               // unset: none
+}
+
+message Crash {
+  string component = 1;                 // "agent" or "app"
+  int64 at_unix_seconds = 2;
+  repeated string exception_types = 3;  // outermost first, at most 8: System.IO.IOException
+  repeated string frames = 4;           // innermost first, at most 64: DataSynx.Agent.Engine.SyncEngine.RoundAsync
+}
+
+message Usage {
+  uint32 period_seconds = 1;     // what the counts cover (at most a week)
+  uint64 files_uploaded = 2;
+  uint64 files_downloaded = 3;
+  uint64 sync_failures = 4;      // sessions that stopped with an error
+}
+
+message ReportResponse {}
