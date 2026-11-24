@@ -13,21 +13,22 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
 | 1 · Core formats & crypto | 10 | 10 |
-| 2 · Storage & multi-cloud | 10 | 3 |
-| 3 · Accounts, auth & admin | 10 | 1 |
-| 4 · Namespace, journal & transfer coordination | 10 | 0 |
-| 5 · Sync agent | 16 | 0 |
-| 6 · Sharing & public links | 8 | 0 |
-| 7 · Web (link viewer + admin console) | 4 | 0 |
+| 2 · Storage & multi-cloud | 10 | 5 |
+| 3 · Accounts, auth & admin | 10 | 9 |
+| 4 · Namespace, journal & transfer coordination | 10 | 10 |
+| 5 · Sync agent | 16 | 16 |
+| 6 · Sharing & public links | 8 | 8 |
+| 7 · Web (link viewer + admin console) | 4 | 4 |
 | 8 · Desktop apps | 14 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **99** (96 for v1.0) | **20** |
+| **Total** | **99** (96 for v1.0) | **68** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
   - **Reached 2026-11-23** (D-52): two agents on one CI machine, with a deployed server and real S3, M1 run 45189376289. A two-machine run over the internet waits for a staging server ([runbook](runbooks/m1-run.md)).
 - **M2 — Sharing works:** Phases 6–7. Users share with each other with permissions, and public links open in a browser.
+  - **Reached 2026-11-24:** every Phase 6 and 7 item ticked on batch run 45380488718 (Linux, macOS, and the link viewer in Chromium, Firefox, WebKit and Edge). Agents on Linux and macOS share, edit, view and revoke; links open, decrypt and stream in all four browser engines; the admin console runs against the real API.
 - **M3 — Installable apps:** Phase 8. Signed, auto-updating macOS and Windows apps.
 - **M4 — v1.0:** Phase 9.
 - **M5 — On-demand files:** Phase 10 (post-v1.0).
@@ -322,96 +323,97 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Mutation-checked:** 5 of 5 caught.
     - Proven on Linux, macOS and Windows in CI run 45137820043 (Session 39); the 1 GB large-transfer test ran in its Linux job.
 
-- [ ] **F-5.16 Linux agent: Secret Service secret store** · deps: F-5.2
+- [x] **F-5.16 Linux agent: Secret Service secret store** · deps: F-5.2
   - The agent signs in and runs on Linux, keeping device secrets in the user's Secret Service keyring through libsecret (D-53). With no Secret Service it refuses rather than fall back to a file.
   - *Status (Session 39):* built and proven on Linux (not ticked):
     - **`LibSecretSecretStore`:** schema `com.wckdrzr.datasynx` with `scope` and `name`, values base64 in native memory cleared before freeing, failures as `SecretStoreException`; `SecretStores.ForCurrentPlatform` returns it on Linux.
     - **Tests:** a real GNOME Keyring in a D-Bus session (`scripts/with-keyring.sh`), run in CI's Linux job and required there. A machine with no keyring skips cleanly.
+    - **Ticked Session 41:** required and passing in CI's Linux job, both the checks and the coverage re-run (batch run 45380488718; the coverage step had been running outside the keyring).
 
 ## Phase 6 — Sharing & public links
 
-- [ ] **F-6.1 Identity key directory, pinning & fingerprints** · deps: F-1.10, F-3.3
+- [x] **F-6.1 Identity key directory, pinning & fingerprints** · deps: F-1.10, F-3.3
   - Publish and fetch public identity keys. Pin on first use. Key-change warnings. Safety-number fingerprints.
-  - *Status (Session 39):* built and tested (not ticked; waits for the Linux + macOS batch run):
+  - *Status (Session 39):* built and tested (ticked Session 41 on batch run 45380488718):
     - **`KeyDirectoryService`:** identity keys by account or address, with the fingerprint computed from the keys, and key history. Accounts being deleted are left out. Lookups are rate-limited per caller.
     - **Pinning:** `IdentityPins` in the agent's state database (schema 4). New, same and changed outcomes; a change is never used until accepted; a server fingerprint that doesn't match its keys is refused.
     - **Safety numbers:** `SafetyNumber`, with golden vectors added to `sharing-v1.json` by the Python reference.
     - **Mutation-checked:** 6 of 6 caught.
-- [ ] **F-6.2 Share grants API** · deps: F-6.1, F-4.2
+- [x] **F-6.2 Share grants API** · deps: F-6.1, F-4.2
   - Create, accept, decline, list, change permission, set expiry, revoke. Viewer/Editor plus can-reshare. Pending invites for non-users (email), completed automatically after sign-up.
-  - *Status (Session 39):* the server API is built and tested (D-54). The owner's agent completes invites since Session 41 (`InviteCompleter`, F-6.5); revoking an invite needed migration 0024 (its status checks assumed every ended share once had a grant). Not ticked: waits for the batch run.
+  - *Status (Session 39):* the server API is built and tested (D-54). The owner's agent completes invites since Session 41 (`InviteCompleter`, F-6.5); revoking an invite needed migration 0024 (its status checks assumed every ended share once had a grant). Ticked Session 41 on batch run 45380488718.
     - **`SharingService`:** grants checked against current keys, node, kind, key generation, time and re-share limits; invites with emails that never name the item.
     - **Accept:** creates a mount through the commit protocol (`CreateMount`, also usable later to place a share again).
     - **Ending a share:** decline, revoke and narrowing cascade to re-shares, and the ended shares' mounts go to trash.
     - **Mutation-checked:** 26 of 27 caught. The survivor is equivalent: a granter check that the re-share path enforces anyway. Another survivor showed a clause that could never match, which was removed.
-- [ ] **F-6.3 Mounts & cross-account authorization** · deps: F-6.2
+- [x] **F-6.3 Mounts & cross-account authorization** · deps: F-6.2
   - Shared nodes mount in the recipient's tree (default `Shared with me`). The change feed and tickets cover mounted subtrees. Authorization is checked on every RPC; a randomised test proves no access outside grants.
-  - *Status (Session 39):* built and tested (not ticked; waits for the batch run):
+  - *Status (Session 39):* built and tested (ticked Session 41 on batch run 45380488718):
     - **Scopes on every namespace and transfer call:** the share is resolved on every call, and outside the subtree is `NOT_FOUND`.
     - **Feed and watches:** a feed through the share that follows moves in and out (migration 0021), and watch streams over several namespaces with `access_lost`.
     - **Proof:** a randomised test of reachability and feed convergence (12 seeds green locally), plus deterministic tests for mounts inside a share, trash above it, downloads and watches. Mutation-checked: 16 of 16 caught (2 after adding the deterministic test).
     - Placing a mount under `Shared with me` is the client's choice of parent, made in F-6.5.
-- [ ] **F-6.4 Editor writes** · deps: F-6.3, F-4.3
+- [x] **F-6.4 Editor writes** · deps: F-6.3, F-4.3
   - Commits into the owner's namespace, charged to the owner's quota, author-signed. Viewer writes are rejected. Clients reject versions whose author lacked edit rights.
-  - *Status (Session 39):* built and tested (not ticked; waits for the batch run):
+  - *Status (Session 39):* built and tested (ticked Session 41 on batch run 45380488718):
     - **Server:** editor commits and uploads through a share stay inside it, are signed as the editor and are charged to the owner (migration 0022). Viewers are refused.
     - **Clients:** `ListShareGrants` lets a client fetch a share's grants, and `EditRights` checks an author's chain of grants. The agent applies it to every version in F-6.5.
     - **Mutation-checked:** 18 of 18 caught (one after adding a check that the owner can't commit an editor's upload).
-- [ ] **F-6.5 Agent sharing support** · deps: F-6.3, F-5.13
+- [x] **F-6.5 Agent sharing support** · deps: F-6.3, F-5.13
   - Syncs mounts. Viewer mounts are read-only on disk. A local edit in a viewer mount is saved as a copy in the user's own space, with a notification. Permission changes apply live.
-  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-57:
+  - *Status (Session 41):* built and tested (ticked Session 41 on batch run 45380488718), D-57:
     - **Accepting:** `datasynx-agent shares | accept | decline | trust-keys` through new local API calls. A share is checked first (the granter's pinned keys, then the grant), placed in `Shared with me` under a name sealed like any other, and accepted with its new mount. Folders only; shared files are listed.
     - **Syncing (`ShareMounts`):** one engine per mount through the share, with its own state database (schema 5 adds the mount's share). Shares are checked after each round and every 30 seconds, and an ended share, a role change or a renewed grant stops or restarts the engine at once, with a notice in `status`.
     - **Viewer mounts:** read-only files; edits and new files are copied to `<mount> (my changes)` and the share's version comes back.
     - **Authors (`GrantAuthors`):** every version by another account, in the own tree or a share, needs its author's pinned key and a chain of verified Editor grants from the owner. Otherwise sync stops with an error.
     - **Invites:** the owner's agent completes them once the invitee has signed up.
     - **Tests:** real agents on both sides (editor and viewer mounts, copies, a role change, revocation, leaving, name clashes, changed keys, file shares, invites), `GrantAuthorsTests` and fetcher tests. Mutation-checked: 24 of 27 caught, and two of the three gaps now have tests. The third is equivalent: a renewed grant is also picked up when the old key fails, which restarts the engine the same way.
-- [ ] **F-6.6 Revocation & re-key** · deps: F-6.3
+- [x] **F-6.6 Revocation & re-key** · deps: F-6.3
   - Revocation is immediate. Re-key of the shared node. Optional "re-encrypt existing content" job.
-  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-58:
+  - *Status (Session 41):* built and tested (ticked Session 41 on batch run 45380488718), D-58:
     - **From the owner's agent:** `share`, `shared` and `revoke`. Revoking ends the share on the server, then re-keys the folder in one `RekeyNode` commit and gives the folder's other shares grants for the new key.
     - **Links:** a link stops when its node is re-keyed and is listed as needing a new secret; a new secret brings it back.
     - **Proof:** the revoked recipient's old key opens none of the re-sealed names; the remaining recipient keeps syncing; links stop and come back; mutation-checked with F-6.5.
     - **"Re-encrypt existing content"** moves to the backlog (D-58): it means uploading everything again and would orphan old versions.
-- [ ] **F-6.7 Public links** · deps: F-1.10, F-6.3
+- [x] **F-6.7 Public links** · deps: F-1.10, F-6.3
   - Create links to files and folders with expiry, optional password and download-only. LinkAuth verification. Live folder links. Owner-visible access log. Revoke. Admin takedown.
   - Admin takedown is an `AdminService` call (operator+, audited), moved from F-3.10 because links don't exist before this item.
-  - *Status (Session 39):* built and tested (not ticked; waits for the batch run):
+  - *Status (Session 39):* built and tested (ticked Session 41 on batch run 45380488718):
     - **`LinkService` (migration 0023):** create, list, update (expiry, download-only, new secret), revoke and access log; anonymous info and open, rate-limited per network and per link; link sessions for browsing and download tickets inside the link, metered as link bytes.
     - **`AdminService.TakedownLink`:** operator and above, audited.
     - **Link metadata v1:** the linked item's sealed kind and name, with C#, TypeScript and Python implementations on shared golden vectors.
     - **Browsers:** gRPC-Web and CORS for the link and admin services.
     - **Secrets:** a test checks that none reach the logs.
   - Link secrets never reach server logs (tested).
-- [ ] **F-6.8 Sharing E2E suite** · deps: F-6.4, F-6.5, F-6.6, F-6.7
+- [x] **F-6.8 Sharing E2E suite** · deps: F-6.4, F-6.5, F-6.6, F-6.7
   - Multi-user scenarios: share/accept, editor edits, viewer write rejected, revoke mid-sync, re-share rules, link open/expire/revoke/password. "Server is blind" checks extended to shares and links.
-  - *Status (Session 41):* built (not ticked; waits for the batch run). `SignInTests.SharingE2E` runs owner, editor and viewer agents through sharing by address, an editor's edit everywhere, a viewer refused by the server itself, a password link opened and decrypted anonymously, a revocation while the editor is writing, and links that are revoked or expire. Then a canary in every name, file and link name must be in no database table, no stored byte and no server log. Re-share rules are covered by the sharing suite (F-6.2).
+  - *Status (Session 41):* built (ticked Session 41 on batch run 45380488718). `SignInTests.SharingE2E` runs owner, editor and viewer agents through sharing by address, an editor's edit everywhere, a viewer refused by the server itself, a password link opened and decrypted anonymously, a revocation while the editor is writing, and links that are revoked or expire. Then a canary in every name, file and link name must be in no database table, no stored byte and no server log. Re-share rules are covered by the sharing suite (F-6.2).
 
 ## Phase 7 — Web (`DataSynx.Web`)
 
-- [ ] **F-7.1 Web stack spike & skeleton** · deps: F-1.10
+- [x] **F-7.1 Web stack spike & skeleton** · deps: F-1.10
   - Decide between Blazor WebAssembly reusing `DataSynx.Core` (crypto via WebCrypto interop) and a TypeScript implementation of the formats. Criteria: golden vectors pass in Chrome, Safari, Firefox and Edge; bundle size; throughput. Record the decision.
   - *Status (Session 39):* decided: TypeScript (D-55).
     - **`web/`:** key wraps, node keys, names, manifests, chunk envelopes and links pass all 29 golden checks under Node and in Chromium. The bundle is 58 KB.
-    - **Not ticked:** Firefox, WebKit and Edge run in CI's `web` job, which waits for the batch run.
+    - **Ticked Session 41:** Firefox, WebKit and Edge passed in CI's `web` job (batch run 45380488718).
     - **Skeleton (Session 40):**
       - **`DataSynx.Web`:** serves the bundle esbuild writes to `wwwroot` and the `/l/<id>` page, with a strict policy. The policy allows only this origin's scripts and styles, plus `'wasm-unsafe-eval'` for WebAssembly, which can't run JavaScript. Calls may go only to the API and the storage origins.
       - **Tests:** `DataSynx.Web.Tests` checks it, and a gRPC-Web client with no generated code calls the API (tested against the real API, CORS included).
-- [ ] **F-7.2 Public link viewer** · deps: F-7.1, F-6.7
+- [x] **F-7.2 Public link viewer** · deps: F-7.1, F-6.7
   - Open a link, enter a password if set, browse a folder, preview images, PDF, text, audio and video (decrypted in the browser), download files and stream-zip folders. A 5 GB download works with bounded memory.
-  - *Status (Session 40):* built and tested (not ticked; waits for CI's four-browser run):
+  - *Status (Session 40):* built and tested (ticked Session 41: CI's four-browser run passed on 45380488718):
     - **The viewer (`web/src/viewer`):** password prompt, browsing, previews (images, PDF, text, audio, video, up to 300 MB in memory), downloads through a service worker, and folders as a streaming ZIP64 archive.
     - **Checks along the way:** every chunk and the manifest against the version, and the whole file against its BLAKE3 hash before the download completes. A tampered chunk fails the download.
     - **End-to-end test (`test/viewer-e2e.ts`):** drives the real page in a browser against a fake link server sealed with the real formats. In Chromium every check passed, including a 5 GB download, byte-for-byte, with the page's memory peaking at 78 MiB. CI repeats it in Firefox, WebKit and Edge.
-- [ ] **F-7.3 Admin console** · deps: F-7.1, F-3.10, F-2.7
+- [x] **F-7.3 Admin console** · deps: F-7.1, F-3.10, F-2.7
   - Web UI over the admin API: stores (with "test connection"), profiles, tiers, users, feature flags, usage export, link takedown, system health.
-  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-59:
+  - *Status (Session 41):* built and tested (ticked Session 41 on batch run 45380488718), D-59:
     - **`/admin` (`web/src/admin`):** first setup from a one-time link, sign-in with password and authenticator code, then health, users, tiers, storage (stores with "test connection", and profiles), feature flags, usage export, link takedown, admins and the audit trail.
     - **`AdminService.GetSystemHealth`** (support and up): version, schema, a database round trip, accounts, the email outbox, open uploads and the stores' last checks.
     - **Browser test:** the real API and web host on loopback ports, with every page clicked through in Chromium; then the server is checked for what changed.
-- [ ] **F-7.4 Web security hardening** · deps: F-7.2, F-7.3
+- [x] **F-7.4 Web security hardening** · deps: F-7.2, F-7.3
   - Strict CSP, Subresource Integrity, no third-party scripts, published asset hashes, rate limiting on link endpoints, abuse-report flow for public links.
-  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-60:
+  - *Status (Session 41):* built and tested (ticked Session 41 on batch run 45380488718), D-60:
     - **Integrity:** SRI on both pages. `asset-hashes.json` (SHA-256 of every served file) is built, served and checked by the host at startup; a changed, missing or extra file stops it.
     - **Headers:** HSTS over https and `Cross-Origin-Resource-Policy`, on top of the existing policy.
     - **Abuse reports:** "Report this link" in the viewer (`ReportLink`, anonymous, rate-limited, migration 0025), and a report queue in the admin console with takedown and dismiss (`ListLinkReports`, `ResolveLinkReports`). Runbook: `docs/runbooks/web-host.md`.

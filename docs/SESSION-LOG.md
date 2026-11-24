@@ -872,4 +872,6 @@ Newest entry at the bottom. Template:
   - **Shared feed bug (F-6.3):** a node could go missing from a recipient's feed. Pages carry each node at its latest state, so an earlier move into the share could fall below a later page's cursor, and a folder that came in with an arrived ancestor and moved again kept unseen contents. Mid-run cursors through a share now carry where the run started (`c1.<seq>.<start>`), and any folder moved since then has its unchanged contents sent again. The random test now also runs the two seeds that found it; 62 seeds green.
   - **Agent race (F-6.5):** two share checks at once could start the same mount twice. Checks are serialized.
   - **Test races:** sharing tests edited files before they had arrived, and the scheduler timing test is best of three on a shared machine.
+- **Batch run 45380488718 green** (Linux, macOS, the web job in Chromium, Firefox, WebKit and Edge, and real S3). Ticked F-6.1–F-6.8 and F-7.1–F-7.4, so **M2 is reached**. F-5.16 is ticked too: its keyring test is now required and passing in both Linux steps.
+- **Next:** Phase 8 (desktop apps), macOS first, with the Windows client still deferred. The open Phase 2 and 3 items are unchanged.
 
