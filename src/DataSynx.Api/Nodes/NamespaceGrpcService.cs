@@ -74,15 +74,17 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
 
         // A cursor from before the floor (history compacted), from the future, or that isn't ours to read can't be trusted
         // to resume from: the client starts again from a snapshot.
-        if (!TryParseCursor(request.Cursor, out var after) || after < head.FloorSeq || after > head.Seq)
+        if (!TryParseCursor(request.Cursor, out var after, out var since) || since < head.FloorSeq || after > head.Seq)
         {
             return new ListChangesResponse { ResetRequired = true };
         }
 
         var batch = access.Root is { } root
-            ? await NamespaceReader.SharedChangesAsync(db, account, root, after, limit, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false)
+            ? await NamespaceReader.SharedChangesAsync(db, account, root, after, since, limit, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false)
             : await NamespaceReader.ChangesAsync(db, account, after, limit, context.CancellationToken).ConfigureAwait(false);
-        var response = new ListChangesResponse { Cursor = Cursor(batch.Position), HasMore = batch.HasMore };
+
+        // Through a share, a page that isn't the last carries where its paging run started (see SharedChangesAsync).
+        var response = new ListChangesResponse { Cursor = access.Root is not null && batch.HasMore ? Cursor(batch.Position, since) : Cursor(batch.Position), HasMore = batch.HasMore };
         response.Changes.AddRange(batch.Nodes.Select(ToProto));
 
         // Small files come with their download tickets, so the device can fetch them without another round trip
@@ -528,11 +530,29 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
 
     private static string Cursor(long seq) => FormattableString.Invariant($"c1.{seq}");
 
-    private static bool TryParseCursor(string cursor, out long seq)
+    /// <summary>A cursor in the middle of a paging run through a share: its position, then where the run started.</summary>
+    private static string Cursor(long seq, long since) => since < seq ? FormattableString.Invariant($"c1.{seq}.{since}") : Cursor(seq);
+
+    private static bool TryParseCursor(string cursor, out long seq) => TryParseCursor(cursor, out seq, out _);
+
+    private static bool TryParseCursor(string cursor, out long seq, out long since)
     {
-        seq = 0;
-        return cursor.StartsWith("c1.", StringComparison.Ordinal)
-            && long.TryParse(cursor.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out seq);
+        seq = since = 0;
+        if (!cursor.StartsWith("c1.", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = cursor.AsSpan(3);
+        var dot = parts.IndexOf('.');
+        if (dot < 0)
+        {
+            return long.TryParse(parts, NumberStyles.None, CultureInfo.InvariantCulture, out seq) && (since = seq) >= 0;
+        }
+
+        return long.TryParse(parts[..dot], NumberStyles.None, CultureInfo.InvariantCulture, out seq)
+            && long.TryParse(parts[(dot + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out since)
+            && since <= seq;
     }
 
     private static (long Position, Guid After) ParsePageToken(string token)

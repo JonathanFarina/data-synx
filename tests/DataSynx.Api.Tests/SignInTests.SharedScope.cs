@@ -56,10 +56,16 @@ public sealed partial class SignInTests
     private static HashSet<Guid> LiveSubtree(Dictionary<Guid, OwnerNode> tree, Guid root) =>
         [.. tree.Values.Where(n => !n.Deleted && Under(tree, n.Id, root)).Select(n => n.Id)];
 
-    [Fact]
-    public async Task A_share_reaches_exactly_its_subtree_and_its_feed_follows_moves_in_and_out()
+    // 0: a new random seed each run (DSX_SEED repeats one). The fixed seeds found feed bugs that paging hid: a folder that
+    // moved in on one page and moved again on a later one, and a folder that came in with an arrived ancestor and then moved
+    // within the share (Session 41).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(606804)]
+    [InlineData(1000)]
+    public async Task A_share_reaches_exactly_its_subtree_and_its_feed_follows_moves_in_and_out(int fixedSeed)
     {
-        var seed = Environment.TickCount;
+        var seed = fixedSeed != 0 ? fixedSeed : int.TryParse(Environment.GetEnvironmentVariable("DSX_SEED"), out var s) ? s : Environment.TickCount;
         TestContext.Current.TestOutputHelper?.WriteLine($"seed {seed}");
         var rng = new Random(seed);
         var (owner, ownerAuth, ownerRoot) = await NamespaceUserAsync("scope-owner@example.com");

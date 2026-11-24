@@ -868,4 +868,8 @@ Newest entry at the bottom. Template:
   - Runbook: `docs/runbooks/web-host.md`.
   - Mutation-checked: 14 of 14 caught.
 - **Phases 6 and 7** are now built end to end. Every item waits for the Linux + macOS batch run (with the web job's four browsers) before it's ticked, and M2 with them.
+- **CI batches (Session 41, continued):** the `web` job hung in Firefox (a tampered download left open), fixed with a watchdog per browser. The Linux failures were the coverage step running outside the throwaway keyring. With those fixed, the coverage re-run showed real races:
+  - **Shared feed bug (F-6.3):** a node could go missing from a recipient's feed. Pages carry each node at its latest state, so an earlier move into the share could fall below a later page's cursor, and a folder that came in with an arrived ancestor and moved again kept unseen contents. Mid-run cursors through a share now carry where the run started (`c1.<seq>.<start>`), and any folder moved since then has its unchanged contents sent again. The random test now also runs the two seeds that found it; 62 seeds green.
+  - **Agent race (F-6.5):** two share checks at once could start the same mount twice. Checks are serialized.
+  - **Test races:** sharing tests edited files before they had arrived, and the scheduler timing test is best of three on a shared machine.
 

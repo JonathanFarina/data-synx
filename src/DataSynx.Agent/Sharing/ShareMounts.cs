@@ -190,6 +190,7 @@ public sealed partial class ShareMounts : IAsyncDisposable
     private readonly ILogger _log;
     private readonly IdentityPins _pins;
     private readonly Dictionary<Guid, Running> _running = [];
+    private readonly SemaphoreSlim _reconciling = new(1, 1); // one check at a time: two would start the same mount twice
     private readonly Dictionary<Guid, string> _states = [];
     private readonly System.Threading.Channels.Channel<bool> _wake = System.Threading.Channels.Channel.CreateBounded<bool>(1);
 
@@ -285,6 +286,19 @@ public sealed partial class ShareMounts : IAsyncDisposable
 
     /// <summary>One check: starts, restarts and stops share engines to match the mounts and the shares' current terms.</summary>
     public async Task ReconcileAsync(CancellationToken cancellationToken)
+    {
+        await _reconciling.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ReconcileCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _reconciling.Release();
+        }
+    }
+
+    private async Task ReconcileCoreAsync(CancellationToken cancellationToken)
     {
         var places = Places().ToDictionary(p => p.ShareId);
         var shares = places.Count == 0 && _running.Count == 0 ? [] : await _directory.ReceivedAsync(cancellationToken).ConfigureAwait(false);
@@ -487,6 +501,7 @@ public sealed partial class ShareMounts : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        await _reconciling.WaitAsync().ConfigureAwait(false);
         foreach (var id in _running.Keys.ToList())
         {
             await StopAsync(id).ConfigureAwait(false);

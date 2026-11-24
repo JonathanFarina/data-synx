@@ -152,8 +152,21 @@ public static class NamespaceReader
     /// </list>
     /// Moves record the parent they came from (<c>journal.from_parent_id</c>, migration 0021), which is how both are told.
     /// </summary>
-    public static async Task<ChangeBatch> SharedChangesAsync(NpgsqlDataSource db, Guid owner, Guid root, long afterSeq, int limit, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <param name="db">The database.</param>
+    /// <param name="owner">The tree's owner.</param>
+    /// <param name="root">The shared node.</param>
+    /// <param name="afterSeq">The cursor.</param>
+    /// <param name="windowStart">
+    /// Where the paging run this batch belongs to started (the cursor of its first page). Each page carries every changed
+    /// node at its latest state, so a node can be left out of an earlier page because it changed again later, and its
+    /// earlier moves fall below this page's cursor. Moves in and out are looked for from here instead.
+    /// </param>
+    /// <param name="limit">The page size.</param>
+    /// <param name="now">The time, for nodes reported as gone.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    public static async Task<ChangeBatch> SharedChangesAsync(NpgsqlDataSource db, Guid owner, Guid root, long afterSeq, long windowStart, int limit, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(windowStart, afterSeq);
         ArgumentNullException.ThrowIfNull(db);
         var all = await ChangesAsync(db, owner, afterSeq, limit, cancellationToken).ConfigureAwait(false);
         if (all.Nodes.Count == 0)
@@ -175,19 +188,20 @@ public static class NamespaceReader
             }
         }
 
-        // Since the cursor: nodes that left the subtree (moved from a parent inside it), and folders that came into it.
+        // Since the run started: nodes that left the subtree (moved from a parent inside it), and folders moved into or
+        // within it (their contents are sent again).
         var left = new HashSet<Guid>();
         var arrived = new HashSet<Guid>();
         await using (var cmd = new NpgsqlCommand($"""
             {ShareScopes.Subtree}
             SELECT j.node_id, bool_or(j.from_parent_id IN (SELECT node_id FROM sub)), bool_or(j.from_parent_id NOT IN (SELECT node_id FROM sub))
-            FROM journal j WHERE j.account_id = @a AND j.seq > @after AND j.node_id = ANY(@ids) AND j.from_parent_id IS NOT NULL
+            FROM journal j WHERE j.account_id = @a AND j.seq > @window AND j.node_id = ANY(@ids) AND j.from_parent_id IS NOT NULL
             GROUP BY j.node_id
             """, c))
         {
             cmd.Parameters.AddWithValue("a", owner);
             cmd.Parameters.AddWithValue("root", root);
-            cmd.Parameters.AddWithValue("after", afterSeq);
+            cmd.Parameters.AddWithValue("window", windowStart);
             cmd.Parameters.AddWithValue("ids", all.Nodes.Select(n => n.NodeId).ToArray());
             await using var r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -195,7 +209,10 @@ public static class NamespaceReader
                 var id = r.GetGuid(0);
                 if (inside.Contains(id))
                 {
-                    if (r.GetBoolean(2) && id != root)
+                    // Any folder moved since the run started, not only one that came from outside: it may have come in
+                    // with an ancestor that arrived, and moved again before this device saw it, taking unseen nodes with
+                    // it. Sending a moved folder's unchanged contents again costs a little; missing them loses them.
+                    if (id != root)
                     {
                         arrived.Add(id);
                     }
