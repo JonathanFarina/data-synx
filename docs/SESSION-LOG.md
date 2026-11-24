@@ -912,3 +912,7 @@ Newest entry at the bottom. Template:
 - **Batch run 45450012878 green** on d4e6f35. Ticked F-8.5.
 - **Next:** F-8.6 security screens (change password, recovery key, device approval, contact key fingerprints), then F-8.7 sharing UI, F-8.8/F-8.9 macOS integration, F-8.15 Linux integration.
 
+## Session 44 — process change (D-62)
+- Jon asked to stop running CI after every change and to look at the slow hook. The pre-commit hook was only the gitleaks scan of staged changes (under a second here), so it stays. What was slow was the pre-push hook, which ran the full check (10–15 minutes) on every push; it now does a quick secret scan of the pushed commits.
+- From now on the full check and CI run once per stage, then the stage's items are ticked (D-62). **Current stage:** the rest of Phase 8 that can be built without signing: F-8.6, F-8.7, F-8.8, F-8.9, F-8.13 (as far as it goes without A3), F-8.14, F-8.15.
+

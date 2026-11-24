@@ -52,7 +52,7 @@ Changing a guardrail requires a new entry in [DECISIONS.md](DECISIONS.md) approv
 A PLAN item can only be ticked when **all** of these are true:
 
 - [ ] The acceptance criteria in PLAN.md are met **and demonstrated by automated tests** (unit + integration; E2E where the item touches sync behaviour).
-- [ ] The full local check is green (`scripts/check.sh --full`: every test, with PostgreSQL and the S3/Azure/GCS emulators required). For platform-sensitive items (file system, paths, native code, keychains, the agent and the apps) and to close a phase, an on-demand CI run is also green on macOS and Windows (D-48).
+- [ ] At the end of the item's stage (D-62), the full local check is green (`scripts/check.sh --full`: every test, with PostgreSQL and the S3/Azure/GCS emulators required) and so is an on-demand CI run (macOS and Linux; Windows while the Windows client is deferred is not required, D-53). Until then the item is marked *built*, not ticked.
 - [ ] No `TODO`, `NotImplementedException`, stub, hard-coded value or mock standing in for real behaviour in production code. Anything deferred is a new PLAN item.
 - [ ] Docs are updated if behaviour, format or architecture changed (including DECISIONS.md if a decision was made).
 - [ ] Security-relevant changes were checked against G1, and the commit message says so.
@@ -71,8 +71,8 @@ A PLAN item can only be ticked when **all** of these are true:
 
 ## G7. Process
 
-- **Work goes directly to `main`, with no PRs (D-30).** Commits are small, with messages prefixed by the PLAN item (`F-1.1: …`). The pre-push hook runs the full local check (`scripts/check.sh --full`) before every push, and that is the gate: GitHub Actions runs only on demand (D-48), for macOS/Windows coverage, the dev-stack smoke test and the real-cloud jobs. **A red `main` is fixed before any new work starts.**
-- Every clone runs `scripts/setup-dev.sh` once. It enables the gitleaks pre-commit hook (G1.7) and a pre-push hook that runs `scripts/check.sh --full` (start the services with `make up`) and blocks the push if it fails.
+- **Work goes directly to `main`, with no PRs (D-30).** Commits are small, with messages prefixed by the PLAN item (`F-1.1: …`). **Checks run once per stage (D-62):** while building an item, its own tests (and the tests of what it touches) run locally, with its mutation checks; at the end of a stage, the full local check (`scripts/check.sh --full`) and an on-demand CI run go once, every failure is fixed, and only then are the stage's items ticked. A stage is a PLAN phase, or a smaller group of items declared in SESSION-LOG. **A red check at the end of a stage is fixed before the next stage starts.**
+- Every clone runs `scripts/setup-dev.sh` once. It enables the gitleaks secret scans: before each commit (staged changes) and before each push (the commits being pushed). Both take seconds (G1.7).
 - **Destructive or irreversible actions need Jon's explicit confirmation in the session:** force-push, history rewrite, deleting branches/tags, anything touching production infrastructure or real cloud accounts, rotating or revoking real credentials, and publishing signed releases.
 - Scope changes go through PLAN.md first. If a session discovers that an item is bigger than expected, it is split, not half-ticked.
 - Each session ends with a SESSION-LOG entry, even if nothing was ticked.

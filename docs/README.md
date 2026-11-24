@@ -35,10 +35,10 @@ This folder is the single source of truth for **what** we are building, **how**,
 The build happens over many sessions. Every session follows the same loop so nothing gets lost between them:
 
 1. **Start**: read `GUARDRAILS.md`, the last entry in `SESSION-LOG.md`, and `PLAN.md`.
-2. **Pick**: take the next unticked item in `PLAN.md` whose dependencies are all ticked. (Jon can override the order.)
+2. **Pick**: take the next unticked item in `PLAN.md` whose dependencies are ticked, or built earlier in the same stage (D-62). (Jon can override the order.)
 3. **Build**: implement it directly on `main` (D-30), following the guardrails.
-4. **Prove**: the item's acceptance criteria are demonstrated by automated tests that pass in the full local check (`scripts/check.sh --full`), plus an on-demand macOS/Windows CI run for platform-sensitive items (D-48). Nothing is ticked on the strength of "it compiles."
-5. **Tick**: mark the item `[x]` in `PLAN.md` with the date and commit SHA.
+4. **Prove**: the item's acceptance criteria are demonstrated by automated tests, run locally with the item's mutation checks; the item is marked *built*. Nothing is ticked on the strength of "it compiles."
+5. **Close the stage** (D-62): when a stage's items are built, run the full local check (`scripts/check.sh --full`) and an on-demand CI run once, fix every failure, then tick the items `[x]` in `PLAN.md` with the date, the commit SHA and the CI run.
 6. **Log**: append a `SESSION-LOG.md` entry covering what was done, decisions made, anything deferred, and the next item.
 
 If a session uncovers new work, it is added to `PLAN.md` as a new item, in the right phase and with acceptance criteria. Silent scope creep isn't allowed, and neither are hidden TODOs.

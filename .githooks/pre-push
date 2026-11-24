@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# DataSynx pre-push hook: main must stay green (GUARDRAILS G7). Runs the full local check (the same tests as
-# CI's Linux job, with PostgreSQL and the storage emulators required: start them with `make up`) and blocks the
-# push on any failure. This is the gate for every push, since CI runs only on demand (D-48).
-# Enabled by scripts/setup-dev.sh.
+# DataSynx pre-push hook (D-62): a quick secret scan of the commits being pushed, as a backstop for any commit that
+# skipped the pre-commit hook. Takes seconds. The full check (scripts/check.sh --full) and CI run once per stage, not on
+# every push. Enabled by scripts/setup-dev.sh.
 set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
-echo "pre-push: running scripts/check.sh --full (needs make up)..." >&2
-if ! "$repo_root/scripts/check.sh" --full > "$repo_root/.git/pre-push-check.log" 2>&1; then
-  tail -40 "$repo_root/.git/pre-push-check.log" >&2
-  echo "" >&2
-  echo "pre-push: checks failed, push blocked. Full log: .git/pre-push-check.log" >&2
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: gitleaks is not installed, so secrets can't be checked (brew install gitleaks)." >&2
   exit 1
 fi
-echo "pre-push: all checks passed." >&2
+
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue   # a deleted branch: nothing to scan
+  if [ "$remote_sha" = "$zero" ]; then range="$local_sha"; else range="$remote_sha..$local_sha"; fi
+  if ! gitleaks git --log-opts="$range" --redact --no-banner --config "$repo_root/.gitleaks.toml" "$repo_root"; then
+    echo "pre-push: possible secret in the commits being pushed. Push blocked." >&2
+    exit 1
+  fi
+done

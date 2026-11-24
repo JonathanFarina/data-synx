@@ -428,3 +428,12 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Consequences:**
 - Onboarding needs local API calls that the CLI did directly. The CLI's `signin` and `signup` keep working, for headless use.
 - A process running as the same user can read the token file, just as it could reach the keychain item or the socket. That is the same trust boundary as before.
+
+### D-62 Checks once per stage; quick hooks
+**Decision (Jon, 2026-11-24):** the full local check and CI were running after every change (over 20 minutes each). Instead:
+- **While building**, each item's own tests (and the tests of what it touches) run locally, with its mutation checks. Pushes go straight to `main`.
+- **Once per stage** (a PLAN phase, or a smaller group of items declared in SESSION-LOG), `scripts/check.sh --full` and an on-demand CI run (`gh workflow run ci.yml --ref main`) go once. Every failure is fixed, then the stage's items are ticked with the run's ID. A red result is fixed before the next stage.
+- **Hooks:** the pre-commit hook stays. It is a gitleaks scan of the staged changes, takes well under a second, and is the main guard against committing a secret (G1.7; this repository has had leaked keys before, A1). The pre-push hook no longer runs the full check; it scans only the commits being pushed for secrets, also in under a second.
+- **Trade-off:** a break can sit on `main` until the stage ends. Mitigated by running the tests of everything an item touches, and by the stage-end run fixing it before more is built on top.
+- **Supersedes** D-48's "the full local check gates every push"; CI stays on demand.
+
