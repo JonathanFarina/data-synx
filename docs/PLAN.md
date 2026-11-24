@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 4 | 4 |
-| 8 · Desktop apps | 15 | 3 |
+| 8 · Desktop apps | 15 | 4 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **100** (97 for v1.0) | **71** |
+| **Total** | **100** (97 for v1.0) | **72** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -439,13 +439,17 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Agent:** `ListActivity` (the last 100 changes that synced, newest first, with full paths: uploaded, downloaded, deleted here, removed because deleted elsewhere, moved), and `bytes_pending` in the status for the time left.
     - **App:** a menu-bar / tray icon whose image follows the state, and a menu with the status, transfers (speed each way and time left), recent activity (a click opens the file's folder), open folder, pause/resume, open the window and quit. The status page shows the same activity. On macOS closing the window keeps the app in the menu bar.
     - **Tests:** the activity list and bytes left against the real API, the RPC's limits, and the tray menu headless.
-- [ ] **F-8.4 Preferences** · deps: F-8.1
-  - *Status (Session 43):* built and tested (not ticked: waits for the batch run):
+- [x] **F-8.4 Preferences** · deps: F-8.1
+  - *Status (Session 43):* built and tested (ticked 2026-11-24 on batch run 45438788639, 091dacb):
     - **Agent:** `GetPreferences` / `SetPreferences` (saved in `settings.json`): bandwidth limits applied at once; pausing on battery or a metered connection, checked every 30 seconds, with the reason in the status; starting at login (a LaunchAgent on macOS, an XDG autostart entry on Linux, for the agent and the app); ignore patterns and the proxy (system, none, or a given one) applied by restarting the session. `MoveFolder` stops syncing, moves the folder on the same disk and restarts there. `ListAccountDevices`, `RenameAccountDevice`, `RevokeAccountDevice` (names opened and sealed on the device; this device signs out instead).
     - **Power readings:** Linux from sysfs and NetworkManager; macOS battery from `pmset`. macOS can't report a metered connection without the native integration (F-8.8), so that option is shown disabled there.
     - **App:** Preferences with General, Account (devices: rename, revoke after confirming; sign out), Sync (move the folder, what syncs, names never synced) and Network (limits, proxy). It opens from the status page and the tray.
     - **Tests:** unit tests of saving, checking, power and login items, four end-to-end tests against the real API, and the app's screens headless. Mutation-checked: 15 of 15.
 - [ ] **F-8.5 Problems, version history & trash UI** · deps: F-8.1, F-4.6
+  - *Status (Session 43):* built and tested (not ticked: waits for the batch run):
+    - **Agent:** `ListVersions` and `RestoreVersion`. A restore downloads and checks the old version here, then replaces the file only if it has no local change waiting (seen or not); otherwise, or when asked, it goes beside the file as "name (restored date time)". The next round uploads it, and only the version itself is sent because its chunks are already stored. `ListServerTrash` opens names and paths here. `RestoreFromServerTrash` (Undelete under the old folder and name, with the reason when that's taken or gone) and `PurgeFromServerTrash`.
+    - **App:** "History and problems" with three tabs: Problems (conflicts and "can't sync" items explained, conflicts dismissed, a waiting mass delete decided); Version history (a file chosen or typed, with restore and restore as a copy); Deleted files (the account's trash: restore, delete for good after confirming; this computer's local trash: put back). It opens from the status page and the tray, which counts the problems.
+    - **Tests:** two end-to-end tests against the real API (versions and both restores, including an edit seen offline; trash listing, restore with contents, a taken name, purge) and the app's screens headless. Mutation-checked: 12 of 14 caught; the other two are equivalent (the next fetch applies a restore anyway; the server refuses an empty purge the same way).
 - [ ] **F-8.6 Security screens** · deps: F-8.1, F-3.5, F-3.6
   - Change password, recovery key, device approval, contact key fingerprints.
 - [ ] **F-8.7 Sharing UI** · deps: F-8.1, F-6.8

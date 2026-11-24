@@ -207,6 +207,9 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
     /// <summary>The bandwidth limits in force, in bytes per second (0: none).</summary>
     public (long Upload, long Download) BandwidthLimits => (uploads.BytesPerSecond, downloads.BytesPerSecond);
 
+    /// <summary>The user's own tree's engine, for history and the account's trash (set by the host; null: not available).</summary>
+    public Engine.SyncEngine? Engine { get; set; }
+
     /// <summary>The account's devices (set by the host once signed in; null: not available).</summary>
     public Session.DeviceActions? Devices { get; set; }
 

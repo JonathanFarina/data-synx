@@ -349,4 +349,54 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
         await Devices().RevokeAsync(ShareId(request.DeviceId), context.CancellationToken).ConfigureAwait(false);
         return new RevokeAccountDeviceResponse();
     }
+
+    private Engine.SyncEngine Engine() =>
+        Control().Engine ?? throw new RpcException(new Status(StatusCode.Unavailable, "The agent is still starting. Try again in a moment."));
+
+    private static List<Guid> Ids(IEnumerable<Google.Protobuf.ByteString> ids) => [.. ids.Select(ShareId)];
+
+    /// <inheritdoc />
+    public override async Task<ListVersionsResponse> ListVersions(ListVersionsRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var response = new ListVersionsResponse();
+        response.Versions.AddRange(await Engine().ListVersionsAsync(request.Path, context.CancellationToken).ConfigureAwait(false));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<RestoreVersionResponse> RestoreVersion(RestoreVersionRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return new RestoreVersionResponse { Path = await Engine().RestoreVersionAsync(request.Path, ShareId(request.VersionId), request.AsCopy, context.CancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <inheritdoc />
+    public override async Task<ListServerTrashResponse> ListServerTrash(ListServerTrashRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var response = new ListServerTrashResponse();
+        response.Items.AddRange(await Engine().ListServerTrashAsync(context.CancellationToken).ConfigureAwait(false));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<RestoreFromServerTrashResponse> RestoreFromServerTrash(RestoreFromServerTrashRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Engine().RestoreFromServerTrashAsync(Ids(request.NodeIds), context.CancellationToken).ConfigureAwait(false);
+        return new RestoreFromServerTrashResponse();
+    }
+
+    /// <inheritdoc />
+    public override async Task<PurgeFromServerTrashResponse> PurgeFromServerTrash(PurgeFromServerTrashRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Engine().PurgeFromServerTrashAsync(Ids(request.NodeIds), context.CancellationToken).ConfigureAwait(false);
+        return new PurgeFromServerTrashResponse();
+    }
 }

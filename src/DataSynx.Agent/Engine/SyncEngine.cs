@@ -63,6 +63,9 @@ public sealed record SyncEngineOptions(string Root, string DeviceName)
     /// <summary>The longest wait between failed rounds.</summary>
     public TimeSpan MaxRetryDelay { get; init; } = TimeSpan.FromMinutes(1);
 
+    /// <summary>Version history and the server's trash, for the app (F-8.5). Null: not available.</summary>
+    public IHistoryApi? History { get; init; }
+
     /// <summary>
     /// A viewer's mount (F-6.5): nothing is sent to the server. A local edit is copied into <see cref="CopiesTo"/> (in the
     /// user's own tree, so it syncs as theirs) and the file goes back to what the share holds; files are kept read-only.
@@ -109,6 +112,7 @@ public sealed partial class SyncEngine : IDisposable
     private readonly SyncStateDb _state;
     private readonly Lock _gate;
     private readonly INamespaceApi _api;
+    private readonly Guid _accountId;
     private readonly DownloadPipeline _downloads;
     private readonly AgentControl? _control;
     private readonly SyncEngineOptions _options;
@@ -155,6 +159,7 @@ public sealed partial class SyncEngine : IDisposable
         _log = logger ?? (ILogger)NullLogger.Instance;
         _rootId = (root ?? account.RootFolder).NodeId;
         _keyring = new RemoteKeyring(root ?? account.RootFolder);
+        _accountId = account.AccountId;
         _fetcher = new RemoteFetcher(state, stateGate, api, _keyring, account.AccountId, account.Material.IdentitySigningPublicKey) { Authors = options.Authors };
         _committer = new RemoteCommitter(state, stateGate, api, _keyring, _fetcher, uploads, account, options.Root)
         {

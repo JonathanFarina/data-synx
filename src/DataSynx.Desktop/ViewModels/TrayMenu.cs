@@ -118,6 +118,11 @@ public sealed class TrayMenu : IDisposable
             Menu.Items.Add(Item("Open DataSynx folder", s.Status.SyncRoot.Length > 0 ? () => s.OpenFolderCommand.Execute(null) : null));
             Menu.Items.Add(Item(s.IsPaused ? "Resume syncing" : "Pause syncing", () => s.TogglePauseCommand.Execute(null)));
             Menu.Items.Add(Item("Open DataSynx…", _showWindow));
+            Menu.Items.Add(Item(s.Status.Conflicts + s.Status.Unsyncable > 0 ? $"Problems ({s.Status.Conflicts + s.Status.Unsyncable})…" : "History and deleted files…", () =>
+            {
+                _showWindow();
+                _ = _main.OpenProblemsAsync();
+            }));
             Menu.Items.Add(Item("Preferences…", () =>
             {
                 _showWindow();

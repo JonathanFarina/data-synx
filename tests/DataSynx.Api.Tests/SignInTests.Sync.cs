@@ -94,7 +94,7 @@ public sealed partial class SignInTests
                     Directory_, new IdentityPins(State, Gate, Time), inTree: null, Time) { RefetchAfter = TimeSpan.Zero },
             };
             var namespaces = new GrpcNamespaceApi(Ns, () => auth);
-            Engine = new SyncEngine(State, Gate, keys, namespaces, _uploads, downloads, Control, ownOptions);
+            Engine = new SyncEngine(State, Gate, keys, namespaces, _uploads, downloads, Control, ownOptions with { History = namespaces });
             if (sharing)
             {
                 Mounts = new ShareMounts(State, Gate, keys, Directory_, new ShareEngineParts(namespaces, transferApi, downloadApi, Uploads, api => new DownloadPipeline(api, tickets)),

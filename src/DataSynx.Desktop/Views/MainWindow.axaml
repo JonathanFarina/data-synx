@@ -15,6 +15,9 @@
         <DataTemplate DataType="vm:StatusViewModel">
           <v:StatusView />
         </DataTemplate>
+        <DataTemplate DataType="vm:ProblemsViewModel">
+          <v:ProblemsView />
+        </DataTemplate>
         <DataTemplate DataType="vm:PreferencesViewModel">
           <v:PreferencesView />
         </DataTemplate>

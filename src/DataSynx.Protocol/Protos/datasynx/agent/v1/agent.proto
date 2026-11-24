@@ -52,6 +52,12 @@ service AgentService {
   rpc ListAccountDevices(ListAccountDevicesRequest) returns (ListAccountDevicesResponse);
   rpc RenameAccountDevice(RenameAccountDeviceRequest) returns (RenameAccountDeviceResponse);
   rpc RevokeAccountDevice(RevokeAccountDeviceRequest) returns (RevokeAccountDeviceResponse);   // another device (this one signs out instead)
+  // History and trash (F-8.5).
+  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);           // a synced file's versions, newest first
+  rpc RestoreVersion(RestoreVersionRequest) returns (RestoreVersionResponse);     // as the file again, or as a copy beside it
+  rpc ListServerTrash(ListServerTrashRequest) returns (ListServerTrashResponse);  // deleted from the account, still restorable
+  rpc RestoreFromServerTrash(RestoreFromServerTrashRequest) returns (RestoreFromServerTrashResponse);
+  rpc PurgeFromServerTrash(PurgeFromServerTrashRequest) returns (PurgeFromServerTrashResponse);   // for good
 }
 
 enum SyncState {
@@ -480,4 +486,59 @@ message RevokeAccountDeviceRequest {
 }
 
 message RevokeAccountDeviceResponse {}
+
+
+
+message ListVersionsRequest {
+  string path = 1;   // relative to the sync folder, with '/'
+}
+
+message FileVersion {
+  bytes version_id = 1;
+  uint64 size = 2;
+  int64 created_unix_seconds = 3;
+  bool current = 4;
+  bool by_me = 5;                    // written by this account (else by someone the file is shared with)
+  int64 expires_unix_seconds = 6;    // when it leaves history (0: the current version)
+}
+
+message ListVersionsResponse {
+  repeated FileVersion versions = 1;
+}
+
+message RestoreVersionRequest {
+  string path = 1;
+  bytes version_id = 2;
+  bool as_copy = 3;   // put it beside the file instead of replacing it (it's a copy anyway if the file changed here meanwhile)
+}
+
+message RestoreVersionResponse {
+  string path = 1;    // where the restored content is (relative to the sync folder)
+}
+
+message ListServerTrashRequest {}
+
+message ServerTrashItem {
+  bytes node_id = 1;
+  string path = 2;                 // where it was (relative to the sync folder); its folder's path may be gone too
+  bool folder = 3;
+  uint64 size = 4;                 // files: the last version's size
+  int64 deleted_unix_seconds = 5;
+}
+
+message ListServerTrashResponse {
+  repeated ServerTrashItem items = 1;
+}
+
+message RestoreFromServerTrashRequest {
+  repeated bytes node_ids = 1;
+}
+
+message RestoreFromServerTrashResponse {}
+
+message PurgeFromServerTrashRequest {
+  repeated bytes node_ids = 1;
+}
+
+message PurgeFromServerTrashResponse {}
 

@@ -86,6 +86,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         StopWatching();
         var status = new StatusViewModel(_agent) { Time = Clock, OpenPath = OpenPath };
         status.ShowPreferences = OpenPreferencesAsync;
+        status.ShowProblems = OpenProblemsAsync;
         status.SignedOut += async (_, _) =>
         {
             if (StatusPage == status && Page is not OnboardingViewModel)
@@ -126,6 +127,30 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         preferences.SignedOut += async (_, _) => await ShowOnboardingAsync();
         Page = preferences;
         await preferences.LoadAsync();
+    }
+
+    /// <summary>Picks a file (for its history). Default: the folder picker, if it picks files too.</summary>
+    public IFilePicker? FilePicker { get; init; }
+
+    /// <summary>Opens problems, history and trash (from the status page or the tray).</summary>
+    [RelayCommand]
+    public async Task OpenProblemsAsync()
+    {
+        if (Page is ProblemsViewModel or OnboardingViewModel or null)
+        {
+            return;
+        }
+
+        var problems = new ProblemsViewModel(_agent, FilePicker ?? _picker as IFilePicker ?? throw new InvalidOperationException("No file picker.")) { Time = Clock };
+        problems.Closed += (_, _) =>
+        {
+            if (Page == problems)
+            {
+                Page = StatusPage;
+            }
+        };
+        Page = problems;
+        await problems.LoadAsync();
     }
 
     private void StopWatching()

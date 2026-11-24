@@ -22,9 +22,34 @@ public interface INamespaceApi
     IAsyncEnumerable<ChangeSignal> WatchChangesAsync(WatchChangesRequest request, CancellationToken cancellationToken);
 }
 
-/// <summary><see cref="INamespaceApi"/> over gRPC, with the session's bearer header from <paramref name="auth"/> on every call.</summary>
-public sealed class GrpcNamespaceApi(NamespaceService.NamespaceServiceClient client, Func<Metadata> auth) : INamespaceApi
+/// <summary>What the app's history and trash screens need from <c>NamespaceService</c> (F-8.5).</summary>
+public interface IHistoryApi
 {
+    /// <summary>A file's versions, newest first.</summary>
+    Task<GetVersionsResponse> GetVersionsAsync(GetVersionsRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Deleted nodes still in trash.</summary>
+    Task<ListTrashResponse> ListTrashAsync(ListTrashRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Removes nodes from trash for good.</summary>
+    Task<PurgeFromTrashResponse> PurgeFromTrashAsync(PurgeFromTrashRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary><see cref="INamespaceApi"/> over gRPC, with the session's bearer header from <paramref name="auth"/> on every call.</summary>
+public sealed class GrpcNamespaceApi(NamespaceService.NamespaceServiceClient client, Func<Metadata> auth) : INamespaceApi, IHistoryApi
+{
+    /// <inheritdoc />
+    public async Task<GetVersionsResponse> GetVersionsAsync(GetVersionsRequest request, CancellationToken cancellationToken) =>
+        await client.GetVersionsAsync(request, auth(), cancellationToken: cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<ListTrashResponse> ListTrashAsync(ListTrashRequest request, CancellationToken cancellationToken) =>
+        await client.ListTrashAsync(request, auth(), cancellationToken: cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<PurgeFromTrashResponse> PurgeFromTrashAsync(PurgeFromTrashRequest request, CancellationToken cancellationToken) =>
+        await client.PurgeFromTrashAsync(request, auth(), cancellationToken: cancellationToken).ConfigureAwait(false);
+
     /// <inheritdoc />
     public async Task<GetSnapshotResponse> GetSnapshotAsync(GetSnapshotRequest request, CancellationToken cancellationToken) =>
         await client.GetSnapshotAsync(request, auth(), cancellationToken: cancellationToken).ConfigureAwait(false);

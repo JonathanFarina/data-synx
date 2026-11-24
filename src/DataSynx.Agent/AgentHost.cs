@@ -134,6 +134,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
             Time = options.Time,
             AccountEmail = session.Email,
             Ignored = options.Ignored,
+            History = namespaces,
             AfterRound = () => mounts?.Wake(),
             Authors = new GrantAuthors(account.AccountId, account.Material.IdentitySigningPublicKey, account.AccountId, async ct =>
                 [.. (await directory.OwnedAsync(ct).ConfigureAwait(false)).Where(s => s.Grant is not null).Select(s => (s.Grant.Grant.ToByteArray(), s.Grant.Signature.ToByteArray()))],
@@ -150,6 +151,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         control.Shares = new ShareActions(account, directory, engine, mounts, options.Time);
         control.Devices = new DeviceActions(new DeviceService.DeviceServiceClient(channel), account, tokens.Header);
         control.Refresh = engine.RefreshRemoteAsync;
+        control.Engine = engine;
         if (!options.WaitForStart)
         {
             control.Start();

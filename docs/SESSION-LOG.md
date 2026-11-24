@@ -904,4 +904,8 @@ Newest entry at the bottom. Template:
   - **Found by the tests:** a device whose sealed name doesn't open (tampered, or a test's random bytes) made the whole device list fail. It's now shown as "(name can't be read)".
   - Mutation-checked: 15 of 15 caught, after one gap got a test (a change of only the proxy must restart the session). Two first-try mutants didn't compile or didn't change behaviour and were redone.
 - **Batch run 45434282315:** macOS, web and real S3 green; Linux failed one timing test (F-5.4's "a file that never stops changing is given up on": with a 200 ms window and a write every 40 ms, one stall of the writer on the runner let the file look settled). The window is now 600 ms with a write every 10 ms; the settler itself is unchanged.
+- **Batch run 45438788639 green** on 091dacb (Linux, macOS, the web job's four browsers, real S3). Ticked F-8.4.
+- **F-8.5 history, problems and trash**, built (not ticked): see PLAN.
+  - Restoring a version works by downloading it, checking it, and putting it in the folder. The normal sync then uploads it, so no new sealing code was needed. An unsynced local edit is never overwritten: a mutant that only compared the file with its last scan survived until a test made an edit that was scanned but couldn't upload (offline).
+  - **Found by the tests:** the app cleared the "Restored …" message as it reloaded the history.
 

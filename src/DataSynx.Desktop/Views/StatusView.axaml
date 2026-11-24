@@ -37,12 +37,13 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,8,0,0">
+    <WrapPanel Margin="0,8,0,0" ItemSpacing="{StaticResource DsxGap}" LineSpacing="{StaticResource DsxGap}">
       <Button Name="OpenFolderButton" Classes="secondary" Content="Open folder" Command="{Binding OpenFolderCommand}" />
       <Button Name="PauseButton" Classes="secondary" Content="{Binding IsPaused, Converter={x:Static v:Converters.PauseLabel}}" Command="{Binding TogglePauseCommand}" />
+      <Button Name="ProblemsButton" Classes="secondary" Content="History and problems…" Command="{Binding OpenProblemsCommand}" />
       <Button Name="PreferencesButton" Classes="secondary" Content="Preferences…" Command="{Binding OpenPreferencesCommand}" />
       <Button Name="SignOutButton" Classes="secondary" Content="Sign out" Command="{Binding SignOutCommand}" />
-    </StackPanel>
+    </WrapPanel>
     <Border Classes="error" IsVisible="{Binding HasError}">
       <TextBlock Name="ErrorText" Text="{Binding Error}" />
     </Border>

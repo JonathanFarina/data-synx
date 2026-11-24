@@ -258,6 +258,13 @@ public sealed partial class StatusViewModel : ViewModelBase
     /// <summary>Opens a folder in the file manager (the app's: Finder, the desktop's file manager; tests: recorded).</summary>
     public Action<string> OpenPath { get; init; } = PlatformOpen;
 
+    /// <summary>Opens problems, history and trash (set by the window).</summary>
+    public Func<Task>? ShowProblems { get; set; }
+
+    /// <summary>Opens problems, history and trash.</summary>
+    [RelayCommand]
+    private Task OpenProblemsAsync() => ShowProblems?.Invoke() ?? Task.CompletedTask;
+
     /// <summary>Opens preferences (set by the window).</summary>
     public Func<Task>? ShowPreferences { get; set; }
 

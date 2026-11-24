@@ -359,4 +359,116 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
         AccountDevices.RemoveAll(d => d.DeviceId == request.DeviceId);
         return Task.FromResult(new RevokeAccountDeviceResponse());
     }
+
+    public List<Conflict> ConflictList { get; } = [];
+    public List<Unsyncable> UnsyncableList { get; } = [];
+    public Dictionary<string, List<FileVersion>> VersionsByPath { get; } = [];
+    public List<ServerTrashItem> ServerTrashList { get; } = [];
+    public List<TrashedItem> LocalTrashList { get; } = [];
+
+    public override Task<ListConflictsResponse> ListConflicts(ListConflictsRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListConflictsResponse();
+        r.Conflicts.AddRange(ConflictList.Select(c => c.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<DismissConflictResponse> DismissConflict(DismissConflictRequest request, ServerCallContext context)
+    {
+        Log($"DismissConflict {request.Id} forget={request.Forget}");
+        ConflictList.RemoveAll(c => c.Id == request.Id);
+        return Task.FromResult(new DismissConflictResponse());
+    }
+
+    public override Task<ListUnsyncableResponse> ListUnsyncable(ListUnsyncableRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListUnsyncableResponse();
+        r.Items.AddRange(UnsyncableList.Select(u => u.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<ConfirmMassDeleteResponse> ConfirmMassDelete(ConfirmMassDeleteRequest request, ServerCallContext context)
+    {
+        Log($"ConfirmMassDelete {request.Proceed}");
+        Publish(new AgentStatus { State = SyncState.Syncing, SyncRoot = Folder });
+        return Task.FromResult(new ConfirmMassDeleteResponse());
+    }
+
+    public override Task<ListVersionsResponse> ListVersions(ListVersionsRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        if (!VersionsByPath.TryGetValue(request.Path, out var versions))
+        {
+            throw Fail(StatusCode.FailedPrecondition, $"\"{request.Path}\" isn't a synced file here.");
+        }
+
+        var r = new ListVersionsResponse();
+        r.Versions.AddRange(versions.Select(v => v.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<RestoreVersionResponse> RestoreVersion(RestoreVersionRequest request, ServerCallContext context)
+    {
+        Log($"RestoreVersion {request.Path} {request.VersionId.ToStringUtf8()} copy={request.AsCopy}");
+        var path = request.AsCopy ? request.Path.Replace(".txt", " (restored 2026-11-24 1530).txt", StringComparison.Ordinal) : request.Path;
+        if (!request.AsCopy)
+        {
+            var versions = VersionsByPath[request.Path];
+            var restored = versions.Single(v => v.VersionId == request.VersionId).Clone();
+            foreach (var v in versions)
+            {
+                v.Current = false;
+            }
+
+            restored.Current = true;
+            restored.VersionId = Google.Protobuf.ByteString.CopyFromUtf8("v-new");
+            versions.Insert(0, restored);
+        }
+
+        return Task.FromResult(new RestoreVersionResponse { Path = path });
+    }
+
+    public override Task<ListServerTrashResponse> ListServerTrash(ListServerTrashRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListServerTrashResponse();
+        r.Items.AddRange(ServerTrashList.Select(t => t.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<RestoreFromServerTrashResponse> RestoreFromServerTrash(RestoreFromServerTrashRequest request, ServerCallContext context)
+    {
+        Log("RestoreFromServerTrash " + string.Join(",", request.NodeIds.Select(i => i.ToStringUtf8())));
+        ServerTrashList.RemoveAll(t => request.NodeIds.Contains(t.NodeId));
+        return Task.FromResult(new RestoreFromServerTrashResponse());
+    }
+
+    public override Task<PurgeFromServerTrashResponse> PurgeFromServerTrash(PurgeFromServerTrashRequest request, ServerCallContext context)
+    {
+        Log("PurgeFromServerTrash " + string.Join(",", request.NodeIds.Select(i => i.ToStringUtf8())));
+        ServerTrashList.RemoveAll(t => request.NodeIds.Contains(t.NodeId));
+        return Task.FromResult(new PurgeFromServerTrashResponse());
+    }
+
+    public override Task<ListLocalTrashResponse> ListLocalTrash(ListLocalTrashRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListLocalTrashResponse();
+        r.Items.AddRange(LocalTrashList.Select(t => t.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<RestoreLocalTrashResponse> RestoreLocalTrash(RestoreLocalTrashRequest request, ServerCallContext context)
+    {
+        Log($"RestoreLocalTrash {request.Id}");
+        var restored = request.Id != "blocked";
+        if (restored)
+        {
+            LocalTrashList.RemoveAll(t => t.Id == request.Id);
+        }
+
+        return Task.FromResult(new RestoreLocalTrashResponse { Restored = restored });
+    }
 }
