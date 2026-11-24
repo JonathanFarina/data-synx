@@ -268,6 +268,11 @@ async function downloadOf(page: any, click: () => Promise<void>): Promise<{ byte
 
 const engines: Record<string, [string, object]> = { chromium: ["chromium", {}], firefox: ["firefox", {}], webkit: ["webkit", {}], msedge: ["chromium", { channel: "msedge" }] };
 for (const name of browsers.length ? browsers : ["chromium"]) {
+  // A hung browser must fail the run, not stall it (CI has no other way to tell).
+  const watchdog = setTimeout(() => {
+    console.log(`${name}: FAIL timed out`);
+    process.exit(1);
+  }, (large ? 40 : 8) * 60_000);
   const [type, options] = engines[name]!;
   const browser = await playwright[type].launch(options);
   try {
@@ -316,8 +321,15 @@ for (const name of browsers.length ? browsers : ["chromium"]) {
     await page.getByRole("button", { name: /^docs/ }).click();
     await page.getByRole("button", { name: /big\.bin/ }).click();
     const [broken] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.getByRole("button", { name: /^Download \(/ }).click()]);
-    check((await broken.failure()) !== null, `${name}: a tampered download fails`);
+    // Chromium and WebKit fail the download; Firefox can leave it hanging open after the service worker errors, so the
+    // page's error (and never a completed file) is what counts there.
+    const outcome = await Promise.race([
+      broken.failure().then((f: string | null) => (f === null ? "completed" : "failed")),
+      page.locator(".status.error").waitFor().then(() => "page error"),
+    ]);
+    check(outcome !== "completed", `${name}: a tampered download fails (${outcome})`);
     await page.locator(".status.error").waitFor();
+    await broken.cancel().catch(() => undefined);
     tamper = false;
 
     // A password link: a wrong password is refused, the right one opens it.
@@ -393,6 +405,7 @@ for (const name of browsers.length ? browsers : ["chromium"]) {
     }
     console.log(`${name}: FAIL ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
+    clearTimeout(watchdog);
     await browser.close();
   }
 }

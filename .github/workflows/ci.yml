@@ -69,7 +69,10 @@ jobs:
 
   linux:
     needs: changes
-    runs-on: ubuntu-latest
+    # Pinned: on ubuntu-latest (26.04) a throwaway gnome-keyring has no default ("login") collection, so the Secret
+    # Service test can't store anything. Desktops get that collection from PAM at login.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       # S3 conformance against SeaweedFS (D-33). DSX_REQUIRE_S3 makes a missing endpoint a failure, so this
       # job can never pass by skipping. Credentials are the dev-only ones from deploy/dev/s3-identities.json.
@@ -199,6 +202,7 @@ jobs:
   web:
     # Pinned: Playwright 1.55's browser builds don't support ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -215,6 +219,7 @@ jobs:
           DSX_PLAYWRIGHT="$PWD/node_modules/playwright" node scripts/browser-golden.mjs chromium firefox webkit msedge
       - name: Link viewer end to end (every browser; 5 GB in Chromium)
         working-directory: web
+        timeout-minutes: 30
         run: |
           DSX_PLAYWRIGHT="$PWD/node_modules/playwright" node dist/test/viewer-e2e.mjs firefox webkit msedge
           DSX_PLAYWRIGHT="$PWD/node_modules/playwright" node dist/test/viewer-e2e.mjs --large chromium
