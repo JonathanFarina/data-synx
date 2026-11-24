@@ -483,6 +483,12 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
 - [ ] **F-8.15 Linux desktop integration** · deps: F-8.1
   - Added with D-61. XDG autostart for the agent, a `.desktop` entry, a tray icon (StatusNotifierItem), and the `datasynx:` link handler. Packaging (AppImage, tarball) is in F-8.12.
+  - *Status (Session 44):* built and tested (not ticked: waits for the stage's batch run, D-62):
+    - **Menu entry and link handler:** at each start on Linux the app asks the agent (`RegisterApp`) to write `com.datasynx.app.desktop` in `$XDG_DATA_HOME/applications`. It opens `datasynx:` links (`%u`) with the icon shipped beside the app. The agent also sets `x-scheme-handler/datasynx` in `mimeapps.list` and keeps every other line there. A package's system-wide entry wins (then only the default is set). It's rewritten only when the app's path changes.
+    - **One app per user:** a second start hands its link (or "show the window") to the running app over `app.sock` in the agent's 0700 data folder, then exits. A socket left by a crash is taken over.
+    - **Login:** the app now honours `--background` (just the tray icon), which its autostart entry has passed since F-8.4 without effect. XDG autostart for the agent is F-8.4's.
+    - **Tray:** Avalonia's StatusNotifierItem icon (F-8.3). GNOME shows it only with the AppIndicator extension, which Ubuntu ships.
+    - **Tests:** the entry and `mimeapps.list` merging, the handoff (cut-short and oversized messages, a crashed app's socket), registration through the real agent, and the app's start. Mutation-checked: 7 of 7.
   - **→ M3**
 
 ## Phase 9 — Production readiness & v1.0

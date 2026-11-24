@@ -350,6 +350,13 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
         Control().Devices ?? throw new RpcException(new Status(StatusCode.Unavailable, "The agent is still starting. Try again in a moment."));
 
     /// <inheritdoc />
+    public override Task<RegisterAppResponse> RegisterApp(RegisterAppRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Task.FromResult(Preferences().RegisterApp(request.AppPath, request.IconPath));
+    }
+
+    /// <inheritdoc />
     public override Task<Preferences> GetPreferences(GetPreferencesRequest request, ServerCallContext context) => Task.FromResult(Preferences().Get());
 
     /// <inheritdoc />

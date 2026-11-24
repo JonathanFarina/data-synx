@@ -925,3 +925,5 @@ Newest entry at the bottom. Template:
   - Mutation-checked: 10 of 11 caught; the survivor was the agent repeating the server's expiry check, now removed.
 - **F-8.8 macOS host integration**, built (not ticked): the app bundle and macOS metered connections; see PLAN. It can't be run here (no Mac): the stage's batch run builds and checks the bundle on macOS, and runs the path-monitor test there.
   - **Mistake caught before committing:** writing the runtimes into `src/Directory.Build.props` first replaced the file and dropped the documentation and banned-API settings. They were put back before anything was built or committed.
+- **F-8.15 Linux desktop integration**, built (not ticked): see PLAN. **Bug found:** the app ignored `--background`, so its login item opened the window at every login; fixed.
+- **F-8.9 Finder Sync extension: not built, needs Jon.** A Finder extension must be sandboxed, so it can reach the agent only through an app-group container. That needs the Apple Team ID from action A3, and how the extension talks to the agent is a choice for Jon (see the session's closing message).

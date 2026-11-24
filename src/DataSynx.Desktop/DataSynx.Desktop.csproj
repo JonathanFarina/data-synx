@@ -16,6 +16,8 @@
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />
+    <!-- Beside the app as a file too: the Linux menu entry's icon (F-8.15). -->
+    <None Include="Assets/app.png" Link="datasynx.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DataSynx.Desktop.Tests" />

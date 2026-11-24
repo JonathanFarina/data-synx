@@ -33,6 +33,8 @@ service AgentService {
   rpc ListOwnedShares(ListOwnedSharesRequest) returns (ListOwnedSharesResponse);
   rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse);
   // Public links (F-8.7): made and kept here; the secret stays on this device (its secret store) and in the URL.
+  // Desktop integration (F-8.15): on Linux, the app's menu entry and the datasynx: link handler. Called by the app at start.
+  rpc RegisterApp(RegisterAppRequest) returns (RegisterAppResponse);
   rpc CreateLink(CreateLinkRequest) returns (CreateLinkResponse);
   rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
   rpc UpdateLink(UpdateLinkRequest) returns (UpdateLinkResponse);              // expiry and download-only
@@ -326,6 +328,16 @@ message RevokeShareResponse {
   bool rekeyed = 1;           // the folder got a new key (encryption.md §6.3)
   uint32 renewed = 2;         // other shares of it given the new key
   repeated string notes = 3;  // what the user should know (links needing new addresses, shares that couldn't be renewed)
+}
+
+message RegisterAppRequest {
+  string app_path = 1;    // the app's executable (absolute)
+  string icon_path = 2;   // its icon (absolute; empty: a generic one)
+}
+
+message RegisterAppResponse {
+  bool registered = 1;    // the entry and link handler are in place (false where the OS does this itself: macOS)
+  bool changed = 2;       // something was written
 }
 
 message CreateLinkRequest {

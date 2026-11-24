@@ -722,4 +722,12 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
 
         return Task.FromResult(r);
     }
+
+    public bool RegisterRefused { get; set; }
+
+    public override Task<RegisterAppResponse> RegisterApp(RegisterAppRequest request, ServerCallContext context)
+    {
+        Log($"RegisterApp {request.AppPath} icon={request.IconPath}");
+        return RegisterRefused ? throw Fail(StatusCode.Unimplemented, "Run the agent with 'serve'.") : Task.FromResult(new RegisterAppResponse { Registered = true, Changed = true });
+    }
 }

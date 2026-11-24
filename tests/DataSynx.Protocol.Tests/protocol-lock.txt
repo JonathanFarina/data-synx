@@ -509,6 +509,10 @@ field datasynx.agent.v1.ReceivedShare 8 name=expires_unix_seconds type=int64 lab
 field datasynx.agent.v1.ReceivedShare 9 name=mount_path type=string label=singular oneof=-
 field datasynx.agent.v1.RecoveryWord 1 name=position type=uint32 label=singular oneof=-
 field datasynx.agent.v1.RecoveryWord 2 name=word type=string label=singular oneof=-
+field datasynx.agent.v1.RegisterAppRequest 1 name=app_path type=string label=singular oneof=-
+field datasynx.agent.v1.RegisterAppRequest 2 name=icon_path type=string label=singular oneof=-
+field datasynx.agent.v1.RegisterAppResponse 1 name=registered type=bool label=singular oneof=-
+field datasynx.agent.v1.RegisterAppResponse 2 name=changed type=bool label=singular oneof=-
 field datasynx.agent.v1.RemoteFolder 1 name=node_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.RemoteFolder 2 name=name type=string label=singular oneof=-
 field datasynx.agent.v1.RemoteFolder 3 name=excluded type=bool label=singular oneof=-
@@ -1128,6 +1132,8 @@ message datasynx.agent.v1.PurgeFromServerTrashRequest
 message datasynx.agent.v1.PurgeFromServerTrashResponse
 message datasynx.agent.v1.ReceivedShare
 message datasynx.agent.v1.RecoveryWord
+message datasynx.agent.v1.RegisterAppRequest
+message datasynx.agent.v1.RegisterAppResponse
 message datasynx.agent.v1.RemoteFolder
 message datasynx.agent.v1.RenameAccountDeviceRequest
 message datasynx.agent.v1.RenameAccountDeviceResponse
@@ -1386,6 +1392,7 @@ rpc datasynx.agent.v1.AgentService.MarkContactVerified in=datasynx.agent.v1.Mark
 rpc datasynx.agent.v1.AgentService.MoveFolder in=datasynx.agent.v1.MoveFolderRequest out=datasynx.agent.v1.MoveFolderResponse stream=none
 rpc datasynx.agent.v1.AgentService.Pause in=datasynx.agent.v1.PauseRequest out=datasynx.agent.v1.PauseResponse stream=none
 rpc datasynx.agent.v1.AgentService.PurgeFromServerTrash in=datasynx.agent.v1.PurgeFromServerTrashRequest out=datasynx.agent.v1.PurgeFromServerTrashResponse stream=none
+rpc datasynx.agent.v1.AgentService.RegisterApp in=datasynx.agent.v1.RegisterAppRequest out=datasynx.agent.v1.RegisterAppResponse stream=none
 rpc datasynx.agent.v1.AgentService.RenameAccountDevice in=datasynx.agent.v1.RenameAccountDeviceRequest out=datasynx.agent.v1.RenameAccountDeviceResponse stream=none
 rpc datasynx.agent.v1.AgentService.ReplaceRecoveryKey in=datasynx.agent.v1.ReplaceRecoveryKeyRequest out=datasynx.agent.v1.ReplaceRecoveryKeyResponse stream=none
 rpc datasynx.agent.v1.AgentService.RequestApproval in=datasynx.agent.v1.RequestApprovalRequest out=datasynx.agent.v1.RequestApprovalResponse stream=none

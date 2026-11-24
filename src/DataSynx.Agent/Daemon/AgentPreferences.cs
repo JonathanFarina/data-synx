@@ -46,6 +46,27 @@ public sealed class AgentPreferences
     /// <summary>The login items.</summary>
     public LoginItems LoginItems { get; }
 
+    /// <summary>The app's Linux desktop entry and link handler (tests: under a temporary home).</summary>
+    public DesktopEntry DesktopEntry { get; init; } = DesktopEntry.ForCurrentUser();
+
+    /// <summary>Puts the app in the Linux desktop's menus and makes it the <c>datasynx:</c> handler (macOS: the bundle does).</summary>
+    public RegisterAppResponse RegisterApp(string appPath, string? iconPath)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return new RegisterAppResponse();
+        }
+
+        try
+        {
+            return new RegisterAppResponse { Registered = true, Changed = DesktopEntry.Register(appPath, iconPath) };
+        }
+        catch (ArgumentException e)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, e.Message));
+        }
+    }
+
     /// <summary>How the agent is started at login (tests: a fixed command).</summary>
     public Func<IReadOnlyList<string>> AgentCommand { get; init; } = Daemon.LoginItems.CurrentAgentCommand;
 

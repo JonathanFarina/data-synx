@@ -59,6 +59,7 @@ public sealed partial class SignInTests
         daemon.Preferences = new AgentPreferences(data, daemon.Supervisor, daemon.RunWhileStoppedAsync, power ?? new FixedPower(new PowerReading(false, false)), new LoginItems(Path.Combine(data, "home")))
         {
             AgentCommand = () => ["/opt/datasynx/datasynx-agent"],
+            DesktopEntry = new DesktopEntry(Path.Combine(data, "home", ".local", "share"), Path.Combine(data, "home", ".config"), []),
         };
         var listening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         daemon.Listening += (_, _) => listening.TrySetResult();

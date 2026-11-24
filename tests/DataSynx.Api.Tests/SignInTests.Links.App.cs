@@ -105,4 +105,25 @@ public sealed partial class SignInTests
         Assert.Null(secrets.Read(photosSecret));
         Assert.Equal((true, "Photos"), await OpenUrlAsync(photos.Url, "open sesame"));
     }
+
+    [Fact]
+    public async Task The_app_is_put_in_the_linux_menus_and_handles_datasynx_links_even_signed_out()
+    {
+        await using var d = await StartDaemonAsync();
+        var r = await d.Client.RegisterAppAsync(new AgentV1.RegisterAppRequest { AppPath = "/opt/datasynx/DataSynx.Desktop", IconPath = "/opt/datasynx/datasynx.png" }, cancellationToken: Ct);
+        var entry = Path.Combine(d.Data, "home", ".local", "share", "applications", "com.datasynx.app.desktop");
+        var mime = Path.Combine(d.Data, "home", ".config", "mimeapps.list");
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Equal((false, false), (r.Registered, r.Changed)); // macOS: the bundle registers the scheme
+            Assert.False(File.Exists(entry));
+            return;
+        }
+
+        Assert.Equal((true, true), (r.Registered, r.Changed));
+        Assert.Contains("Exec=\"/opt/datasynx/DataSynx.Desktop\" %u", File.ReadAllText(entry), StringComparison.Ordinal);
+        Assert.Contains("x-scheme-handler/datasynx=com.datasynx.app.desktop;", File.ReadAllText(mime), StringComparison.Ordinal);
+        Assert.False((await d.Client.RegisterAppAsync(new AgentV1.RegisterAppRequest { AppPath = "/opt/datasynx/DataSynx.Desktop", IconPath = "/opt/datasynx/datasynx.png" }, cancellationToken: Ct)).Changed);
+        Assert.Equal(StatusCode.InvalidArgument, await Status(() => d.Client.RegisterAppAsync(new AgentV1.RegisterAppRequest { AppPath = "relative/app" }, cancellationToken: Ct).ResponseAsync));
+    }
 }

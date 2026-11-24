@@ -68,7 +68,31 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             Busy = false;
         }
 
+        await RegisterAsync();
         await ShowOnboardingAsync();
+    }
+
+    /// <summary>This app's icon file, for the Linux menu entry (null: a generic icon).</summary>
+    public string? IconPath { get; init; }
+
+    /// <summary>Whether to put the app in the Linux desktop's menus and make it the <c>datasynx:</c> handler (the app sets it on Linux).</summary>
+    public bool RegisterWithDesktop { get; init; }
+
+    /// <summary>Best effort: an agent started with <c>run</c> doesn't serve it, and a read-only home shouldn't stop the app.</summary>
+    private async Task RegisterAsync()
+    {
+        if (!RegisterWithDesktop || AppPath is not { Length: > 0 } app)
+        {
+            return;
+        }
+
+        try
+        {
+            await _agent.RegisterAppAsync(new RegisterAppRequest { AppPath = app, IconPath = IconPath ?? string.Empty });
+        }
+        catch (Grpc.Core.RpcException)
+        {
+        }
     }
 
     private async Task ShowOnboardingAsync()

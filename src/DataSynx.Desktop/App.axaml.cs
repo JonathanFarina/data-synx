@@ -34,17 +34,28 @@ public sealed class App : Application
         return icon;
     }
 
+    /// <summary>Where the agent keeps its data (<c>DATASYNX_DATA</c>, else this user's default).</summary>
+    public static AgentLocation Location() =>
+        Environment.GetEnvironmentVariable("DATASYNX_DATA") is { Length: > 0 } data ? new AgentLocation(data) : AgentLocation.ForCurrentUser();
+
+    /// <summary>The icon file shipped beside the app (for the Linux menu entry), if it's there.</summary>
+    private static string? IconFile() => Path.Combine(AppContext.BaseDirectory, "datasynx.png") is var p && File.Exists(p) ? p : null;
+
     /// <inheritdoc />
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var location = Environment.GetEnvironmentVariable("DATASYNX_DATA") is { Length: > 0 } data ? new AgentLocation(data) : AgentLocation.ForCurrentUser();
+            var startup = StartupOptions.Parse(desktop.Args);
+            var location = Location();
             var connection = new AgentConnection(location);
             var window = new MainWindow { Icon = LoadIcon("app.png") };
-            var vm = new MainWindowViewModel(connection.Client, window, ct => AgentLauncher.EnsureRunningAsync(connection, ct));
+            var vm = new MainWindowViewModel(connection.Client, window, ct => AgentLauncher.EnsureRunningAsync(connection, ct)) { IconPath = IconFile(), RegisterWithDesktop = OperatingSystem.IsLinux() };
             window.DataContext = vm;
-            desktop.MainWindow = window;
+            if (!startup.Background)
+            {
+                desktop.MainWindow = window; // shown at start; at login (--background) only the tray icon is
+            }
 
             void Show()
             {
@@ -82,8 +93,20 @@ public sealed class App : Application
                 };
             }
 
+            // A second start of the app hands over its link, or asks for the window.
+            var instance = OperatingSystem.IsWindows() ? null : AppInstance.Listen(Path.Combine(location.DataDirectory, AppInstance.SocketFileName), message =>
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    Show();
+                    if (message != AppInstance.Show)
+                    {
+                        _ = vm.OpenLinkAsync(message);
+                    }
+                }));
+
             desktop.Exit += (_, _) =>
             {
+                instance?.Dispose();
                 tray.Dispose();
                 vm.Dispose();
                 connection.Dispose();
@@ -92,13 +115,10 @@ public sealed class App : Application
 
             // datasynx: links (F-8.7): on the command line (Linux's handler passes the URL, F-8.15), or from the OS when
             // the app is running (macOS, F-8.8).
-            foreach (var arg in desktop.Args ?? [])
+            foreach (var link in startup.Links)
             {
-                if (AppLink.Parse(arg).Kind != AppLinkKind.None)
-                {
-                    Show();
-                    _ = vm.OpenLinkAsync(arg);
-                }
+                Show();
+                _ = vm.OpenLinkAsync(link);
             }
 
             if (this.TryGetFeature<IActivatableLifetime>() is { } activatable)
