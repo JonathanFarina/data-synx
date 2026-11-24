@@ -60,7 +60,7 @@ jobs:
           fi
           # Any code or test change, shared build config, and the workflow itself. (Narrower rules
           # missed real cross-platform failures; docs-only pushes still skip macOS/Windows.)
-          pattern='^(src/|tests/|native/|Directory\.(Build|Packages)\.props$|global\.json$|DataSynx\.slnx$|\.github/workflows/ci\.yml$)'
+          pattern='^(src/|tests/|native/|packaging/|Directory\.(Build|Packages)\.props$|global\.json$|DataSynx\.slnx$|\.github/workflows/ci\.yml$)'
           if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -Eq "$pattern"; then
             echo "cross_platform=true" >> "$GITHUB_OUTPUT"
           else
@@ -208,6 +208,11 @@ jobs:
         run: dotnet build DataSynx.slnx -c Release --no-restore
       - name: Test
         run: dotnet test --solution DataSynx.slnx -c Release --no-build
+      - name: Build and check the app bundle (F-8.8; signed ad hoc until F-8.12)
+        if: runner.os == 'macOS'
+        run: |
+          packaging/macos/make-app.sh osx-arm64 0.8.0 "$RUNNER_TEMP/app"
+          packaging/macos/check-app.sh "$RUNNER_TEMP/app/DataSynx.app"
 
   # The web client's formats in every browser engine (D-55): Chromium, Firefox, WebKit (Safari's engine) and Edge.
   web:

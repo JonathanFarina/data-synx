@@ -923,3 +923,5 @@ Newest entry at the bottom. Template:
   - The agent had no way to make links (the earlier sharing tests built them by hand), so it now does, keeping each secret in the secret store. The server now tells clients its web host, because the link viewer lives there and not on the API's address.
   - Jon's commit 4f7b3ef changed CLAUDE.md (real cloud accounts and credentials are no longer listed among the things needing his confirmation). Merged, not rebased. Sessions still ask before touching them.
   - Mutation-checked: 10 of 11 caught; the survivor was the agent repeating the server's expiry check, now removed.
+- **F-8.8 macOS host integration**, built (not ticked): the app bundle and macOS metered connections; see PLAN. It can't be run here (no Mac): the stage's batch run builds and checks the bundle on macOS, and runs the path-monitor test there.
+  - **Mistake caught before committing:** writing the runtimes into `src/Directory.Build.props` first replaced the file and dropped the documentation and banned-API settings. They were put back before anything was built or committed.

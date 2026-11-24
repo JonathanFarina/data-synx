@@ -77,6 +77,7 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 - **Keychain** stores the AMK, device private keys and refresh token, using `ThisDeviceOnly` accessibility.
 - **Finder Sync extension** (Swift, built with Xcode): status badges (synced / syncing / error / excluded) and a context menu (Share…, Copy link, View version history, Show in DataSynx, Exclude from sync). It talks to the agent over local IPC.
 - **Packaging:** `.app` bundle → signed with a Developer ID → **notarised** → DMG. Auto-update via **Velopack**.
+- **As built (F-8.8):** `packaging/macos/make-app.sh` puts the app and the agent (both self-contained) in `Contents/MacOS`, the agent as `datasynx-agent`. `LSUIElement` keeps it in the menu bar, and `CFBundleURLTypes` registers `datasynx:`. Metered connections come from Network.framework's path monitor (expensive or constrained), read through its C API with a hand-built global block, so no Swift helper ships.
 - Requires an **Apple Developer Program** membership for signing and notarisation. Jon is getting this before F-8.12 (D-25).
 
 ## 4. Windows specifics

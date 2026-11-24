@@ -22,8 +22,8 @@ public interface IPowerState
 
 /// <summary>
 /// The OS's view: on Linux, <c>/sys/class/power_supply</c> for mains vs battery and NetworkManager's <c>Metered</c>
-/// property (through <c>busctl</c>); on macOS, <c>pmset -g batt</c> for the power source. macOS has no command-line view
-/// of a metered ("expensive") connection: that needs the native integration (F-8.8), so it's reported as unknown.
+/// property (through <c>busctl</c>); on macOS, <c>pmset -g batt</c> for the power source and Network.framework's path
+/// monitor for an expensive or constrained (Low Data Mode) connection (<see cref="MacNetworkPath"/>, F-8.8).
 /// </summary>
 public sealed class OsPowerState : IPowerState
 {
@@ -36,7 +36,7 @@ public sealed class OsPowerState : IPowerState
     public bool BatterySupported => OperatingSystem.IsMacOS() || (OperatingSystem.IsLinux() && Directory.Exists(_sysfs));
 
     /// <inheritdoc />
-    public bool MeteredSupported => OperatingSystem.IsLinux();
+    public bool MeteredSupported => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
 
     /// <inheritdoc />
     public async Task<PowerReading> ReadAsync(CancellationToken cancellationToken)
@@ -44,7 +44,7 @@ public sealed class OsPowerState : IPowerState
         if (OperatingSystem.IsMacOS())
         {
             var batt = await RunAsync("pmset", ["-g", "batt"], cancellationToken).ConfigureAwait(false);
-            return new PowerReading(MacOnBattery(batt), null);
+            return new PowerReading(MacOnBattery(batt), await MacNetworkPath.MeteredAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false));
         }
 
         if (OperatingSystem.IsLinux())
@@ -55,6 +55,9 @@ public sealed class OsPowerState : IPowerState
 
         return new PowerReading(null, null);
     }
+
+    /// <summary>A macOS network path is metered if it's expensive (cellular, a personal hotspot) or constrained (Low Data Mode).</summary>
+    public static bool MacMetered(bool expensive, bool constrained) => expensive || constrained;
 
     /// <summary>From <c>pmset -g batt</c>: "Now drawing from 'Battery Power'" or "'AC Power'".</summary>
     public static bool? MacOnBattery(string? output) =>

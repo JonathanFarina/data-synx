@@ -466,6 +466,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Links to the app:** `datasynx://shares`, `datasynx://share?path=…`, `datasynx://link?path=…` and `datasynx://history?path=…` open those pages (from the command line, or from the OS on macOS). A public link (`https://…/l/<id>#…`) opens in the web viewer, which decrypts it. Registering the scheme with the OS is F-8.8 (macOS) and F-8.15 (Linux).
     - **Tests:** an end-to-end test against the real API (links refused, made, opened on the web host by URL with and without a password, listed, changed, revoked here and from another device, secrets removed at sign-out), the app's screens headless, and link parsing. Mutation-checked: 10 of 11 caught; the survivor showed the agent repeating the server's expiry check, which was removed.
 - [ ] **F-8.8 macOS host integration** · deps: F-8.1
+  - *Status (Session 44):* built (not ticked: waits for the stage's batch run, D-62, whose macOS job builds and checks the bundle):
+    - **App bundle:** `packaging/macos/make-app.sh` builds `DataSynx.app` for one architecture: the app and the agent, self-contained, with `datasynx-agent` beside the app where it looks for it. The `Info.plist` makes it a menu-bar app (no Dock icon), needs macOS 14, and registers `datasynx:` links. It's signed ad hoc; a Developer ID, notarising and the DMG are F-8.12. `check-app.sh` checks the result, and a test on every OS checks the `Info.plist` against the app.
+    - **Metered connections:** the agent now reads macOS's network path from Network.framework. An expensive path (cellular, a personal hotspot) or a constrained one (Low Data Mode) counts as metered, so "pause on a metered connection" works on macOS too.
+    - **Locked restores for the clients:** `src` projects list the client runtimes (`osx-arm64`, `osx-x64`, `linux-x64`, `linux-arm64`), so their lock files cover a self-contained publish.
 - [ ] **F-8.9 macOS Finder Sync extension** · deps: F-8.8
   - Badges, plus a context menu: Share…, Copy link, Version history.
 - [ ] **F-8.10 Windows host integration** · deps: F-8.1

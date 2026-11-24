@@ -2,6 +2,8 @@
   <!-- Headless per-user sync agent: hosts Sync + Transfer, talks to the API, serves local IPC to the UI. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Network.framework's path monitor (macOS metered connections, F-8.8) takes an Objective-C block built in unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <!-- Kestrel serves the local IPC API (gRPC over a Unix domain socket or a named pipe). -->

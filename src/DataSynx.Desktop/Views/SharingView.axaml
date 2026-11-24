@@ -41,7 +41,7 @@
                         <TextBlock Classes="muted small" Text="Safety number (compare it with theirs):" />
                         <SelectableTextBlock Text="{Binding SafetyNumber}" FontFamily="monospace" />
                       </StackPanel>
-                      <TextBox Text="{Binding AcceptName}" Watermark="Name in Shared with me (optional)" />
+                      <TextBox Text="{Binding AcceptName}" PlaceholderText="Name in Shared with me (optional)" />
                       <WrapPanel ItemSpacing="8">
                         <Button Classes="primary" Content="Accept" Command="{Binding AcceptCommand}" IsEnabled="{Binding !KeysChanged}" />
                         <Button Classes="secondary" Content="Decline" Command="{Binding DeclineCommand}" />
@@ -88,10 +88,10 @@
               <StackPanel Spacing="6">
                 <TextBlock Classes="heading" Text="Share a folder" />
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBox Name="SharePath" Text="{Binding SharePath}" Watermark="Projects/Plans" />
+                  <TextBox Name="SharePath" Text="{Binding SharePath}" PlaceholderText="Projects/Plans" />
                   <Button Name="ChooseShareFolder" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Choose…" Command="{Binding ChooseShareFolderCommand}" />
                 </Grid>
-                <TextBox Name="ShareEmail" Text="{Binding ShareEmail}" Watermark="Their email address" />
+                <TextBox Name="ShareEmail" Text="{Binding ShareEmail}" PlaceholderText="Their email address" />
                 <WrapPanel ItemSpacing="12">
                   <CheckBox Name="ShareCanEdit" Content="Can edit" IsChecked="{Binding ShareCanEdit}" />
                   <CheckBox Name="ShareCanReshare" Content="Can share it onward" IsChecked="{Binding ShareCanReshare}" />
@@ -129,11 +129,11 @@
               <StackPanel Spacing="6">
                 <TextBlock Classes="heading" Text="Make a link" />
                 <Grid ColumnDefinitions="*,Auto,Auto">
-                  <TextBox Name="LinkPath" Text="{Binding LinkPath}" Watermark="Docs/report.pdf" />
+                  <TextBox Name="LinkPath" Text="{Binding LinkPath}" PlaceholderText="Docs/report.pdf" />
                   <Button Name="ChooseLinkFile" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="File…" Command="{Binding ChooseLinkFileCommand}" />
                   <Button Name="ChooseLinkFolder" Grid.Column="2" Classes="secondary" Margin="8,0,0,0" Content="Folder…" Command="{Binding ChooseLinkFolderCommand}" />
                 </Grid>
-                <TextBox Name="LinkPassword" Text="{Binding LinkPassword}" PasswordChar="•" Watermark="Password (optional, at least 8 characters)" />
+                <TextBox Name="LinkPassword" Text="{Binding LinkPassword}" PasswordChar="•" PlaceholderText="Password (optional, at least 8 characters)" />
                 <WrapPanel ItemSpacing="12">
                   <CheckBox Name="LinkDownloadOnly" Content="Download only (no preview)" IsChecked="{Binding LinkDownloadOnly}" />
                   <ComboBox Name="LinkExpiry" ItemsSource="{x:Static vm:SharingViewModel.ExpiryChoices}" SelectedIndex="{Binding LinkExpiry}" />

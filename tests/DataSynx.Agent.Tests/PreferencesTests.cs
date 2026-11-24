@@ -246,6 +246,25 @@ public sealed class PreferencesTests : IDisposable
     [InlineData(null, null)]
     public void Metered_is_read_from_network_manager(string? output, bool? metered) => Assert.Equal(metered, OsPowerState.NetworkManagerMetered(output));
 
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]   // cellular or a personal hotspot
+    [InlineData(false, true, true)]   // Low Data Mode
+    [InlineData(true, true, true)]
+    public void On_macOS_an_expensive_or_constrained_path_is_metered(bool expensive, bool constrained, bool metered) =>
+        Assert.Equal(metered, OsPowerState.MacMetered(expensive, constrained));
+
+    [Fact]
+    public async Task On_macOS_the_network_path_monitor_answers()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "Network.framework is macOS only.");
+        var power = new OsPowerState();
+        Assert.True(power.MeteredSupported);
+        var first = await power.ReadAsync(TestContext.Current.CancellationToken);
+        Assert.NotNull(first.Metered); // a CI runner's wired network: false; a laptop on a hotspot: true
+        Assert.Equal(first.Metered, (await power.ReadAsync(TestContext.Current.CancellationToken)).Metered); // the monitor keeps running
+    }
+
     [Fact]
     public void Battery_is_read_from_sysfs()
     {
