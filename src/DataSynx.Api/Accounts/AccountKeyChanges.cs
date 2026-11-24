@@ -119,16 +119,24 @@ public sealed class AccountKeyChanges(NpgsqlDataSource db, AuthPepper pepper, Se
             """, connection, tx))
         {
             find.Parameters.AddWithValue("e", normalized);
-            await using var r = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            AccountKeyMaterialRecord? found = null;
+            wrappedRecovery = [];
+            await using (var r = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             {
-                await r.DisposeAsync().ConfigureAwait(false);
+                if (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    found = new AccountKeyMaterialRecord(r.GetGuid(0), r.GetInt32(1), r.GetInt32(2), (byte[])r[3], [], (byte[])r[4], (byte[])r[5], (byte[])r[6], (byte[])r[7],
+                        r.GetGuid(8), r.GetInt16(9), (byte[])r[10], r.GetInt32(11));
+                    wrappedRecovery = (byte[])r[12];
+                }
+            }
+
+            if (found is null)
+            {
                 return await DecoyAsync(normalized, challenge, expires, cancellationToken).ConfigureAwait(false);
             }
 
-            keys = new AccountKeyMaterialRecord(r.GetGuid(0), r.GetInt32(1), r.GetInt32(2), (byte[])r[3], [], (byte[])r[4], (byte[])r[5], (byte[])r[6], (byte[])r[7],
-                r.GetGuid(8), r.GetInt16(9), (byte[])r[10], r.GetInt32(11));
-            wrappedRecovery = (byte[])r[12];
+            keys = found;
         }
 
         var accountId = keys.AccountId;

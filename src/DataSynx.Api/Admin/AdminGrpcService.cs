@@ -140,22 +140,28 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
             FROM accounts a WHERE a.id = @a
             """);
         cmd.Parameters.AddWithValue("a", accountId);
-        await using var r = await cmd.ExecuteReaderAsync(context.CancellationToken).ConfigureAwait(false);
-        await r.ReadAsync(context.CancellationToken).ConfigureAwait(false);
-        var details = new UserDetails
+        UserDetails details;
+
+        // Disposed once, at the end of this block: a reader from a data-source command returns its connection to the
+        // pool when disposed, so a second dispose later would act on a connection another call may already have.
+        await using (var r = await cmd.ExecuteReaderAsync(context.CancellationToken).ConfigureAwait(false))
         {
-            Summary = new UserSummary { AccountId = Id(accountId), Email = r.GetString(0), EmailVerified = r.GetBoolean(1), Suspended = !r.IsDBNull(2), TierId = r.GetString(3), CreatedUnixSeconds = r.GetFieldValue<DateTimeOffset>(4).ToUnixTimeSeconds() },
-            QuotaBasis = (uint)status.Tier.QuotaBasis,
-            LogicalBytes = (ulong)status.LogicalBytes,
-            PhysicalBytes = (ulong)status.PhysicalBytes,
-            ActiveDevices = (uint)r.GetInt64(6),
-            MfaEnabled = r.GetBoolean(7),
-            SuspendedUnixSeconds = r.IsDBNull(2) ? 0 : r.GetFieldValue<DateTimeOffset>(2).ToUnixTimeSeconds(),
-            LastSeenUnixSeconds = r.IsDBNull(8) ? 0 : r.GetFieldValue<DateTimeOffset>(8).ToUnixTimeSeconds(),
-        };
-        if (!r.IsDBNull(5))
-        {
-            details.QuotaOverrideBytes = (ulong)r.GetInt64(5);
+            await r.ReadAsync(context.CancellationToken).ConfigureAwait(false);
+            details = new UserDetails
+            {
+                Summary = new UserSummary { AccountId = Id(accountId), Email = r.GetString(0), EmailVerified = r.GetBoolean(1), Suspended = !r.IsDBNull(2), TierId = r.GetString(3), CreatedUnixSeconds = r.GetFieldValue<DateTimeOffset>(4).ToUnixTimeSeconds() },
+                QuotaBasis = (uint)status.Tier.QuotaBasis,
+                LogicalBytes = (ulong)status.LogicalBytes,
+                PhysicalBytes = (ulong)status.PhysicalBytes,
+                ActiveDevices = (uint)r.GetInt64(6),
+                MfaEnabled = r.GetBoolean(7),
+                SuspendedUnixSeconds = r.IsDBNull(2) ? 0 : r.GetFieldValue<DateTimeOffset>(2).ToUnixTimeSeconds(),
+                LastSeenUnixSeconds = r.IsDBNull(8) ? 0 : r.GetFieldValue<DateTimeOffset>(8).ToUnixTimeSeconds(),
+            };
+            if (!r.IsDBNull(5))
+            {
+                details.QuotaOverrideBytes = (ulong)r.GetInt64(5);
+            }
         }
 
         if (status.QuotaBytes is { } q)
@@ -163,7 +169,6 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
             details.QuotaBytes = (ulong)q;
         }
 
-        await r.DisposeAsync().ConfigureAwait(false);
         if (await StoreRegistry.ResolveProfileAsync(db, accountId, context.CancellationToken).ConfigureAwait(false) is { } profile)
         {
             (details.StorageProfileId, details.WriteStoreId, details.StorageProfileSource) = profile;

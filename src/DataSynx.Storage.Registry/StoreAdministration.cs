@@ -343,14 +343,22 @@ public sealed class StoreAdministration(NpgsqlDataSource db, ServerSecretProtect
     {
         await using var cmd = db.CreateCommand("SELECT provider, settings::text, credentials_enc FROM stores WHERE id = @id");
         cmd.Parameters.AddWithValue("id", id);
-        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await r.ReadAsync(ct).ConfigureAwait(false))
+        StoreProvider provider;
+        string settings;
+        byte[]? creds;
+
+        // Disposed once, here: a second dispose of a data-source command's reader acts on a pooled connection that may
+        // already belong to another call.
+        await using (var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
-            throw new StoreAdminException(StoreAdminRefusal.NotFound, $"No store '{id}'.");
+            if (!await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                throw new StoreAdminException(StoreAdminRefusal.NotFound, $"No store '{id}'.");
+            }
+
+            (provider, settings, creds) = ((StoreProvider)r.GetInt16(0), r.GetString(1), r.IsDBNull(2) ? null : (byte[])r[2]);
         }
 
-        var (provider, settings, creds) = ((StoreProvider)r.GetInt16(0), r.GetString(1), r.IsDBNull(2) ? null : (byte[])r[2]);
-        await r.DisposeAsync().ConfigureAwait(false);
         try
         {
             return await StoreRegistry.SpecAsync(protector, id, provider, settings, decryptCredentials ? creds : null, ct).ConfigureAwait(false);
