@@ -891,5 +891,8 @@ Newest entry at the bottom. Template:
 - **Pushed** 2c79a02 and 4fd846f (the first push was stopped by the pre-push check: the architecture tests' lock file needed refreshing after the app's assembly name changed, which is now kept as it was). Batch run 45404296684 started.
 - **F-8.3 tray and activity**, built (not ticked):
   - The agent records what synced (`ListActivity`) and how many bytes are left (`bytes_pending`).
-  - The app has a tray / menu-bar icon and menu, and the status page shows transfers with the time left and recent activity.
+  - The app has a tray / menu-bar icon and menu, and the status page shows transfers with the time left and recent activity.  - Mutation-checked: 10 of 10 caught, after one gap got a test (the kept list's bound was only observable through a larger limit).
+- **CI:** run 45404296684's Linux job ran out of disk during coverage (macOS and the web job passed). The job now removes unused toolchains first and prints the free space before coverage. Locally, the pre-push check needed room too: an OOM kill of the API tests (build servers holding memory) and S3 timeouts from a nearly full disk (old test folders in /tmp); both were environmental.
+- **Batch run 45415825927 green** on 759745b (Linux, macOS, the web job's four browsers, real S3). Ticked F-8.1, F-8.2 and F-8.3.
+- **Next:** F-8.4 preferences (account and devices, folder move, selective sync, bandwidth, pausing on metered or battery, start at login, ignore patterns, proxy), then F-8.5–F-8.7 screens, F-8.8/F-8.9 macOS integration and F-8.15 Linux. Signing (F-8.12) waits for Jon's action A3.
 

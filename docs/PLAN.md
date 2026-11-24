@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 4 | 4 |
-| 8 · Desktop apps | 15 | 0 |
+| 8 · Desktop apps | 15 | 3 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **100** (97 for v1.0) | **68** |
+| **Total** | **100** (97 for v1.0) | **71** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -422,20 +422,20 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 ## Phase 8 — Desktop apps (`DataSynx.Desktop` + native)
 
-- [ ] **F-8.1 Avalonia app shell, IPC client, design system** · deps: F-5.12
-  - *Status (Session 42):* built and tested (not ticked: waits for the macOS + Linux batch run), D-61:
+- [x] **F-8.1 Avalonia app shell, IPC client, design system** · deps: F-5.12
+  - *Status (Session 42):* built and tested (ticked 2026-11-24 on batch run 45415825927, 759745b), D-61:
     - **Background agent (`datasynx-agent serve`, `AgentDaemon`):** one per data folder (`agent.lock`). Its local API is up while signed out, and the session is handed to it (`AgentSupervisor`) while signed in. `WatchStatus` follows across sign-in and sign-out. A session that can't start shows `ERROR` with the reason and retries.
     - **IPC token:** now a 0600 file beside the socket (`agent-ipc-token`), replaced at each start and deleted at stop, so the app needn't open the keychain.
     - **The app (`DataSynx.Desktop`, Protocol only, G3.5):** `AgentConnection` (socket + token file, re-read per call), `AgentLauncher` (starts `serve` if needed), MVVM with CommunityToolkit.Mvvm, and a design system (`Styles/Theme.axaml`: light and dark tokens, type, spacing, control classes).
     - **Tests:** `DataSynx.Desktop.Tests` runs the real views headless against a fake agent through the real gRPC client, plus a wire test of the app's connection against the agent's real local API.
-- [ ] **F-8.2 Onboarding** · deps: F-8.1
+- [x] **F-8.2 Onboarding** · deps: F-8.1
   - Sign-up, login, MFA, recovery key shown and confirmed, folder choice, initial selective sync.
-  - *Status (Session 42):* built and tested (not ticked: waits for the batch run):
+  - *Status (Session 42):* built and tested (ticked 2026-11-24 on batch run 45415825927, 759745b):
     - **Agent:** `GetSetup`, `SignUp` (the recovery key is returned once and kept until three of its words are confirmed), `VerifyEmail`, `SignIn` and `CompleteSignIn` (MFA as a second call), `ChooseFolder`, `ListRemoteFolders`, `StartSync` (the session holds off syncing until then) and `SignOut` (it ends the session on the server even when not syncing).
     - **App:** welcome, sign-in, the second factor (a wrong code starts again from the password), sign-up, the recovery key (copy, "written down" check, three words typed back), email confirmation by pasted link (then signed in), the folder (OS dialog), the first selection as a lazy tree, then the status. Reopened half way, it picks up where setup is.
     - **Tests:** three daemon tests against the real API (a new account and a returning one end to end, MFA in two steps, a missing folder reported and recovered) and the app's headless tests. Mutation-checked: agent 8 of 8 caught, app 10 of 10.
-- [ ] **F-8.3 Tray / menu-bar status & activity** · deps: F-8.1
-  - *Status (Session 42):* built and tested (not ticked: waits for the batch run):
+- [x] **F-8.3 Tray / menu-bar status & activity** · deps: F-8.1
+  - *Status (Session 42):* built and tested (ticked 2026-11-24 on batch run 45415825927, 759745b):
     - **Agent:** `ListActivity` (the last 100 changes that synced, newest first, with full paths: uploaded, downloaded, deleted here, removed because deleted elsewhere, moved), and `bytes_pending` in the status for the time left.
     - **App:** a menu-bar / tray icon whose image follows the state, and a menu with the status, transfers (speed each way and time left), recent activity (a click opens the file's folder), open folder, pause/resume, open the window and quit. The status page shows the same activity. On macOS closing the window keeps the app in the menu bar.
     - **Tests:** the activity list and bytes left against the real API, the RPC's limits, and the tray menu headless.
