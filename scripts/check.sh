@@ -3,7 +3,7 @@
 # Mirrors the Linux CI job: locked restore, Release build (warnings as errors, NuGet audit),
 # all tests (incl. architecture tests), vulnerable-package check and secret scanning.
 #
-# This is the gate for every push (D-48): GitHub Actions runs only on demand. Use --full (the pre-push hook does)
+# Run it with --full once per stage, before that stage's CI run (D-62); CI runs only on demand. Use --full
 # to require real PostgreSQL and the S3, Azure and GCS emulators, as CI's Linux job does, so nothing passes by
 # skipping. Start them with `make up` (or point the DSX_TEST_* variables elsewhere).
 set -euo pipefail

@@ -928,4 +928,6 @@ Newest entry at the bottom. Template:
 - **F-8.15 Linux desktop integration**, built (not ticked): see PLAN. **Bug found:** the app ignored `--background`, so its login item opened the window at every login; fixed.
 - **F-8.9 Finder Sync extension: not built, needs Jon.** A Finder extension must be sandboxed, so it can reach the agent only through an app-group container. That needs the Apple Team ID from action A3, and how the extension talks to the agent is a choice for Jon (see the session's closing message).
 - **F-8.14 opt-in crash reports and usage counts**, built (not ticked): through the API (D-63, new); see PLAN.
+- **Stage end (D-62):** `scripts/check.sh --full` passed locally. CI run 45470748111 failed on the packaging tests: they located the repository through the compiler's file path, which CI builds map to `/_/`. They now look upwards from their output folder. On macOS one transfer timing test (F-5.7 throughput) also fell short once, in code this stage didn't touch. **Batch run 45472896439 green** on ce5aec1 (Linux, macOS including the bundle build and check, the web job, real S3). Ticked F-8.6, F-8.7, F-8.8, F-8.14 and F-8.15.
+- **Left in Phase 8:** F-8.9 (Finder extension) and F-8.13 (auto-update) wait for Jon's decisions and A3. F-8.12 needs A3. F-8.10 and F-8.11 are deferred with the Windows client.
 
