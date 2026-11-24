@@ -6,7 +6,19 @@ namespace DataSynx.Desktop.Tests;
 /// <summary>The macOS bundle's Info.plist (F-8.8) agrees with the app (checked on every OS; the bundle itself is built and checked on macOS in CI).</summary>
 public sealed class PackagingTests
 {
-    private static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+    // Up from the test's output folder (a CI build maps source paths to /_/, so the caller's file path won't do).
+    private static string Repo()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+        {
+            if (File.Exists(Path.Combine(d.FullName, "DataSynx.slnx")))
+            {
+                return d.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("The repository wasn't found above " + AppContext.BaseDirectory);
+    }
 
     private static Dictionary<string, XElement> Plist()
     {
