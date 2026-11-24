@@ -69,9 +69,7 @@ jobs:
 
   linux:
     needs: changes
-    # Pinned: on ubuntu-latest (26.04) a throwaway gnome-keyring has no default ("login") collection, so the Secret
-    # Service test can't store anything. Desktops get that collection from PAM at login.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       # S3 conformance against SeaweedFS (D-33). DSX_REQUIRE_S3 makes a missing endpoint a failure, so this
@@ -169,7 +167,10 @@ jobs:
           docker logs fake-gcs 2>&1 | tail -100
           docker logs postgres 2>&1 | tail -100
       - name: Test with coverage
-        run: dotnet test --solution DataSynx.slnx -c Release --no-build -- --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+        # In the same throwaway keyring as the checks: the runner's own session has a Secret Service with no default collection.
+        env:
+          DSX_REQUIRE_SECRET_SERVICE: "1"
+        run: scripts/with-keyring.sh dotnet test --solution DataSynx.slnx -c Release --no-build -- --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
       - name: Upload coverage
         uses: actions/upload-artifact@v4
         with:

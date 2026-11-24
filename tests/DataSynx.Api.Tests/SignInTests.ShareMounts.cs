@@ -26,8 +26,21 @@ public sealed partial class SignInTests
     /// <summary>Waits until <paramref name="condition"/> holds (engines run in the background), or fails.</summary>
     private static async Task Until(Func<bool> condition, string what, Func<string>? explain = null)
     {
+        // An engine may be replacing a file at that moment (a viewer's edit set aside, say): not there yet, so look again.
+        bool Holds()
+        {
+            try
+            {
+                return condition();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
         var deadline = DateTime.UtcNow + MountWait;
-        while (!condition())
+        while (!Holds())
         {
             if (DateTime.UtcNow > deadline)
             {
