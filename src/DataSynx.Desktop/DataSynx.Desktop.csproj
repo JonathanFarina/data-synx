@@ -3,7 +3,6 @@
        local IPC only (GUARDRAILS G3.5, D-61), so it references DataSynx.Protocol and nothing else of ours. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>DataSynx</AssemblyName>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>

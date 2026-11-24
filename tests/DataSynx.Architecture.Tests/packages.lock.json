@@ -918,6 +918,7 @@
           "Avalonia": "[12.1.5, )",
           "Avalonia.Desktop": "[12.1.5, )",
           "Avalonia.Themes.Fluent": "[12.1.5, )",
+          "CommunityToolkit.Mvvm": "[8.4.2, )",
           "DataSynx.Protocol": "[1.0.0, )"
         }
       },
@@ -1123,6 +1124,12 @@
         "requested": "[3.0.2, )",
         "resolved": "3.0.2",
         "contentHash": "THvWhdj8ErSdrGamTqjshCU1ImANfr7ieKY6eFqeMsRenvXEKut9qGm5/MA4SUk8IYvAahf67jSh0yVj9jTPzg=="
+      },
+      "CommunityToolkit.Mvvm": {
+        "type": "CentralTransitive",
+        "requested": "[8.4.2, )",
+        "resolved": "8.4.2",
+        "contentHash": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg=="
       },
       "Google.Cloud.Storage.V1": {
         "type": "CentralTransitive",

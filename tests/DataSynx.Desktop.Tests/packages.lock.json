@@ -687,16 +687,6 @@
           "xunit.v3.runner.common": "[4.0.2]"
         }
       },
-      "DataSynx": {
-        "type": "Project",
-        "dependencies": {
-          "Avalonia": "[12.1.5, )",
-          "Avalonia.Desktop": "[12.1.5, )",
-          "Avalonia.Themes.Fluent": "[12.1.5, )",
-          "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "DataSynx.Protocol": "[1.0.0, )"
-        }
-      },
       "datasynx.agent": {
         "type": "Project",
         "dependencies": {
@@ -716,6 +706,16 @@
           "NSec.Cryptography": "[26.4.0, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.14, )",
           "ZstdSharp.Port": "[0.8.8, )"
+        }
+      },
+      "datasynx.desktop": {
+        "type": "Project",
+        "dependencies": {
+          "Avalonia": "[12.1.5, )",
+          "Avalonia.Desktop": "[12.1.5, )",
+          "Avalonia.Themes.Fluent": "[12.1.5, )",
+          "CommunityToolkit.Mvvm": "[8.4.2, )",
+          "DataSynx.Protocol": "[1.0.0, )"
         }
       },
       "datasynx.hosting": {
