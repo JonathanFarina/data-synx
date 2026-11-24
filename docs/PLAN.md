@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 4 | 4 |
-| 8 · Desktop apps | 14 | 0 |
+| 8 · Desktop apps | 15 | 0 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **99** (96 for v1.0) | **68** |
+| **Total** | **100** (97 for v1.0) | **68** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -423,8 +423,17 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 ## Phase 8 — Desktop apps (`DataSynx.Desktop` + native)
 
 - [ ] **F-8.1 Avalonia app shell, IPC client, design system** · deps: F-5.12
+  - *Status (Session 42):* built and tested (not ticked: waits for the macOS + Linux batch run), D-61:
+    - **Background agent (`datasynx-agent serve`, `AgentDaemon`):** one per data folder (`agent.lock`). Its local API is up while signed out, and the session is handed to it (`AgentSupervisor`) while signed in. `WatchStatus` follows across sign-in and sign-out. A session that can't start shows `ERROR` with the reason and retries.
+    - **IPC token:** now a 0600 file beside the socket (`agent-ipc-token`), replaced at each start and deleted at stop, so the app needn't open the keychain.
+    - **The app (`DataSynx.Desktop`, Protocol only, G3.5):** `AgentConnection` (socket + token file, re-read per call), `AgentLauncher` (starts `serve` if needed), MVVM with CommunityToolkit.Mvvm, and a design system (`Styles/Theme.axaml`: light and dark tokens, type, spacing, control classes).
+    - **Tests:** `DataSynx.Desktop.Tests` runs the real views headless against a fake agent through the real gRPC client, plus a wire test of the app's connection against the agent's real local API.
 - [ ] **F-8.2 Onboarding** · deps: F-8.1
   - Sign-up, login, MFA, recovery key shown and confirmed, folder choice, initial selective sync.
+  - *Status (Session 42):* built and tested (not ticked: waits for the batch run):
+    - **Agent:** `GetSetup`, `SignUp` (the recovery key is returned once and kept until three of its words are confirmed), `VerifyEmail`, `SignIn` and `CompleteSignIn` (MFA as a second call), `ChooseFolder`, `ListRemoteFolders`, `StartSync` (the session holds off syncing until then) and `SignOut` (it ends the session on the server even when not syncing).
+    - **App:** welcome, sign-in, the second factor (a wrong code starts again from the password), sign-up, the recovery key (copy, "written down" check, three words typed back), email confirmation by pasted link (then signed in), the folder (OS dialog), the first selection as a lazy tree, then the status. Reopened half way, it picks up where setup is.
+    - **Tests:** three daemon tests against the real API (a new account and a returning one end to end, MFA in two steps, a missing folder reported and recovered) and the app's headless tests. Mutation-checked: agent 8 of 8 caught, app 10 of 10.
 - [ ] **F-8.3 Tray / menu-bar status & activity** · deps: F-8.1
 - [ ] **F-8.4 Preferences** · deps: F-8.1
 - [ ] **F-8.5 Problems, version history & trash UI** · deps: F-8.1, F-4.6
@@ -436,12 +445,16 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-8.9 macOS Finder Sync extension** · deps: F-8.8
   - Badges, plus a context menu: Share…, Copy link, Version history.
 - [ ] **F-8.10 Windows host integration** · deps: F-8.1
+  - *Deferred with the Windows client (D-53, D-61).*
 - [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
   - Status, plus a context menu: Share…, Copy link, Version history.
+  - *Deferred with the Windows client (D-53, D-61).*
 - [ ] **F-8.12 Packaging & signing** 👤 · deps: F-8.8, F-8.10
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
 - [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
 - [ ] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
+- [ ] **F-8.15 Linux desktop integration** · deps: F-8.1
+  - Added with D-61. XDG autostart for the agent, a `.desktop` entry, a tray icon (StatusNotifierItem), and the `datasynx:` link handler. Packaging (AppImage, tarball) is in F-8.12.
   - **→ M3**
 
 ## Phase 9 — Production readiness & v1.0

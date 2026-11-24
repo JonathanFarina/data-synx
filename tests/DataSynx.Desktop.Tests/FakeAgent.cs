@@ -1,0 +1,302 @@
+using System.Threading.Channels;
+using DataSynx.Protocol.Agent.V1;
+using Google.Protobuf;
+using Grpc.Core;
+
+namespace DataSynx.Desktop.Tests;
+
+/// <summary>
+/// A stand-in for the background agent with the same contract as the real one for what the app uses (the real one is
+/// tested against the real server in DataSynx.Api.Tests): signed-out onboarding, then a session with status.
+/// </summary>
+public sealed class FakeAgent : AgentService.AgentServiceBase
+{
+    private readonly Lock _gate = new();
+    private readonly List<Channel<AgentStatus>> _watchers = [];
+    private string[]? _recovery;
+    private bool _mfaPending;
+    private AgentStatus _status = new() { State = SyncState.SignedOut };
+
+    public const string Words = "abandon ability able about above absent absorb abstract absurd abuse access accident account accuse achieve acid acoustic acquire across act action actor actress actual";
+
+    public List<string> Calls { get; } = [];
+    public string? Server { get; set; }
+    public string? Email { get; set; }
+    public string Password { get; set; } = "a good long password";
+    public bool Mfa { get; set; }
+    public string TotpCode { get; set; } = "123456";
+    public bool Verified { get; set; }
+    public string Token { get; set; } = "the-verification-token-0123456789abcdefghijk";
+    public bool SignedIn { get; set; }
+    public string? Folder { get; set; }
+    public bool SelectionDone { get; set; }
+    public bool Attached { get; set; }
+    public HashSet<string> Excluded { get; } = [];
+    public string DefaultFolder { get; set; } = "/home/me/DataSynx";
+
+    /// <summary>The account's folders: path → (id, child folder paths).</summary>
+    public Dictionary<string, string[]> Tree { get; } = new()
+    {
+        [""] = ["Docs", "Photos"],
+        ["Docs"] = ["Docs/Old"],
+        ["Docs/Old"] = [],
+        ["Photos"] = [],
+    };
+
+    private void Log(string call)
+    {
+        lock (_gate)
+        {
+            Calls.Add(call);
+        }
+    }
+
+    private static RpcException Fail(StatusCode code, string detail) => new(new Status(code, detail));
+
+    public override Task<Setup> GetSetup(GetSetupRequest request, ServerCallContext context) => Task.FromResult(new Setup
+    {
+        Server = Server ?? string.Empty,
+        SignedIn = SignedIn,
+        AccountEmail = SignedIn ? Email ?? string.Empty : string.Empty,
+        Folder = Folder ?? string.Empty,
+        SelectionPending = SignedIn && Folder is not null && !SelectionDone,
+        RecoveryKeyPending = _recovery is not null,
+        MfaPending = _mfaPending,
+        DefaultFolder = DefaultFolder,
+    });
+
+    public override Task<SignUpResponse> SignUp(SignUpRequest request, ServerCallContext context)
+    {
+        Log($"SignUp {request.Email}");
+        if (!request.Server.StartsWith("https://", StringComparison.Ordinal))
+        {
+            throw Fail(StatusCode.InvalidArgument, "The server's address must start with https://.");
+        }
+
+        (Server, Email, Password) = (request.Server, request.Email.ToLowerInvariant(), request.Password);
+        _recovery = Words.Split(' ');
+        return Task.FromResult(new SignUpResponse { RecoveryKey = Words, Words = 24 });
+    }
+
+    public override Task<ConfirmRecoveryKeyResponse> ConfirmRecoveryKey(ConfirmRecoveryKeyRequest request, ServerCallContext context)
+    {
+        Log("ConfirmRecoveryKey " + string.Join(",", request.Words.Select(w => $"{w.Position}={w.Word}")));
+        var words = _recovery ?? throw Fail(StatusCode.FailedPrecondition, "There's no recovery key to confirm.");
+        if (request.Words.Count < 3)
+        {
+            throw Fail(StatusCode.InvalidArgument, "Check at least three words.");
+        }
+
+        var ok = request.Words.All(w => w.Position >= 1 && w.Position <= words.Length && string.Equals(words[w.Position - 1], w.Word.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (ok)
+        {
+            _recovery = null;
+        }
+
+        return Task.FromResult(new ConfirmRecoveryKeyResponse { Confirmed = ok });
+    }
+
+    public override Task<VerifyEmailResponse> VerifyEmail(VerifyEmailRequest request, ServerCallContext context)
+    {
+        Log($"VerifyEmail {request.Token}");
+        if (request.Token != Token)
+        {
+            throw Fail(StatusCode.Unauthenticated, "That link has expired or was already used.");
+        }
+
+        Verified = true;
+        return Task.FromResult(new VerifyEmailResponse());
+    }
+
+    public override async Task<SignInResponse> SignIn(SignInRequest request, ServerCallContext context)
+    {
+        Log($"SignIn {request.Email} as {request.DeviceName}");
+        await Task.Yield();
+        if (SignedIn)
+        {
+            throw Fail(StatusCode.FailedPrecondition, "Already signed in. Sign out first.");
+        }
+
+        if (!string.Equals(request.Email, Email, StringComparison.OrdinalIgnoreCase) || request.Password != Password)
+        {
+            throw Fail(StatusCode.Unauthenticated, "Wrong email or password.");
+        }
+
+        Server = request.Server;
+        if (Mfa)
+        {
+            _mfaPending = true;
+            return new SignInResponse { MfaRequired = true };
+        }
+
+        SignedIn = true;
+        return new SignInResponse { SignedIn = true, AccountEmail = Email };
+    }
+
+    public override Task<SignInResponse> CompleteSignIn(CompleteSignInRequest request, ServerCallContext context)
+    {
+        Log($"CompleteSignIn {request.FactorCase} {request.TotpCode}{request.BackupCode}");
+        if (!_mfaPending)
+        {
+            throw Fail(StatusCode.FailedPrecondition, "There's no sign-in waiting for a code.");
+        }
+
+        _mfaPending = false;
+        if (request.TotpCode != TotpCode && request.BackupCode != "backup-1")
+        {
+            throw Fail(StatusCode.Unauthenticated, "That code isn't right.");
+        }
+
+        SignedIn = true;
+        return Task.FromResult(new SignInResponse { SignedIn = true, AccountEmail = Email });
+    }
+
+    public override Task<ChooseFolderResponse> ChooseFolder(ChooseFolderRequest request, ServerCallContext context)
+    {
+        Log($"ChooseFolder {request.Path}");
+        if (!Path.IsPathFullyQualified(request.Path))
+        {
+            throw Fail(StatusCode.InvalidArgument, "Choose a folder by its full path.");
+        }
+
+        Folder = Path.TrimEndingDirectorySeparator(request.Path);
+        SelectionDone = false;
+        Attached = true; // the session starts (waiting for StartSync)
+        return Task.FromResult(new ChooseFolderResponse { Path = Folder, ExistingItems = 3 });
+    }
+
+    private void RequireSession()
+    {
+        if (!Attached)
+        {
+            throw Fail(StatusCode.FailedPrecondition, "Not signed in.");
+        }
+    }
+
+    public static ByteString IdOf(string path) => ByteString.CopyFromUtf8(path.PadRight(16, '.')[..16]);
+
+    public override Task<ListRemoteFoldersResponse> ListRemoteFolders(ListRemoteFoldersRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var parent = request.ParentId.IsEmpty ? string.Empty : Tree.Keys.Single(k => k.Length > 0 && IdOf(k) == request.ParentId);
+        Log($"ListRemoteFolders {parent}");
+        var response = new ListRemoteFoldersResponse();
+        response.Folders.AddRange(Tree[parent].Select(p => new RemoteFolder { NodeId = IdOf(p), Name = p.Split('/')[^1], Excluded = Excluded.Contains(p), HasFolders = Tree[p].Length > 0 }));
+        return Task.FromResult(response);
+    }
+
+    public override Task<SetExcludedResponse> SetExcluded(SetExcludedRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var path = Tree.Keys.Single(k => k.Length > 0 && IdOf(k) == request.NodeId);
+        Log($"SetExcluded {path} {request.Excluded}");
+        if (request.Excluded)
+        {
+            Excluded.Add(path);
+        }
+        else
+        {
+            Excluded.Remove(path);
+        }
+
+        return Task.FromResult(new SetExcludedResponse());
+    }
+
+    public override Task<StartSyncResponse> StartSync(StartSyncRequest request, ServerCallContext context)
+    {
+        Log("StartSync");
+        RequireSession();
+        SelectionDone = true;
+        Publish(new AgentStatus { State = SyncState.Syncing, FilesPending = 2, AccountEmail = Email, SyncRoot = Folder });
+        return Task.FromResult(new StartSyncResponse());
+    }
+
+    public override Task<SignOutResponse> SignOut(SignOutRequest request, ServerCallContext context)
+    {
+        Log("SignOut");
+        SignedIn = Attached = SelectionDone = false;
+        Publish(new AgentStatus { State = SyncState.SignedOut });
+        return Task.FromResult(new SignOutResponse());
+    }
+
+    public override Task<AgentStatus> GetStatus(GetStatusRequest request, ServerCallContext context) => Task.FromResult(Current);
+
+    private AgentStatus Current
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _status.Clone();
+            }
+        }
+    }
+
+    public override Task<PauseResponse> Pause(PauseRequest request, ServerCallContext context)
+    {
+        Log("Pause");
+        RequireSession();
+        var s = Current;
+        s.State = SyncState.Paused;
+        Publish(s);
+        return Task.FromResult(new PauseResponse());
+    }
+
+    public override Task<ResumeResponse> Resume(ResumeRequest request, ServerCallContext context)
+    {
+        Log("Resume");
+        RequireSession();
+        var s = Current;
+        s.State = SyncState.UpToDate;
+        Publish(s);
+        return Task.FromResult(new ResumeResponse());
+    }
+
+    public void Publish(AgentStatus status)
+    {
+        lock (_gate)
+        {
+            _status = status.Clone();
+            foreach (var w in _watchers)
+            {
+                w.Writer.TryWrite(status.Clone());
+            }
+        }
+    }
+
+    public int Watchers
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _watchers.Count;
+            }
+        }
+    }
+
+    public override async Task WatchStatus(WatchStatusRequest request, IServerStreamWriter<AgentStatus> responseStream, ServerCallContext context)
+    {
+        var channel = Channel.CreateUnbounded<AgentStatus>();
+        lock (_gate)
+        {
+            channel.Writer.TryWrite(_status.Clone());
+            _watchers.Add(channel);
+        }
+
+        try
+        {
+            await foreach (var s in channel.Reader.ReadAllAsync(context.CancellationToken))
+            {
+                await responseStream.WriteAsync(s);
+            }
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _watchers.Remove(channel);
+            }
+        }
+    }
+}

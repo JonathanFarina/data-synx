@@ -1,0 +1,29 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DataSynx.Desktop.ViewModels"
+        xmlns:v="using:DataSynx.Desktop.Views"
+        x:Class="DataSynx.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="DataSynx" Width="640" Height="620" MinWidth="480" MinHeight="420"
+        WindowStartupLocation="CenterScreen">
+  <Grid>
+    <ContentControl Name="Page" Content="{Binding Page}">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:OnboardingViewModel">
+          <v:OnboardingView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:StatusViewModel">
+          <v:StatusView />
+        </DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
+    <StackPanel Name="Connecting" IsVisible="{Binding Connecting}" Margin="{StaticResource DsxPagePadding}" Spacing="{StaticResource DsxGap}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
+      <TextBlock Classes="heading" Text="Starting DataSynx…" HorizontalAlignment="Center" IsVisible="{Binding Busy}" />
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+      <Border Classes="error" IsVisible="{Binding HasError}">
+        <TextBlock Name="ConnectError" Text="{Binding Error}" />
+      </Border>
+      <Button Classes="secondary" Content="Try again" HorizontalAlignment="Center" IsVisible="{Binding HasError}" Command="{Binding StartCommand}" />
+    </StackPanel>
+  </Grid>
+</Window>

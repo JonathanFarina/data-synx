@@ -9,17 +9,23 @@ flowchart LR
 ```
 
 - **The agent is headless and owns all state.** It runs per user and starts at login: `SMAppService` login item / LaunchAgent on macOS, a per-user startup entry on Windows. The UI can crash, restart or close without affecting sync.
-- The local IPC endpoint is accessible **only to the same OS user**. That means socket file permissions `0600` on macOS and a pipe ACL for the current SID on Windows. It is also authenticated with a per-boot random token stored in the user's keychain.
+- The local IPC endpoint is accessible **only to the same OS user**. That means socket file permissions `0600` on macOS and a pipe ACL for the current SID on Windows. It is also authenticated with a per-start random token in a 0600 file in the agent's 0700 data folder (D-61; the keychain held it until Phase 8).
 - **As built (F-5.12):**
   - **Contract:** `datasynx.agent.v1.AgentService` (in `DataSynx.Protocol`).
   - **Server:** `IpcEndpoint` in the agent: Kestrel on `agent.sock` in the agent's data folder (folder 0700, socket 0600) or the pipe `datasynx-agent-<SID>` (ACL for that SID only).
-  - **Token:** in `x-dsx-agent-token`, a fresh 32 random bytes at each start, stored in the secret store as `agent-ipc-token`.
+  - **Token:** in `x-dsx-agent-token`, a fresh 32 random bytes at each start, written to `agent-ipc-token` (0600) beside the socket and deleted at stop (D-61).
   - **`AgentControl`:** what the API shows; the sync engine publishes to it and asks it for the mass-delete decision. It holds the state-database lock the engine shares.
 - **As built (F-5.14), the headless agent:** `datasynx-agent signin | run | status | signout`.
   - **Sign-in:** password and MFA code come from the terminal. The password is stretched on the device, a new device key pair is registered with a signed proof, the account keys are unlocked, the device name is sealed (D-50), and the session is saved by `SessionStore`.
   - **Run:** loads the session, unlocks the keys from the OS secret store, and refreshes the access token ahead of expiry with a device-signed proof, saving each new single-use refresh token at once. It runs the sync engine on the folder with the local API beside it. A refused refresh means signed out.
   - **Data folder:** the user's application-data folder (`~/Library/Application Support/DataSynx`, `%LOCALAPPDATA%\DataSynx`) holds `session.json`, `state-<account>.db` and the socket.
   - **Platforms:** device secrets are kept only where the OS protects them (G1.6): the macOS Keychain, Windows DPAPI, or on Linux the Secret Service keyring through libsecret (F-5.16, D-53). A Linux machine without a Secret Service can't sign in.
+- **As built (F-8.2), the background agent (D-61):** `datasynx-agent serve`, started at login, one per data folder (an exclusive lock on `agent.lock`).
+  - **Signed out:** the local API is up and serves the onboarding calls: `SignUp` (the recovery key returned once and kept until `ConfirmRecoveryKey` checks three of its words), `VerifyEmail`, `SignIn` (with MFA, it returns `mfa_required` and waits up to five minutes for `CompleteSignIn`), `ChooseFolder` and `SignOut`. Sync calls answer `FAILED_PRECONDITION`; the status is `SIGNED_OUT`.
+  - **Settings:** `settings.json` in the data folder keeps the server, the folder and whether the first selective sync was made. Nothing secret.
+  - **First run:** once signed in with a folder, the session starts but holds off syncing: `ListRemoteFolders` (fetched fresh) and `SetExcluded` make the first selection, then `StartSync` begins.
+  - **`AgentSupervisor`:** what the API serves at each moment. `WatchStatus` follows the session across sign-in and sign-out. If the session can't start (the folder is missing, the server can't be reached), the status is `ERROR` with the reason, and it tries again every 30 seconds or at the next change.
+  - **Signing out:** ends the session on the server (a fresh access token is fetched if not syncing), forgets it here, stops syncing and goes back to waiting. The folder's files stay.
 - **As built (F-6.5), shares in the agent (D-57):** `datasynx-agent shares | accept --share <id> [--name <folder>] | decline --share <id> | trust-keys --share <id>`, through the local API of the running agent.
   - **Accepting:** the granter's keys are checked against this device's pins and the grant against those keys. Then the share is placed in `Shared with me` (its name sealed under that folder's keys like any other) through the server's `AcceptShare`.
   - **Syncing (`ShareMounts`):** one more engine per mount, through the share, with its state in `shares/<share>.db` in the data folder. They are checked after every round of the user's own engine and every 30 seconds. A share that ended, changed role or moved stops or restarts its engine, and the user sees a notice in `status`.

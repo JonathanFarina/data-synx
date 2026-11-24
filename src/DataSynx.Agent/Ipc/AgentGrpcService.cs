@@ -4,11 +4,14 @@ using Grpc.Core;
 
 namespace DataSynx.Agent.Ipc;
 
-/// <summary>The local API (<c>datasynx.agent.v1.AgentService</c>) over <see cref="AgentControl"/>.</summary>
-public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentServiceBase
+/// <summary>
+/// The local API (<c>datasynx.agent.v1.AgentService</c>) over the <see cref="AgentSupervisor"/>: the running session's
+/// <see cref="AgentControl"/>, and the onboarding calls while signed out (D-61).
+/// </summary>
+public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.AgentServiceBase
 {
     /// <inheritdoc />
-    public override Task<AgentStatus> GetStatus(GetStatusRequest request, ServerCallContext context) => Task.FromResult(control.Status);
+    public override Task<AgentStatus> GetStatus(GetStatusRequest request, ServerCallContext context) => Task.FromResult(supervisor.Status);
 
     /// <inheritdoc />
     public override async Task WatchStatus(WatchStatusRequest request, IServerStreamWriter<AgentStatus> responseStream, ServerCallContext context)
@@ -17,7 +20,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
         ArgumentNullException.ThrowIfNull(context);
         try
         {
-            await foreach (var status in control.WatchAsync(context.CancellationToken).ConfigureAwait(false))
+            await foreach (var status in supervisor.WatchAsync(context.CancellationToken).ConfigureAwait(false))
             {
                 await responseStream.WriteAsync(status, context.CancellationToken).ConfigureAwait(false);
             }
@@ -31,14 +34,14 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     /// <inheritdoc />
     public override Task<PauseResponse> Pause(PauseRequest request, ServerCallContext context)
     {
-        control.Pause();
+        Control().Pause();
         return Task.FromResult(new PauseResponse());
     }
 
     /// <inheritdoc />
     public override Task<ResumeResponse> Resume(ResumeRequest request, ServerCallContext context)
     {
-        control.Resume();
+        Control().Resume();
         return Task.FromResult(new ResumeResponse());
     }
 
@@ -46,7 +49,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     public override Task<ListConflictsResponse> ListConflicts(ListConflictsRequest request, ServerCallContext context)
     {
         var response = new ListConflictsResponse();
-        response.Conflicts.AddRange(control.Conflicts().Select(c => new Conflict
+        response.Conflicts.AddRange(Control().Conflicts().Select(c => new Conflict
         {
             Id = c.Id,
             Kind = c.Kind == Sync.Planning.ConflictKind.Content ? ConflictKind.Content : ConflictKind.Name,
@@ -62,7 +65,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     public override Task<DismissConflictResponse> DismissConflict(DismissConflictRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        control.DismissConflict(request.Id, request.Forget);
+        Control().DismissConflict(request.Id, request.Forget);
         return Task.FromResult(new DismissConflictResponse());
     }
 
@@ -70,7 +73,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     public override Task<ListUnsyncableResponse> ListUnsyncable(ListUnsyncableRequest request, ServerCallContext context)
     {
         var response = new ListUnsyncableResponse();
-        response.Items.AddRange(control.Unsyncable);
+        response.Items.AddRange(Control().Unsyncable);
         return Task.FromResult(response);
     }
 
@@ -78,7 +81,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     public override Task<GetSelectiveSyncResponse> GetSelectiveSync(GetSelectiveSyncRequest request, ServerCallContext context)
     {
         var response = new GetSelectiveSyncResponse();
-        response.Excluded.AddRange(control.Excluded().Select(e => new ExcludedFolder { NodeId = ByteString.CopyFrom(e.Node.ToByteArray(bigEndian: true)), Path = e.Path }));
+        response.Excluded.AddRange(Control().Excluded().Select(e => new ExcludedFolder { NodeId = ByteString.CopyFrom(e.Node.ToByteArray(bigEndian: true)), Path = e.Path }));
         return Task.FromResult(response);
     }
 
@@ -93,7 +96,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
 
         try
         {
-            control.SetExcluded(new Guid(request.NodeId.Span, bigEndian: true), request.Excluded);
+            Control().SetExcluded(new Guid(request.NodeId.Span, bigEndian: true), request.Excluded);
         }
         catch (ArgumentException e)
         {
@@ -107,7 +110,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     public override Task<ListLocalTrashResponse> ListLocalTrash(ListLocalTrashRequest request, ServerCallContext context)
     {
         var response = new ListLocalTrashResponse();
-        response.Items.AddRange(control.LocalTrash().Select(i => new TrashedItem
+        response.Items.AddRange(Control().LocalTrash().Select(i => new TrashedItem
         {
             Id = i.Id,
             OriginalPath = i.OriginalPath,
@@ -121,14 +124,14 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     public override Task<RestoreLocalTrashResponse> RestoreLocalTrash(RestoreLocalTrashRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Task.FromResult(new RestoreLocalTrashResponse { Restored = control.RestoreLocalTrash(request.Id) });
+        return Task.FromResult(new RestoreLocalTrashResponse { Restored = Control().RestoreLocalTrash(request.Id) });
     }
 
     /// <inheritdoc />
     public override Task<ConfirmMassDeleteResponse> ConfirmMassDelete(ConfirmMassDeleteRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!control.ConfirmMassDelete(request.Proceed))
+        if (!Control().ConfirmMassDelete(request.Proceed))
         {
             throw new RpcException(new Status(StatusCode.FailedPrecondition, "No mass delete is waiting for confirmation."));
         }
@@ -140,7 +143,7 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     public override Task<SetBandwidthLimitsResponse> SetBandwidthLimits(SetBandwidthLimitsRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
-        control.SetBandwidthLimits(request.UploadBytesPerSecond, request.DownloadBytesPerSecond);
+        Control().SetBandwidthLimits(request.UploadBytesPerSecond, request.DownloadBytesPerSecond);
         return Task.FromResult(new SetBandwidthLimitsResponse());
     }
 
@@ -209,8 +212,81 @@ public sealed class AgentGrpcService(AgentControl control) : AgentService.AgentS
     }
 
     private Sharing.ShareActions Shares() =>
-        control.Shares ?? throw new RpcException(new Status(StatusCode.Unavailable, "Sharing isn't available until the agent has started."));
+        Control().Shares ?? throw new RpcException(new Status(StatusCode.Unavailable, "Sharing isn't available until the agent has started."));
 
     private static Guid ShareId(Google.Protobuf.ByteString id) =>
-        id.Length == 16 ? new Guid(id.Span, bigEndian: true) : throw new RpcException(new Status(StatusCode.InvalidArgument, "A share ID is 16 bytes."));
+        id.Length == 16 ? new Guid(id.Span, bigEndian: true) : throw new RpcException(new Status(StatusCode.InvalidArgument, "An ID is 16 bytes."));
+
+    /// <inheritdoc />
+    public override Task<Setup> GetSetup(GetSetupRequest request, ServerCallContext context) => Task.FromResult(Setup().Setup());
+
+    /// <inheritdoc />
+    public override Task<SignUpResponse> SignUp(SignUpRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Setup().SignUpAsync(request, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<ConfirmRecoveryKeyResponse> ConfirmRecoveryKey(ConfirmRecoveryKeyRequest request, ServerCallContext context) =>
+        Task.FromResult(Setup().ConfirmRecoveryKey(request));
+
+    /// <inheritdoc />
+    public override async Task<VerifyEmailResponse> VerifyEmail(VerifyEmailRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        await Setup().VerifyEmailAsync(request, context.CancellationToken).ConfigureAwait(false);
+        return new VerifyEmailResponse();
+    }
+
+    /// <inheritdoc />
+    public override Task<SignInResponse> SignIn(SignInRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Setup().SignInAsync(request, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<SignInResponse> CompleteSignIn(CompleteSignInRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Setup().CompleteSignInAsync(request, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<ChooseFolderResponse> ChooseFolder(ChooseFolderRequest request, ServerCallContext context) => Task.FromResult(Setup().ChooseFolder(request));
+
+    /// <inheritdoc />
+    public override async Task<ListRemoteFoldersResponse> ListRemoteFolders(ListRemoteFoldersRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        Guid? parent = request.ParentId.Length == 0 ? null : ShareId(request.ParentId);
+        var response = new ListRemoteFoldersResponse();
+        response.Folders.AddRange(await Control().RemoteFoldersAsync(parent, context.CancellationToken).ConfigureAwait(false));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override Task<StartSyncResponse> StartSync(StartSyncRequest request, ServerCallContext context)
+    {
+        Setup().SelectionDone();
+        supervisor.Control?.Start();
+        return Task.FromResult(new StartSyncResponse());
+    }
+
+    /// <inheritdoc />
+    public override async Task<SignOutResponse> SignOut(SignOutRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        await Setup().SignOutAsync(context.CancellationToken).ConfigureAwait(false);
+        return new SignOutResponse();
+    }
+
+    /// <summary>The running session's control; refused while signed out.</summary>
+    private AgentControl Control() =>
+        supervisor.Control ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "Not signed in, or sync hasn't started yet."));
+
+    private Daemon.Onboarding Setup() =>
+        supervisor.Onboarding ?? throw new RpcException(new Status(StatusCode.Unimplemented, "Run the agent with 'serve' for setup from the app."));
 }

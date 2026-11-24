@@ -1,16 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Shared macOS/Windows desktop UI (Avalonia). Holds no sync logic: talks to the agent over
-       local IPC only (GUARDRAILS G3.5), so it references DataSynx.Protocol and nothing else. -->
+  <!-- The desktop app (macOS, Linux; Windows later, D-53). Holds no sync logic: it talks to the background agent over
+       local IPC only (GUARDRAILS G3.5, D-61), so it references DataSynx.Protocol and nothing else of ours. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyName>DataSynx</AssemblyName>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DataSynx.Desktop.Tests" />
   </ItemGroup>
 </Project>

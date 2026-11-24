@@ -154,6 +154,20 @@ public sealed partial class SyncEngine
         return false;
     }
 
+    /// <summary>Brings this device's copy of the server's tree up to date without syncing anything (between rounds).</summary>
+    public async Task RefreshRemoteAsync(CancellationToken cancellationToken)
+    {
+        await _exclusive.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _fetcher.FetchAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _exclusive.Release();
+        }
+    }
+
     /// <summary>Where a node of this tree is in the sync folder, if it's here.</summary>
     public string? LocalPathOf(Guid nodeId)
     {

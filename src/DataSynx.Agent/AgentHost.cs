@@ -36,6 +36,15 @@ public sealed record AgentHostOptions(string DataDirectory, string SyncRoot)
 
     /// <summary>The clock.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// The background agent's local API (D-61): the host serves through it instead of starting its own, and hands it its
+    /// control while running. Null: the host starts its own local API (the <c>run</c> command).
+    /// </summary>
+    public AgentSupervisor? Supervisor { get; init; }
+
+    /// <summary>Wait for <c>StartSync</c> before syncing (the initial selective sync hasn't been done).</summary>
+    public bool WaitForStart { get; init; }
 }
 
 /// <summary>
@@ -126,10 +135,68 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         };
         await using var mountsScope = mounts;
         control.Shares = new ShareActions(account, directory, engine, mounts, options.Time);
-        await using var ipc = await IpcEndpoint.StartAsync(options.Ipc ?? IpcAddress.ForCurrentUser(options.DataDirectory), control, secrets, cancellationToken).ConfigureAwait(false);
+        control.Refresh = engine.RefreshRemoteAsync;
+        if (!options.WaitForStart)
+        {
+            control.Start();
+        }
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var signedOut = false;
+        if (options.Supervisor?.Onboarding is { } onboarding)
+        {
+            onboarding.SignOutRunning = async ct =>
+            {
+                // End the session on the server while the channel is still up, then stop syncing.
+                signedOut = true;
+                await AgentSignIn.SignOutAsync(new AccountService.AccountServiceClient(channel), tokens.Current, Sessions, ct).ConfigureAwait(false);
+                await stop.CancelAsync().ConfigureAwait(false);
+            };
+        }
+
+        await using var ipc = options.Supervisor is null
+            ? await IpcEndpoint.StartAsync(options.Ipc ?? IpcAddress.ForCurrentUser(options.DataDirectory), new AgentSupervisor(control), cancellationToken).ConfigureAwait(false)
+            : null;
+        options.Supervisor?.Attach(control);
+        try
+        {
+            return await RunSessionAsync(tokens, engine, mounts, control, session.Email, stop, cancellationToken).ConfigureAwait(false) && !signedOut;
+        }
+        finally
+        {
+            if (options.Supervisor is { } supervisor)
+            {
+                supervisor.Detach();
+                if (supervisor.Onboarding is { } o)
+                {
+                    o.SignOutRunning = null;
+                }
+            }
+        }
+    }
+
+    private async Task<bool> RunSessionAsync(AccessTokens tokens, SyncEngine engine, ShareMounts mounts, AgentControl control, string email, CancellationTokenSource stop, CancellationToken cancellationToken)
+    {
         var refresher = tokens.RunAsync(stop.Token);
+        try
+        {
+            await control.Started.WaitAsync(stop.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                await refresher.ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is OperationCanceledException or SessionEndedException)
+            {
+                // stopped before syncing started
+            }
+
+            return !cancellationToken.IsCancellationRequested;
+        }
+
         var syncing = engine.RunAsync(stop.Token);
         var sharing = mounts.RunAsync(stop.Token);
         var first = await Task.WhenAny(refresher, syncing).ConfigureAwait(false);
@@ -143,9 +210,9 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         {
             ended = true;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            // stopping
+            // stopping (cancelled, or signed out)
         }
 
         foreach (var t in new[] { refresher, syncing, sharing }.Where(t => t != first))
@@ -162,7 +229,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
 
         if (ended)
         {
-            control.Publish(new Protocol.Agent.V1.AgentStatus { State = Protocol.Agent.V1.SyncState.SignedOut, AccountEmail = session.Email, SyncRoot = options.SyncRoot });
+            control.Publish(new Protocol.Agent.V1.AgentStatus { State = Protocol.Agent.V1.SyncState.SignedOut, AccountEmail = email, SyncRoot = options.SyncRoot });
             Sessions.Clear();
             return false;
         }

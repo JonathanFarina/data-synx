@@ -22,6 +22,19 @@ namespace DataSynx.Agent.Ipc;
 /// <param name="PipeName">The pipe's name (Windows).</param>
 public sealed record IpcAddress(string? SocketPath, string? PipeName)
 {
+    /// <summary>The token file's name (in the data folder, or beside the socket).</summary>
+    public const string TokenFileName = "agent-ipc-token";
+
+    /// <summary>
+    /// The file holding the per-start token (D-61): 0600 in a 0700 folder, so only this user reads it. Default: beside the
+    /// socket. A pipe has no folder, so it needs one set.
+    /// </summary>
+    public string? TokenFile { get; init; }
+
+    /// <summary>Where the token is kept for this address.</summary>
+    public string TokenPath => TokenFile
+        ?? (SocketPath is { } socket ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(socket))!, TokenFileName) : throw new InvalidOperationException("A pipe address needs a token file."));
+
     /// <summary>
     /// The address for this user and data folder on this platform: <c>agent.sock</c> in the agent's data folder, or a pipe
     /// named for the user's SID and the data folder (so two agents with their own data folders don't collide).
@@ -33,10 +46,10 @@ public sealed record IpcAddress(string? SocketPath, string? PipeName)
         {
             var folder = Path.GetFullPath(appDataDirectory).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant(); // Windows paths ignore case
             var tag = Convert.ToHexStringLower(Blake3Hashing.Hash(System.Text.Encoding.UTF8.GetBytes(folder)).AsSpan()[..6]);
-            return new IpcAddress(null, $"datasynx-agent-{CurrentSid()}-{tag}");
+            return new IpcAddress(null, $"datasynx-agent-{CurrentSid()}-{tag}") { TokenFile = Path.Combine(Path.GetFullPath(appDataDirectory), TokenFileName) };
         }
 
-        return new IpcAddress(Path.Combine(appDataDirectory, "agent.sock"), null);
+        return new IpcAddress(Path.Combine(appDataDirectory, "agent.sock"), null) { TokenFile = Path.Combine(Path.GetFullPath(appDataDirectory), TokenFileName) };
     }
 
     [SupportedOSPlatform("windows")]
@@ -46,8 +59,9 @@ public sealed record IpcAddress(string? SocketPath, string? PipeName)
 /// <summary>
 /// The local API's endpoint (clients.md §1): gRPC on <see cref="IpcAddress"/>, reachable only by this OS user (the
 /// socket's folder is 0700 and the socket 0600; the pipe's ACL grants only the user's SID), and every call must carry the
-/// per-boot token in the <c>x-dsx-agent-token</c> header (compared in constant time). The token is made at start and kept
-/// in the user's secret store, where the UI (the same user) reads it.
+/// per-start token in the <c>x-dsx-agent-token</c> header (compared in constant time). The token is made at start and
+/// written to <see cref="IpcAddress.TokenPath"/> (0600, in the 0700 data folder), where the UI (the same user) reads it
+/// (D-61: a file, so the desktop app needn't unlock the keychain just to talk to its own agent).
 /// </summary>
 public sealed class IpcEndpoint : IAsyncDisposable
 {
@@ -56,9 +70,6 @@ public sealed class IpcEndpoint : IAsyncDisposable
 
     /// <summary>How long a client waits for the agent's pipe before giving up (the agent isn't running).</summary>
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
-
-    /// <summary>The token's name in the secret store.</summary>
-    public const string TokenSecretName = "agent-ipc-token";
 
     private readonly WebApplication _app;
 
@@ -71,18 +82,25 @@ public sealed class IpcEndpoint : IAsyncDisposable
     /// <summary>Where it listens.</summary>
     public IpcAddress Address { get; }
 
+    /// <summary>Serves <paramref name="control"/> alone (the plain <c>run</c> command, tests).</summary>
+    public static Task<IpcEndpoint> StartAsync(IpcAddress address, AgentControl control, CancellationToken cancellationToken = default) =>
+        StartAsync(address, new AgentSupervisor(control ?? throw new ArgumentNullException(nameof(control))), cancellationToken);
+
     /// <summary>
-    /// Makes a fresh token, stores it in <paramref name="secrets"/>, and starts serving <paramref name="control"/> at
+    /// Makes a fresh token, writes it to the address's token file, and starts serving <paramref name="supervisor"/> at
     /// <paramref name="address"/>.
     /// </summary>
-    public static async Task<IpcEndpoint> StartAsync(IpcAddress address, AgentControl control, ISecretStore secrets, CancellationToken cancellationToken = default)
+    public static async Task<IpcEndpoint> StartAsync(IpcAddress address, AgentSupervisor supervisor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(address);
-        ArgumentNullException.ThrowIfNull(control);
-        ArgumentNullException.ThrowIfNull(secrets);
-        using var token = SecretBytes.Random(32);
-        secrets.Store(TokenSecretName, token);
-        var expected = Convert.ToBase64String(token.Span);
+        ArgumentNullException.ThrowIfNull(supervisor);
+        string expected;
+        using (var token = SecretBytes.Random(32))
+        {
+            expected = Convert.ToBase64String(token.Span);
+        }
+
+        WriteToken(address.TokenPath, expected);
 
         var builder = WebApplication.CreateSlimBuilder();
         // Listening is decided here and nowhere else: no Kestrel endpoints or URLs from the environment or settings files,
@@ -90,7 +108,7 @@ public sealed class IpcEndpoint : IAsyncDisposable
         // variables were inherited by the agent).
         builder.Configuration.Sources.Clear();
         builder.Logging.ClearProviders();
-        builder.Services.AddSingleton(control);
+        builder.Services.AddSingleton(supervisor);
         builder.Services.AddGrpc(o => o.Interceptors.Add<TokenCheck>(expected));
         if (address.PipeName is { } pipe)
         {
@@ -126,6 +144,35 @@ public sealed class IpcEndpoint : IAsyncDisposable
         return new IpcEndpoint(app, address);
     }
 
+    /// <summary>Writes the token: 0600 from the moment it exists, in a 0700 folder, replaced whole.</summary>
+    private static void WriteToken(string path, string token)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(folder);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temp, options))
+            using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false)))
+            {
+                writer.Write(token);
+            }
+
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     private static void ConfigurePipe(WebApplicationBuilder builder, string pipe)
     {
@@ -150,16 +197,29 @@ public sealed class IpcEndpoint : IAsyncDisposable
         {
             File.Delete(path);
         }
+
+        File.Delete(Address.TokenPath);
     }
 
-    /// <summary>A client for the local API at <paramref name="address"/> with the token from <paramref name="secrets"/> (what the UI does).</summary>
-    public static (AgentService.AgentServiceClient Client, GrpcChannel Channel) Connect(IpcAddress address, ISecretStore secrets)
+    /// <summary>The token the agent at <paramref name="address"/> wrote, or null if it isn't running.</summary>
+    public static string? ReadToken(IpcAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
-        ArgumentNullException.ThrowIfNull(secrets);
-        using var token = secrets.Read(TokenSecretName) ?? throw new InvalidOperationException("The agent isn't running (no IPC token).");
-        return Connect(address, Convert.ToBase64String(token.Span));
+        try
+        {
+            var token = File.ReadAllText(address.TokenPath).Trim();
+            return token.Length > 0 ? token : null;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
+
+    /// <summary>A client for the local API at <paramref name="address"/> with the token from its token file (what the UI does).</summary>
+    /// <exception cref="InvalidOperationException">No token: the agent isn't running.</exception>
+    public static (AgentService.AgentServiceClient Client, GrpcChannel Channel) Connect(IpcAddress address) =>
+        Connect(address, ReadToken(address) ?? throw new InvalidOperationException("The agent isn't running (no local API token)."));
 
     /// <summary>A client for the local API at <paramref name="address"/> sending <paramref name="token"/>.</summary>
     public static (AgentService.AgentServiceClient Client, GrpcChannel Channel) Connect(IpcAddress address, string token)

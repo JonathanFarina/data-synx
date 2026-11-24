@@ -186,6 +186,44 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
         Notify();
     }
 
+    private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Brings this device's copy of the tree up to date (set by the host: the engine's fetch).</summary>
+    public Func<CancellationToken, Task>? Refresh { get; set; }
+
+    /// <summary>Completes when sync may start (at once, or after the initial selective sync, F-8.2).</summary>
+    public Task Started => _started.Task;
+
+    /// <summary>Lets sync start.</summary>
+    public void Start() => _started.TrySetResult();
+
+    /// <summary>
+    /// The folders inside <paramref name="parent"/> (null: the top of the tree) as the server has them, for choosing what
+    /// this device keeps: fetched first, so it works before the first sync.
+    /// </summary>
+    public async Task<IReadOnlyList<RemoteFolder>> RemoteFoldersAsync(Guid? parent, CancellationToken cancellationToken)
+    {
+        if (Refresh is { } refresh)
+        {
+            await refresh(cancellationToken).ConfigureAwait(false);
+        }
+
+        lock (stateGate)
+        {
+            var excluded = state.Excluded().ToHashSet();
+            return [.. state.RemoteChildren(parent ?? rootId)
+                .Where(c => c is { Deleted: false, Kind: NodeKind.Folder or NodeKind.Mount } && c.Name is not null)
+                .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(c => new RemoteFolder
+                {
+                    NodeId = Google.Protobuf.ByteString.CopyFrom(c.NodeId.ToByteArray(bigEndian: true)),
+                    Name = c.Name!,
+                    Excluded = excluded.Contains(c.NodeId),
+                    HasFolders = c.Kind == NodeKind.Folder && state.RemoteChildren(c.NodeId).Any(g => g is { Deleted: false, Kind: NodeKind.Folder or NodeKind.Mount }),
+                })];
+        }
+    }
+
     /// <summary>Excluded folders, with their paths as the server has them.</summary>
     public IReadOnlyList<(Guid Node, string Path)> Excluded()
     {

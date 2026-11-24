@@ -875,3 +875,16 @@ Newest entry at the bottom. Template:
 - **Batch run 45380488718 green** (Linux, macOS, the web job in Chromium, Firefox, WebKit and Edge, and real S3). Ticked F-6.1–F-6.8 and F-7.1–F-7.4, so **M2 is reached**. F-5.16 is ticked too: its keyring test is now required and passing in both Linux steps.
 - **Next:** Phase 8 (desktop apps), macOS first, with the Windows client still deferred. The open Phase 2 and 3 items are unchanged.
 
+
+## Session 42 — Phase 8 starts: the background agent, the app shell, onboarding
+- **D-61:** the desktop app talks to a background agent (`datasynx-agent serve`) that is up while signed out and does onboarding itself; the IPC token moves to a 0600 file; Linux desktop integration is F-8.15; the Windows items stay deferred with the Windows client.
+- **Agent groundwork (F-8.1, F-8.2):**
+  - `AgentDaemon` (one per data folder), `AgentSupervisor` (what the local API serves at each moment), `Onboarding` (sign-up with the recovery key confirmed, email, sign-in with MFA as two calls, folder, sign-out), `AgentSettings` (`settings.json`, nothing secret).
+  - The host can run under the supervisor and hold off syncing until `StartSync`; `ListRemoteFolders` fetches fresh first (`SyncEngine.RefreshRemoteAsync`).
+  - Signing out while syncing ends the session on the server before stopping; when not syncing, a fresh access token is fetched to do the same.
+  - The IPC token is a file beside the socket, written 0600 from creation.
+  - Tests against the real API: a new account and a returning one end to end, MFA in two steps, a missing folder reported and recovered. Mutation-checked: 8 of 8 caught (one survivor first: the cleared problem after recovery wasn't observed; the test now signs out and checks the status).
+- **The app (F-8.1, F-8.2):** `DataSynx.Desktop` with its own IPC client (Protocol only), a launcher for the agent, the design system, onboarding and a first status page.
+  - `DataSynx.Desktop.Tests` runs the real views headless (Avalonia.Headless, no xUnit adapter needed) against a fake agent through the real generated gRPC client, and checks the app's connection against the agent's real local API.
+  - **The wire test found:** the app's "is the agent running?" probe called `GetSetup`, which a plain `run` agent doesn't serve. It probes with `GetStatus` now.
+  - Mutation-checked: 10 of 10 caught, after one gap got a test (an agent still starting must not send the app back to sign-in).

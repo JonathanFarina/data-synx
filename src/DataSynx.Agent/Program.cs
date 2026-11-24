@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 //   verify-email --server <url> --token <token>    (the part after '#' in the verification link)
 //   signin --server <url> --email <email> [--name <device name>]   (password and any MFA code are read from the terminal)
 //   run --folder <path>
+//   serve                                          (the background agent the desktop app drives, D-61)
 //   status
 //   signout
 // Every command takes --data <dir> (default: the user's application-data folder).
@@ -113,6 +114,24 @@ internal static class AgentCli
                     return 0;
                 }
 
+                case "serve":
+                {
+                    // The background agent the desktop app talks to (D-61): onboarding while signed out, then syncing.
+                    using var logging = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information));
+                    try
+                    {
+                        await new DataSynx.Agent.Daemon.AgentDaemon(new AgentHostOptions(data, data) { DeviceName = options.GetValueOrDefault("name") ?? Environment.MachineName }, secrets, logging)
+                            .RunAsync(cancel.Token).ConfigureAwait(false);
+                    }
+                    catch (DataSynx.Agent.Daemon.AgentAlreadyRunningException e)
+                    {
+                        await error.WriteLineAsync(e.Message).ConfigureAwait(false);
+                        return 1;
+                    }
+
+                    return 0;
+                }
+
                 case "run":
                 {
                     using var logging = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information));
@@ -128,7 +147,7 @@ internal static class AgentCli
 
                 case "status":
                 {
-                    var (client, channel) = IpcEndpoint.Connect(IpcAddress.ForCurrentUser(data), secrets);
+                    var (client, channel) = IpcEndpoint.Connect(IpcAddress.ForCurrentUser(data));
                     using (channel)
                     {
                         var status = await client.GetStatusAsync(new GetStatusRequest(), cancellationToken: cancel.Token).ConfigureAwait(false);
@@ -156,7 +175,7 @@ internal static class AgentCli
                 case "shared":
                 case "revoke":
                 {
-                    var (client, channel) = IpcEndpoint.Connect(IpcAddress.ForCurrentUser(data), secrets);
+                    var (client, channel) = IpcEndpoint.Connect(IpcAddress.ForCurrentUser(data));
                     using (channel)
                     {
                         await SharesAsync(args[0], options, client, output, cancel.Token).ConfigureAwait(false);
@@ -216,6 +235,7 @@ internal static class AgentCli
         datasynx-agent verify-email --server <url> --token <token>
         datasynx-agent signin --server <url> --email <email> [--name <device name>] [--data <dir>]
         datasynx-agent run --folder <path> [--data <dir>]
+        datasynx-agent serve [--name <device name>] [--data <dir>]   (the background agent the desktop app uses)
         datasynx-agent status [--data <dir>]
         datasynx-agent shares [--data <dir>]
         datasynx-agent accept --share <id> [--name <folder name>] [--data <dir>]

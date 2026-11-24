@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The desktop app's screens, run headless (no display) against a fake agent served in-process through the real gRPC
+       client (F-8.1). -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataSynx.Desktop/DataSynx.Desktop.csproj" />
+    <!-- Only for the wire test: the app's connection against the agent's real local API. -->
+    <ProjectReference Include="../../src/DataSynx.Agent/DataSynx.Agent.csproj" />
+  </ItemGroup>
+</Project>

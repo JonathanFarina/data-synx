@@ -5,9 +5,9 @@ package datasynx.agent.v1;
 option csharp_namespace = "DataSynx.Protocol.Agent.V1";
 
 // The agent's local API (F-5.12): what the desktop UI and shell integrations use to show and steer sync. Served only on
-// this device, to this OS user (a Unix domain socket with mode 0600 on macOS, a named pipe with an ACL for the user's
-// SID on Windows), and every call carries the per-boot token from the user's secret store (the "x-dsx-agent-token"
-// header).
+// this device, to this OS user (a Unix domain socket with mode 0600 on macOS and Linux, a named pipe with an ACL for the
+// user's SID on Windows), and every call carries the per-start token from agent-ipc-token in the agent's data folder (the
+// "x-dsx-agent-token" header, D-61). Signed out, only status and the onboarding calls are answered.
 service AgentService {
   rpc GetStatus(GetStatusRequest) returns (AgentStatus);
   rpc WatchStatus(WatchStatusRequest) returns (stream AgentStatus);   // the current status, then each change
@@ -32,6 +32,17 @@ service AgentService {
   rpc ShareFolder(ShareFolderRequest) returns (ShareFolderResponse);
   rpc ListOwnedShares(ListOwnedSharesRequest) returns (ListOwnedSharesResponse);
   rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse);
+  // Onboarding and setup (F-8.2, D-61): what the desktop app's first run does, through the agent.
+  rpc GetSetup(GetSetupRequest) returns (Setup);
+  rpc SignUp(SignUpRequest) returns (SignUpResponse);
+  rpc ConfirmRecoveryKey(ConfirmRecoveryKeyRequest) returns (ConfirmRecoveryKeyResponse);
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  rpc SignIn(SignInRequest) returns (SignInResponse);
+  rpc CompleteSignIn(CompleteSignInRequest) returns (SignInResponse);
+  rpc ChooseFolder(ChooseFolderRequest) returns (ChooseFolderResponse);
+  rpc ListRemoteFolders(ListRemoteFoldersRequest) returns (ListRemoteFoldersResponse);   // for the initial selective sync
+  rpc StartSync(StartSyncRequest) returns (StartSyncResponse);                           // after the initial selection
+  rpc SignOut(SignOutRequest) returns (SignOutResponse);
 }
 
 enum SyncState {
@@ -281,3 +292,99 @@ message RevokeShareResponse {
   uint32 renewed = 2;         // other shares of it given the new key
   repeated string notes = 3;  // what the user should know (links needing new addresses, shares that couldn't be renewed)
 }
+
+message GetSetupRequest {}
+
+message Setup {
+  string server = 1;                 // the server last used (empty before the first sign-in or sign-up)
+  bool signed_in = 2;
+  string account_email = 3;
+  string folder = 4;                 // the sync folder (empty: not chosen yet)
+  bool selection_pending = 5;        // signed in with a folder, waiting for the initial selective sync (StartSync)
+  bool recovery_key_pending = 6;     // a recovery key from SignUp hasn't been confirmed yet
+  bool mfa_pending = 7;              // a SignIn is waiting for CompleteSignIn
+  string default_folder = 8;         // what the app suggests: ~/DataSynx
+}
+
+message SignUpRequest {
+  string server = 1;
+  string email = 2;
+  string password = 3;
+}
+
+message SignUpResponse {
+  string recovery_key = 1;   // shown once; ConfirmRecoveryKey checks the user wrote it down
+  uint32 words = 2;
+}
+
+message RecoveryWord {
+  uint32 position = 1;       // 1-based
+  string word = 2;
+}
+
+message ConfirmRecoveryKeyRequest {
+  repeated RecoveryWord words = 1;   // the words the app asked for, as the user typed them
+}
+
+message ConfirmRecoveryKeyResponse {
+  bool confirmed = 1;        // false: a word was wrong (ask again); true: the agent forgets the key
+}
+
+message VerifyEmailRequest {
+  string server = 1;         // empty: the server of the last sign-up
+  string token = 2;          // from the email's link (the part after '#')
+}
+
+message VerifyEmailResponse {}
+
+message SignInRequest {
+  string server = 1;
+  string email = 2;
+  string password = 3;
+  string device_name = 4;    // empty: this computer's name
+}
+
+message SignInResponse {
+  bool signed_in = 1;
+  bool mfa_required = 2;     // then CompleteSignIn with a code
+  string account_email = 3;
+}
+
+message CompleteSignInRequest {
+  oneof factor {
+    string totp_code = 1;
+    string backup_code = 2;
+  }
+}
+
+message ChooseFolderRequest {
+  string path = 1;           // absolute; created if missing
+}
+
+message ChooseFolderResponse {
+  string path = 1;           // as the agent will use it (full path)
+  uint32 existing_items = 2; // already there: they'll be uploaded
+}
+
+message ListRemoteFoldersRequest {
+  bytes parent_id = 1;       // empty: the top of the account's tree
+}
+
+message RemoteFolder {
+  bytes node_id = 1;
+  string name = 2;
+  bool excluded = 3;         // left out of this device (SetExcluded)
+  bool has_folders = 4;      // has folders inside (worth expanding)
+}
+
+message ListRemoteFoldersResponse {
+  repeated RemoteFolder folders = 1;   // by name
+}
+
+message StartSyncRequest {}
+
+message StartSyncResponse {}
+
+message SignOutRequest {}
+
+message SignOutResponse {}

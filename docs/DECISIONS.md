@@ -411,3 +411,20 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - Changing `wwwroot` means rebuilding.
 - The pages and the admin session are protected against a changed file, but not against a changed build. Reproducible builds and signed releases (F-9.x) close that gap.
 - An operator judging a report may need the link from the reporter; the runbook covers it.
+
+### D-61 How the desktop app works with the agent (Phase 8)
+**Decision:**
+- **The agent runs in the background; the app is its window.** `datasynx-agent serve` is a long-running process, started at login (a login item on macOS, an XDG autostart entry on Linux). It serves the local API from the start, whether or not anyone is signed in. The desktop app starts it if it isn't running.
+- **The app does nothing itself.** Every action goes through the agent's local API, including sign-up, sign-in with MFA, showing and confirming the recovery key, and choosing the folder and initial selective sync (G3.5). The app references only `DataSynx.Protocol`.
+  - Signed out, the API answers status (`SIGNED_OUT`) and the onboarding calls; the sync calls are refused (`FAILED_PRECONDITION`).
+  - After sign-in, the sync session starts. After sign-out or a session that ends, it stops and the agent waits again.
+- **The local API's token is in a file, no longer in the OS secret store.** `agent-ipc-token` is mode 0600 in the agent's data folder (mode 0700), beside the socket. A new random token is written at each start.
+  - **Why:** on macOS a keychain item made by one program prompts when another reads it, so the app couldn't connect silently. The token isn't a device secret (G1.6): it's made fresh at each start and only gates a socket that is already this user's alone.
+- **The chosen folder and server** are kept in `settings.json` in the data folder; nothing in it is secret.
+- **Platforms:** macOS and Linux now. The Windows host and Explorer integration (F-8.10, F-8.11) are deferred with the Windows client (D-53). Linux desktop integration is added as F-8.15.
+- **Desktop toolkit:** Avalonia 12 with MVVM (CommunityToolkit.Mvvm). The UI is tested headlessly with Avalonia.Headless on xUnit v3, against a fake local API.
+
+**Why:** a background agent keeps syncing when the window is closed, and one process owns the keys and the session. The UI can then crash, update or be replaced without touching sync.
+**Consequences:**
+- Onboarding needs local API calls that the CLI did directly. The CLI's `signin` and `signup` keep working, for headless use.
+- A process running as the same user can read the token file, just as it could reach the keychain item or the socket. That is the same trust boundary as before.

@@ -1,0 +1,139 @@
+<!-- The design system (F-8.1): colour tokens for light and dark, type sizes, spacing, and the few control classes the
+     screens use. Screens use these names, never raw colours. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <Color x:Key="DsxSurface">#FFFFFF</Color>
+          <Color x:Key="DsxSurfaceSunken">#F4F6F9</Color>
+          <Color x:Key="DsxBorder">#DDE2EA</Color>
+          <Color x:Key="DsxText">#16202E</Color>
+          <Color x:Key="DsxTextMuted">#5A6677</Color>
+          <Color x:Key="DsxAccent">#2458D6</Color>
+          <Color x:Key="DsxAccentHover">#1D4AB8</Color>
+          <Color x:Key="DsxOnAccent">#FFFFFF</Color>
+          <Color x:Key="DsxOk">#1E8A4C</Color>
+          <Color x:Key="DsxBusy">#2458D6</Color>
+          <Color x:Key="DsxAttention">#B4361F</Color>
+          <Color x:Key="DsxPaused">#8A6A12</Color>
+          <Color x:Key="DsxDanger">#B4361F</Color>
+          <Color x:Key="DsxDangerSurface">#FCEDEA</Color>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <Color x:Key="DsxSurface">#161B22</Color>
+          <Color x:Key="DsxSurfaceSunken">#0F1318</Color>
+          <Color x:Key="DsxBorder">#2D3541</Color>
+          <Color x:Key="DsxText">#E7ECF3</Color>
+          <Color x:Key="DsxTextMuted">#9AA6B6</Color>
+          <Color x:Key="DsxAccent">#6C97FF</Color>
+          <Color x:Key="DsxAccentHover">#88ABFF</Color>
+          <Color x:Key="DsxOnAccent">#0B1220</Color>
+          <Color x:Key="DsxOk">#4CC47F</Color>
+          <Color x:Key="DsxBusy">#6C97FF</Color>
+          <Color x:Key="DsxAttention">#FF8A73</Color>
+          <Color x:Key="DsxPaused">#E2BD4F</Color>
+          <Color x:Key="DsxDanger">#FF8A73</Color>
+          <Color x:Key="DsxDangerSurface">#3A1E19</Color>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <x:Double x:Key="DsxTitleSize">24</x:Double>
+      <x:Double x:Key="DsxHeadingSize">17</x:Double>
+      <x:Double x:Key="DsxBodySize">14</x:Double>
+      <x:Double x:Key="DsxSmallSize">12</x:Double>
+      <Thickness x:Key="DsxPagePadding">32,28</Thickness>
+      <x:Double x:Key="DsxGap">12</x:Double>
+      <CornerRadius x:Key="DsxRadius">8</CornerRadius>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource DsxSurface}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsxText}" />
+    <Setter Property="FontSize" Value="{StaticResource DsxBodySize}" />
+  </Style>
+
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="{StaticResource DsxTitleSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="{StaticResource DsxHeadingSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource DsxTextMuted}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.small">
+    <Setter Property="FontSize" Value="{StaticResource DsxSmallSize}" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,4,0,2" />
+  </Style>
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="Menlo, DejaVu Sans Mono, Consolas, monospace" />
+  </Style>
+
+  <Style Selector="Border.error">
+    <Setter Property="Background" Value="{DynamicResource DsxDangerSurface}" />
+    <Setter Property="CornerRadius" Value="{StaticResource DsxRadius}" />
+    <Setter Property="Padding" Value="12,8" />
+  </Style>
+  <Style Selector="Border.error TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DsxDanger}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource DsxSurfaceSunken}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DsxBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DsxRadius}" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource DsxAccent}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsxOnAccent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="18,8" />
+    <Setter Property="CornerRadius" Value="{StaticResource DsxRadius}" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DsxAccentHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource DsxOnAccent}" />
+  </Style>
+  <Style Selector="Button.secondary">
+    <Setter Property="Padding" Value="18,8" />
+    <Setter Property="CornerRadius" Value="{StaticResource DsxRadius}" />
+  </Style>
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource DsxAccent}" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="CornerRadius" Value="{StaticResource DsxRadius}" />
+  </Style>
+
+  <Style Selector="Ellipse.dot">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="Fill" Value="{DynamicResource DsxAttention}" />
+  </Style>
+  <Style Selector="Ellipse.dot.ok">
+    <Setter Property="Fill" Value="{DynamicResource DsxOk}" />
+  </Style>
+  <Style Selector="Ellipse.dot.busy">
+    <Setter Property="Fill" Value="{DynamicResource DsxBusy}" />
+  </Style>
+  <Style Selector="Ellipse.dot.paused">
+    <Setter Property="Fill" Value="{DynamicResource DsxPaused}" />
+  </Style>
+  <Style Selector="Ellipse.dot.offline">
+    <Setter Property="Fill" Value="{DynamicResource DsxTextMuted}" />
+  </Style>
+</Styles>

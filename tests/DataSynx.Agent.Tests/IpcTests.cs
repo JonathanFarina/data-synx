@@ -18,7 +18,6 @@ public sealed class IpcTests : IAsyncLifetime
     // Unix socket paths are limited to about 100 bytes: keep the folder short.
     private readonly string _dir = Path.Combine(OperatingSystem.IsWindows() ? Path.GetTempPath() : "/tmp", "dsx-ipc-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly Guid _root = Guid.CreateVersion7();
-    private readonly InMemorySecretStore _secrets = new();
     private readonly Lock _stateGate = new();
     private SyncStateDb _state = null!;
     private TransferScheduler _scheduler = null!;
@@ -39,9 +38,9 @@ public sealed class IpcTests : IAsyncLifetime
         _scheduler = new TransferScheduler();
         (_up, _down) = (new BandwidthLimiter(0), new BandwidthLimiter(0));
         _control = new AgentControl(_state, _stateGate, _scheduler, new LocalTrash(Root), _up, _down, _root);
-        var address = OperatingSystem.IsWindows() ? new IpcAddress(null, "dsx-test-" + Guid.NewGuid().ToString("N")) : new IpcAddress(Path.Combine(_dir, "run", "agent.sock"), null);
-        _endpoint = await IpcEndpoint.StartAsync(address, _control, _secrets, Ct);
-        (_client, _channel) = IpcEndpoint.Connect(address, _secrets);
+        var address = OperatingSystem.IsWindows() ? new IpcAddress(null, "dsx-test-" + Guid.NewGuid().ToString("N")) { TokenFile = Path.Combine(_dir, "run", "token") } : new IpcAddress(Path.Combine(_dir, "run", "agent.sock"), null);
+        _endpoint = await IpcEndpoint.StartAsync(address, _control, Ct);
+        (_client, _channel) = IpcEndpoint.Connect(address);
     }
 
     public async ValueTask DisposeAsync()
@@ -71,8 +70,8 @@ public sealed class IpcTests : IAsyncLifetime
         Environment.SetEnvironmentVariable("ASPNETCORE_URLS", $"http://127.0.0.1:{port}");
         try
         {
-            var address = OperatingSystem.IsWindows() ? new IpcAddress(null, "dsx-test-" + Guid.NewGuid().ToString("N")) : new IpcAddress(Path.Combine(_dir, "env", "agent.sock"), null);
-            await using var endpoint = await IpcEndpoint.StartAsync(address, _control, new InMemorySecretStore(), Ct);
+            var address = OperatingSystem.IsWindows() ? new IpcAddress(null, "dsx-test-" + Guid.NewGuid().ToString("N")) { TokenFile = Path.Combine(_dir, "run", "token") } : new IpcAddress(Path.Combine(_dir, "env", "agent.sock"), null);
+            await using var endpoint = await IpcEndpoint.StartAsync(address, _control, Ct);
             using var tcp = new System.Net.Sockets.TcpClient();
             await Assert.ThrowsAnyAsync<System.Net.Sockets.SocketException>(() => tcp.ConnectAsync(System.Net.IPAddress.Loopback, port, Ct).AsTask());
         }
@@ -142,9 +141,9 @@ public sealed class IpcTests : IAsyncLifetime
         }
 
         // A fresh start makes a fresh token: the old one stops working.
-        var old = Convert.ToBase64String(_secrets.Read(IpcEndpoint.TokenSecretName)!.Span);
+        var old = IpcEndpoint.ReadToken(_endpoint.Address)!;
         await _endpoint.DisposeAsync();
-        _endpoint = await IpcEndpoint.StartAsync(_endpoint.Address, _control, _secrets, Ct);
+        _endpoint = await IpcEndpoint.StartAsync(_endpoint.Address, _control, Ct);
         var (stale, staleChannel) = IpcEndpoint.Connect(_endpoint.Address, old);
         using (staleChannel)
         {
@@ -152,7 +151,7 @@ public sealed class IpcTests : IAsyncLifetime
         }
 
         _channel.Dispose();
-        (_client, _channel) = IpcEndpoint.Connect(_endpoint.Address, _secrets);
+        (_client, _channel) = IpcEndpoint.Connect(_endpoint.Address);
         Assert.Equal(SyncState.UpToDate, (await _client.GetStatusAsync(new GetStatusRequest(), cancellationToken: Ct)).State);
     }
 
@@ -164,6 +163,57 @@ public sealed class IpcTests : IAsyncLifetime
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(_endpoint.Address.SocketPath!));
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.GetDirectoryName(_endpoint.Address.SocketPath!)!));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(_endpoint.Address.TokenPath));
+            Assert.Equal(Path.GetDirectoryName(_endpoint.Address.SocketPath), Path.GetDirectoryName(_endpoint.Address.TokenPath));
+        }
+    }
+
+    [Fact]
+    public async Task The_token_file_goes_when_the_agent_stops()
+    {
+        Assert.NotNull(IpcEndpoint.ReadToken(_endpoint.Address));
+        await _endpoint.DisposeAsync();
+        Assert.Null(IpcEndpoint.ReadToken(_endpoint.Address));
+        Assert.Throws<InvalidOperationException>(() => IpcEndpoint.Connect(_endpoint.Address));
+        _endpoint = await IpcEndpoint.StartAsync(_endpoint.Address, _control, Ct);
+    }
+
+    [Fact]
+    public async Task Signed_out_the_status_says_so_and_sync_calls_wait_for_a_session()
+    {
+        var supervisor = new AgentSupervisor();
+        var address = OperatingSystem.IsWindows()
+            ? new IpcAddress(null, "dsx-test-" + Guid.NewGuid().ToString("N")) { TokenFile = Path.Combine(_dir, "out", "token") }
+            : new IpcAddress(Path.Combine(_dir, "out", "agent.sock"), null);
+        await using var endpoint = await IpcEndpoint.StartAsync(address, supervisor, Ct);
+        var (client, channel) = IpcEndpoint.Connect(address);
+        using (channel)
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(20));
+            var stream = client.WatchStatus(new WatchStatusRequest(), cancellationToken: cts.Token);
+            Assert.True(await stream.ResponseStream.MoveNext(cts.Token));
+            Assert.Equal(SyncState.SignedOut, stream.ResponseStream.Current.State);
+            Assert.Equal(StatusCode.FailedPrecondition, (await Assert.ThrowsAsync<RpcException>(() => client.PauseAsync(new PauseRequest(), cancellationToken: Ct).ResponseAsync)).StatusCode);
+            Assert.Equal(StatusCode.Unimplemented, (await Assert.ThrowsAsync<RpcException>(() => client.GetSetupAsync(new GetSetupRequest(), cancellationToken: Ct).ResponseAsync)).StatusCode);
+
+            // The session starts: the same watch follows it, and its calls are served.
+            supervisor.Attach(_control);
+            Assert.True(await stream.ResponseStream.MoveNext(cts.Token));
+            Assert.Equal(SyncState.UpToDate, stream.ResponseStream.Current.State);
+            _control.Publish(new AgentStatus { State = SyncState.Syncing, FilesPending = 3 });
+            Assert.True(await stream.ResponseStream.MoveNext(cts.Token));
+            Assert.Equal(3u, stream.ResponseStream.Current.FilesPending);
+            await client.PauseAsync(new PauseRequest(), cancellationToken: Ct);
+            Assert.True(_scheduler.IsPaused);
+            Assert.True(await stream.ResponseStream.MoveNext(cts.Token));
+            Assert.Equal(SyncState.Paused, stream.ResponseStream.Current.State);
+
+            // And back to signed out.
+            supervisor.Detach();
+            Assert.True(await stream.ResponseStream.MoveNext(cts.Token));
+            Assert.Equal(SyncState.SignedOut, stream.ResponseStream.Current.State);
+            await cts.CancelAsync();
         }
     }
 

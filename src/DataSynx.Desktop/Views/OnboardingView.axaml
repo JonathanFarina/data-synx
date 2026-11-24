@@ -1,0 +1,170 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DataSynx.Desktop.ViewModels"
+             xmlns:v="using:DataSynx.Desktop.Views"
+             x:Class="DataSynx.Desktop.Views.OnboardingView"
+             x:DataType="vm:OnboardingViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="{StaticResource DsxPagePadding}" Spacing="{StaticResource DsxGap}" MaxWidth="520" HorizontalAlignment="Left">
+
+      <!-- Welcome -->
+      <StackPanel Name="Welcome" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=Welcome}">
+        <TextBlock Classes="title" Text="Welcome to DataSynx" />
+        <TextBlock Classes="muted" Text="Your files, encrypted on this computer before they go anywhere. Only your devices, and the people you share with, can read them." />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,8,0,0">
+          <Button Name="GoSignIn" Classes="primary" Content="Sign in" Command="{Binding ShowSignInCommand}" />
+          <Button Name="GoSignUp" Classes="secondary" Content="Create an account" Command="{Binding ShowSignUpCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Sign in -->
+      <StackPanel Name="SignIn" Spacing="4" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=SignIn}">
+        <TextBlock Classes="title" Text="Sign in" />
+        <TextBlock Classes="label" Text="Server" />
+        <TextBox Name="SignInServer" Text="{Binding Server}" Watermark="https://datasynx.example.com" />
+        <TextBlock Classes="label" Text="Email" />
+        <TextBox Name="SignInEmail" Text="{Binding Email}" />
+        <TextBlock Classes="label" Text="Password" />
+        <TextBox Name="SignInPassword" Text="{Binding Password}" PasswordChar="•" />
+        <TextBlock Classes="label" Text="This computer's name" />
+        <TextBox Name="SignInDeviceName" Text="{Binding DeviceName}" />
+        <TextBlock Classes="muted small" Text="Shown in your list of devices. It's encrypted: the server can't read it." />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,12,0,0">
+          <Button Name="SignInButton" Classes="primary" Content="Sign in" Command="{Binding SignInCommand}" IsDefault="True" />
+          <Button Classes="secondary" Content="Back" Command="{Binding BackCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Second factor -->
+      <StackPanel Name="Mfa" Spacing="4" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=Mfa}">
+        <TextBlock Classes="title" Text="Two-step verification" />
+        <TextBlock Classes="muted" Text="Enter the 6-digit code from your authenticator app." />
+        <TextBox Name="MfaCode" Text="{Binding Code}" />
+        <CheckBox Name="MfaUseBackup" Content="Use a backup code instead" IsChecked="{Binding UseBackupCode}" />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,12,0,0">
+          <Button Name="MfaButton" Classes="primary" Content="Verify" Command="{Binding CompleteSignInCommand}" IsDefault="True" />
+          <Button Classes="secondary" Content="Back" Command="{Binding BackCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Sign up -->
+      <StackPanel Name="SignUp" Spacing="4" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=SignUp}">
+        <TextBlock Classes="title" Text="Create an account" />
+        <TextBlock Classes="label" Text="Server" />
+        <TextBox Name="SignUpServer" Text="{Binding Server}" Watermark="https://datasynx.example.com" />
+        <TextBlock Classes="label" Text="Email" />
+        <TextBox Name="SignUpEmail" Text="{Binding Email}" />
+        <TextBlock Classes="label" Text="Password" />
+        <TextBox Name="SignUpPassword" Text="{Binding Password}" PasswordChar="•" />
+        <TextBlock Classes="label" Text="Password again" />
+        <TextBox Name="SignUpPasswordAgain" Text="{Binding PasswordAgain}" PasswordChar="•" />
+        <TextBlock Classes="muted small" Text="Your password never leaves this computer, and nobody can reset it for you. If you forget it, only your recovery key gets you back in." />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,12,0,0">
+          <Button Name="SignUpButton" Classes="primary" Content="Create account" Command="{Binding SignUpCommand}" IsDefault="True" />
+          <Button Classes="secondary" Content="Back" Command="{Binding BackCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Recovery key -->
+      <StackPanel Name="RecoveryKey" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=RecoveryKey}">
+        <TextBlock Classes="title" Text="Your recovery key" />
+        <TextBlock Classes="muted" Text="Write these 24 words down, in order, and keep them somewhere safe. They're shown only now. If you forget your password, they're the only way back into your files — we can't help, because we never see them." />
+        <Border Classes="card">
+          <ItemsControl Name="RecoveryWords" ItemsSource="{Binding RecoveryWords}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="4" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NumberedWord">
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,3">
+                  <TextBlock Classes="muted small mono" Width="24" TextAlignment="Right" Text="{Binding Position, Converter={x:Static v:Converters.Ordinal}}" VerticalAlignment="Center" />
+                  <TextBlock Classes="mono" Text="{Binding Word}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+        <Button Name="CopyRecoveryKey" Classes="link" Content="Copy to clipboard" Click="CopyRecoveryKey_Click" />
+        <CheckBox Name="RecoveryKeySaved" Content="I've written down my recovery key" IsChecked="{Binding RecoveryKeySaved}" />
+        <Button Name="RecoveryKeyNext" Classes="primary" Content="Continue" Command="{Binding RecoveryKeyWrittenCommand}" />
+      </StackPanel>
+
+      <!-- Confirm the recovery key -->
+      <StackPanel Name="ConfirmRecoveryKey" Spacing="4" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=ConfirmRecoveryKey}">
+        <TextBlock Classes="title" Text="Check your recovery key" />
+        <TextBlock Classes="muted" Text="To be sure it's written down correctly, type these words from it." />
+        <ItemsControl Name="WordChecks" ItemsSource="{Binding WordChecks}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:WordCheck">
+              <StackPanel Spacing="2" Margin="0,4">
+                <TextBlock Classes="label" Text="{Binding Label}" />
+                <TextBox Text="{Binding Text}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,12,0,0">
+          <Button Name="ConfirmButton" Classes="primary" Content="Check" Command="{Binding ConfirmRecoveryKeyCommand}" IsDefault="True" />
+          <Button Classes="secondary" Content="Show the key again" Command="{Binding ShowRecoveryKeyAgainCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Verify the email -->
+      <StackPanel Name="VerifyEmail" Spacing="4" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=VerifyEmail}">
+        <TextBlock Classes="title" Text="Confirm your email" />
+        <TextBlock Classes="muted" Text="We sent a link to your email address. Paste it here (or open it in your browser, then sign in)." />
+        <TextBox Name="VerificationLink" Text="{Binding VerificationToken}" Watermark="https://…/verify-email#…" />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,12,0,0">
+          <Button Name="VerifyButton" Classes="primary" Content="Confirm" Command="{Binding VerifyEmailCommand}" IsDefault="True" />
+          <Button Classes="secondary" Content="I opened the link — sign in" Command="{Binding ShowSignInCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- The folder -->
+      <StackPanel Name="Folder" Spacing="4" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=Folder}">
+        <TextBlock Classes="title" Text="Choose your DataSynx folder" />
+        <TextBlock Classes="muted" Text="{Binding AccountEmail, StringFormat='Signed in as {0}. Files in this folder sync with your account.'}" />
+        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+          <TextBox Name="FolderPath" Text="{Binding Folder}" />
+          <Button Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Choose…" Command="{Binding BrowseCommand}" />
+        </Grid>
+        <Button Name="UseFolderButton" Classes="primary" Margin="0,12,0,0" Content="Use this folder" Command="{Binding UseFolderCommand}" IsDefault="True" />
+      </StackPanel>
+
+      <!-- The first selective sync -->
+      <StackPanel Name="Selection" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=Selection}">
+        <TextBlock Classes="title" Text="Choose what to sync" />
+        <TextBlock Classes="muted" Text="Unticked folders stay in your account but aren't downloaded to this computer. You can change this later." />
+        <TextBlock Classes="muted" Text="{Binding FolderNote}" IsVisible="{Binding FolderNote, Converter={x:Static v:Converters.NotEmpty}}" />
+        <Border Classes="card" MinHeight="120">
+          <TreeView Name="RemoteFolders" ItemsSource="{Binding RemoteFolders}">
+            <TreeView.Styles>
+              <Style Selector="TreeViewItem" x:DataType="vm:RemoteFolderItem">
+                <Setter Property="IsExpanded" Value="{Binding Expanded, Mode=TwoWay}" />
+              </Style>
+            </TreeView.Styles>
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate x:DataType="vm:RemoteFolderItem" ItemsSource="{Binding Children}">
+                <CheckBox Content="{Binding Name}" IsChecked="{Binding Included}" />
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+        </Border>
+        <Button Name="StartSyncButton" Classes="primary" Content="Start syncing" Command="{Binding StartSyncCommand}" />
+      </StackPanel>
+
+      <!-- Done -->
+      <StackPanel Name="Finished" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=Finished}">
+        <TextBlock Classes="title" Text="You're all set" />
+        <TextBlock Classes="muted" Text="DataSynx is syncing your folder." />
+      </StackPanel>
+
+      <Border Name="ErrorBox" Classes="error" IsVisible="{Binding HasError}">
+        <TextBlock Name="ErrorText" Text="{Binding Error}" />
+      </Border>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
