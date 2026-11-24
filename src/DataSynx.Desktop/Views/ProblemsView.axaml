@@ -16,7 +16,7 @@
       <TextBlock Name="DoneText" Classes="muted" Text="{Binding Done}" TextWrapping="Wrap" IsVisible="{Binding Done, Converter={x:Static v:Converters.NotEmpty}}" />
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
     </StackPanel>
-    <TabControl Name="Tabs">
+    <TabControl Name="Tabs" SelectedIndex="{Binding TabIndex}">
       <TabItem Header="Problems">
         <ScrollViewer>
           <StackPanel Spacing="8" Margin="0,12,0,0">

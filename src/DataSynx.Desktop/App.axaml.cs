@@ -89,6 +89,29 @@ public sealed class App : Application
                 connection.Dispose();
             };
             _ = vm.StartAsync();
+
+            // datasynx: links (F-8.7): on the command line (Linux's handler passes the URL, F-8.15), or from the OS when
+            // the app is running (macOS, F-8.8).
+            foreach (var arg in desktop.Args ?? [])
+            {
+                if (AppLink.Parse(arg).Kind != AppLinkKind.None)
+                {
+                    Show();
+                    _ = vm.OpenLinkAsync(arg);
+                }
+            }
+
+            if (this.TryGetFeature<IActivatableLifetime>() is { } activatable)
+            {
+                activatable.Activated += (_, e) =>
+                {
+                    if (e is ProtocolActivatedEventArgs { Kind: ActivationKind.OpenUri } p)
+                    {
+                        Show();
+                        _ = vm.OpenLinkAsync(p.Uri.ToString());
+                    }
+                };
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

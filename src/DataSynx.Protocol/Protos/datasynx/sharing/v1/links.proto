@@ -87,6 +87,7 @@ message CreateLinkRequest {
 
 message CreateLinkResponse {
   Link link = 1;
+  string open_address = 2;   // where links open (the web host): <open_address>/l/<link id>#<secret>
 }
 
 message ListLinksRequest {
@@ -98,6 +99,7 @@ message ListLinksRequest {
 message ListLinksResponse {
   repeated Link links = 1;
   string next_page_token = 2;
+  string open_address = 3;   // as in CreateLinkResponse
 }
 
 message UpdateLinkRequest {

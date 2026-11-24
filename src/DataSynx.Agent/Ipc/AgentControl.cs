@@ -52,6 +52,9 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
     /// <summary>Shares given to this account (set by the host once its engines exist; null: not available).</summary>
     public Sharing.ShareActions? Shares { get; set; }
 
+    /// <summary>Public links (set by the host once its engine exists; null: not available).</summary>
+    public Sharing.LinkActions? Links { get; set; }
+
     /// <summary>The engine publishes a new status; watchers get it.</summary>
     public void Publish(AgentStatus status)
     {

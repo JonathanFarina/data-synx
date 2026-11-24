@@ -83,6 +83,78 @@ public sealed class SessionStore(string directory, ISecretStore secrets)
 
     private string SessionPath => Path.Combine(directory, "session.json");
 
+    // The IDs (not secrets) of the links whose secrets are in the store, so signing out can remove them all.
+    private string LinksPath => Path.Combine(directory, "links.json");
+
+    private static string LinkName(Guid linkId) => $"link-{linkId:N}";
+
+    /// <summary>Keeps a public link's URL fragment (its secret) in the secret store, until the link ends or this device signs out.</summary>
+    public void SaveLinkFragment(Guid linkId, string fragment)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(fragment);
+        var bytes = Encoding.UTF8.GetBytes(fragment);
+        try
+        {
+            using var secret = SecretBytes.CopyOf(bytes);
+            secrets.Store(LinkName(linkId), secret);
+        }
+        finally
+        {
+            Array.Clear(bytes);
+        }
+
+        var ids = LinkIds();
+        if (ids.Add(linkId))
+        {
+            WriteLinkIds(ids);
+        }
+    }
+
+    /// <summary>A link's URL fragment, or null if this device doesn't have it.</summary>
+    public string? LinkFragment(Guid linkId)
+    {
+        try
+        {
+            using var secret = secrets.Read(LinkName(linkId));
+            return secret is null ? null : Encoding.UTF8.GetString(secret.Span);
+        }
+        catch (SecretStoreException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Forgets a link's secret (it was revoked or taken down).</summary>
+    public void RemoveLink(Guid linkId)
+    {
+        secrets.Remove(LinkName(linkId));
+        var ids = LinkIds();
+        if (ids.Remove(linkId))
+        {
+            WriteLinkIds(ids);
+        }
+    }
+
+    private HashSet<Guid> LinkIds()
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<HashSet<Guid>>(File.ReadAllBytes(LinksPath), Json) ?? [];
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException)
+        {
+            return [];
+        }
+    }
+
+    private void WriteLinkIds(HashSet<Guid> ids)
+    {
+        Directory.CreateDirectory(directory);
+        var temp = LinksPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(ids, Json));
+        File.Move(temp, LinksPath, overwrite: true);
+    }
+
     /// <summary>Saves a sign-in, replacing any earlier one.</summary>
     public void Save(AgentSession session, SessionSecrets sessionSecrets)
     {
@@ -176,6 +248,18 @@ public sealed class SessionStore(string directory, ISecretStore secrets)
         secrets.Remove(AmkName);
         secrets.Remove(DeviceAgreementName);
         secrets.Remove(DeviceSigningName);
+        foreach (var id in LinkIds())
+        {
+            secrets.Remove(LinkName(id));
+        }
+
+        try
+        {
+            File.Delete(LinksPath);
+        }
+        catch (DirectoryNotFoundException)
+        {
+        }
     }
 
     private sealed record SessionFile(int Format, AgentSession Session);

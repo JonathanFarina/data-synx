@@ -18,6 +18,9 @@
         <DataTemplate DataType="vm:ProblemsViewModel">
           <v:ProblemsView />
         </DataTemplate>
+        <DataTemplate DataType="vm:SharingViewModel">
+          <v:SharingView />
+        </DataTemplate>
         <DataTemplate DataType="vm:SecurityViewModel">
           <v:SecurityView />
         </DataTemplate>

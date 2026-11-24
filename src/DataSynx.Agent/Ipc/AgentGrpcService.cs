@@ -211,6 +211,50 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
         return Shares().RevokeAsync(id, context.CancellationToken);
     }
 
+    /// <inheritdoc />
+    public override Task<CreateLinkResponse> CreateLink(CreateLinkRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return Links().CreateAsync(request.Path, request.Password, request.ExpiresUnixSeconds, request.DownloadOnly, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override Task<ListLinksResponse> ListLinks(ListLinksRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return Links().ListAsync(context.CancellationToken);
+    }
+
+    /// <inheritdoc />
+    public override async Task<UpdateLinkResponse> UpdateLink(UpdateLinkRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Links().UpdateAsync(ShareId(request.LinkId), request.ExpiresUnixSeconds, request.DownloadOnly, context.CancellationToken).ConfigureAwait(false);
+        return new UpdateLinkResponse();
+    }
+
+    /// <inheritdoc />
+    public override async Task<RevokeLinkResponse> RevokeLink(RevokeLinkRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        await Links().RevokeAsync(ShareId(request.LinkId), context.CancellationToken).ConfigureAwait(false);
+        return new RevokeLinkResponse();
+    }
+
+    /// <inheritdoc />
+    public override Task<GetLinkAccessLogResponse> GetLinkAccessLog(GetLinkAccessLogRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return Links().AccessLogAsync(ShareId(request.LinkId), context.CancellationToken);
+    }
+
+    private Sharing.LinkActions Links() =>
+        Control().Links ?? throw new RpcException(new Status(StatusCode.Unavailable, "Links aren't available until the agent has started."));
+
     private Sharing.ShareActions Shares() =>
         Control().Shares ?? throw new RpcException(new Status(StatusCode.Unavailable, "Sharing isn't available until the agent has started."));
 

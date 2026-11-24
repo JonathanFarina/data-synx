@@ -591,4 +591,135 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
 
         ApprovalPhrase = null;
     }
+
+    // Sharing (F-8.7).
+    public List<ReceivedShare> Received { get; } = [];
+    public List<OwnedShare> Owned { get; } = [];
+    public List<PublicLink> LinkList { get; } = [];
+    public Dictionary<string, List<LinkAccessEntry>> AccessLogs { get; } = [];
+    public HashSet<string> Accounts { get; } = new(StringComparer.OrdinalIgnoreCase) { "ana@example.com" };
+
+    public override Task<ListSharesResponse> ListShares(ListSharesRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListSharesResponse();
+        r.Shares.AddRange(Received.Select(s => s.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<AcceptShareResponse> AcceptShare(AcceptShareRequest request, ServerCallContext context)
+    {
+        Log($"AcceptShare {request.ShareId.ToStringUtf8()} name={request.Name}");
+        var s = Received.Single(x => x.ShareId == request.ShareId);
+        if (s.KeysChanged)
+        {
+            throw Fail(StatusCode.FailedPrecondition, "Their keys changed. Compare safety numbers first.");
+        }
+
+        s.Status = ReceivedShareStatus.Active;
+        s.MountPath = "Shared with me/" + (request.Name.Length > 0 ? request.Name : s.OwnerEmail);
+        return Task.FromResult(new AcceptShareResponse { MountPath = s.MountPath });
+    }
+
+    public override Task<DeclineShareResponse> DeclineShare(DeclineShareRequest request, ServerCallContext context)
+    {
+        Log($"DeclineShare {request.ShareId.ToStringUtf8()}");
+        Received.Single(x => x.ShareId == request.ShareId).Status = ReceivedShareStatus.Ended;
+        return Task.FromResult(new DeclineShareResponse());
+    }
+
+    public override Task<TrustNewKeysResponse> TrustNewKeys(TrustNewKeysRequest request, ServerCallContext context)
+    {
+        Log($"TrustNewKeys {request.ShareId.ToStringUtf8()}");
+        var s = Received.Single(x => x.ShareId == request.ShareId);
+        s.KeysChanged = false;
+        s.SafetyNumber = "99999 88888 77777 66666";
+        return Task.FromResult(new TrustNewKeysResponse { SafetyNumber = s.SafetyNumber });
+    }
+
+    public override Task<ShareFolderResponse> ShareFolder(ShareFolderRequest request, ServerCallContext context)
+    {
+        Log($"ShareFolder {request.Path} {request.Email} edit={request.CanEdit} reshare={request.CanReshare} expires={request.ExpiresUnixSeconds}");
+        var id = ByteString.CopyFromUtf8("share-" + (Owned.Count + 1));
+        var invited = !Accounts.Contains(request.Email);
+        Owned.Insert(0, new OwnedShare
+        {
+            ShareId = id, Path = request.Path, RecipientEmail = request.Email, CanEdit = request.CanEdit, CanReshare = request.CanReshare,
+            Status = invited ? OwnedShareStatus.Invited : OwnedShareStatus.Pending, ExpiresUnixSeconds = request.ExpiresUnixSeconds, ByMe = true,
+        });
+        return Task.FromResult(new ShareFolderResponse { ShareId = id, Invited = invited, SafetyNumber = invited ? string.Empty : "12345 67890 12345 67890" });
+    }
+
+    public override Task<ListOwnedSharesResponse> ListOwnedShares(ListOwnedSharesRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListOwnedSharesResponse();
+        r.Shares.AddRange(Owned.Select(s => s.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<RevokeShareResponse> RevokeShare(RevokeShareRequest request, ServerCallContext context)
+    {
+        Log($"RevokeShare {request.ShareId.ToStringUtf8()}");
+        Owned.Single(x => x.ShareId == request.ShareId).Status = OwnedShareStatus.Ended;
+        var r = new RevokeShareResponse { Rekeyed = true };
+        r.Notes.Add("1 public link to this folder stopped working with the new key; create it again to share the folder by link.");
+        return Task.FromResult(r);
+    }
+
+    public override Task<CreateLinkResponse> CreateLink(CreateLinkRequest request, ServerCallContext context)
+    {
+        Log($"CreateLink {request.Path} password={request.Password.Length > 0} expires={request.ExpiresUnixSeconds} downloadOnly={request.DownloadOnly}");
+        if (request.Password.Length is > 0 and < 8)
+        {
+            throw Fail(StatusCode.InvalidArgument, "Choose a password of at least 8 characters, or none.");
+        }
+
+        var n = LinkList.Count + 1;
+        var link = new PublicLink
+        {
+            LinkId = ByteString.CopyFromUtf8("link-" + n), Path = request.Path, Folder = !request.Path.Contains('.', StringComparison.Ordinal),
+            Url = $"https://datasynx.test/l/00000000-0000-7000-8000-00000000000{n}#secret{n}", PasswordProtected = request.Password.Length > 0,
+            DownloadOnly = request.DownloadOnly, ExpiresUnixSeconds = request.ExpiresUnixSeconds, Status = LinkStatus.Active,
+        };
+        LinkList.Insert(0, link);
+        return Task.FromResult(new CreateLinkResponse { LinkId = link.LinkId, Url = link.Url });
+    }
+
+    public override Task<ListLinksResponse> ListLinks(ListLinksRequest request, ServerCallContext context)
+    {
+        RequireSession();
+        var r = new ListLinksResponse();
+        r.Links.AddRange(LinkList.Select(l => l.Clone()));
+        return Task.FromResult(r);
+    }
+
+    public override Task<UpdateLinkResponse> UpdateLink(UpdateLinkRequest request, ServerCallContext context)
+    {
+        Log($"UpdateLink {request.LinkId.ToStringUtf8()} expires={request.ExpiresUnixSeconds} downloadOnly={request.DownloadOnly}");
+        var l = LinkList.Single(x => x.LinkId == request.LinkId);
+        l.ExpiresUnixSeconds = request.ExpiresUnixSeconds;
+        l.DownloadOnly = request.DownloadOnly;
+        return Task.FromResult(new UpdateLinkResponse());
+    }
+
+    public override Task<RevokeLinkResponse> RevokeLink(RevokeLinkRequest request, ServerCallContext context)
+    {
+        Log($"RevokeLink {request.LinkId.ToStringUtf8()}");
+        var l = LinkList.Single(x => x.LinkId == request.LinkId);
+        l.Status = LinkStatus.Revoked;
+        l.Url = string.Empty;
+        return Task.FromResult(new RevokeLinkResponse());
+    }
+
+    public override Task<GetLinkAccessLogResponse> GetLinkAccessLog(GetLinkAccessLogRequest request, ServerCallContext context)
+    {
+        var r = new GetLinkAccessLogResponse();
+        if (AccessLogs.TryGetValue(request.LinkId.ToStringUtf8(), out var entries))
+        {
+            r.Entries.AddRange(entries);
+        }
+
+        return Task.FromResult(r);
+    }
 }

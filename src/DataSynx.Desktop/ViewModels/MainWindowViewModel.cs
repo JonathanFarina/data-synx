@@ -88,6 +88,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         status.ShowPreferences = OpenPreferencesAsync;
         status.ShowProblems = OpenProblemsAsync;
         status.ShowSecurity = OpenSecurityAsync;
+        status.ShowSharing = () => OpenSharingAsync();
         status.SignedOut += async (_, _) =>
         {
             if (StatusPage == status && Page is not OnboardingViewModel)
@@ -99,6 +100,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         Page = status;
         _watch = new CancellationTokenSource();
         Watching = status.WatchAsync(_watch.Token);
+        if (_pendingLink is { } pending)
+        {
+            _pendingLink = null;
+            PendingLinkHandled = OpenLinkAsync(pending);
+        }
     }
 
     /// <summary>This app's executable (started at login with the agent).</summary>
@@ -173,6 +179,88 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         };
         Page = security;
         await security.LoadAsync();
+    }
+
+    /// <summary>Copies to the clipboard. Default: the folder picker, if it copies too (the window).</summary>
+    public ITextCopier? Copier { get; init; }
+
+    /// <summary>Opens sharing (from the status page, the tray or a link), on <paramref name="tab"/>.</summary>
+    public async Task<SharingViewModel?> OpenSharingAsync(SharingTab tab = SharingTab.WithMe)
+    {
+        if (Page is OnboardingViewModel or null)
+        {
+            return null;
+        }
+
+        if (Page is SharingViewModel open)
+        {
+            open.Tab = tab;
+            return open;
+        }
+
+        var sharing = new SharingViewModel(_agent, _picker, FilePicker ?? _picker as IFilePicker, Copier ?? _picker as ITextCopier) { Time = Clock, OpenPath = OpenPath, Tab = tab };
+        sharing.Closed += (_, _) =>
+        {
+            if (Page == sharing)
+            {
+                Page = StatusPage;
+            }
+        };
+        Page = sharing;
+        await sharing.LoadAsync();
+        return sharing;
+    }
+
+    /// <summary>The handling of a link that waited for the status page (tests wait for it).</summary>
+    public Task PendingLinkHandled { get; private set; } = Task.CompletedTask;
+
+    /// <summary>A link that arrived before the status page was up (handled once it is).</summary>
+    private string? _pendingLink;
+
+    /// <summary>
+    /// Handles a link given to the app (its command line, or the OS on a click): <c>datasynx:</c> links open the page they
+    /// name; a public link opens in the web viewer, which decrypts it there. Returns whether it was one of ours.
+    /// </summary>
+    public async Task<bool> OpenLinkAsync(string link)
+    {
+        var parsed = AppLink.Parse(link);
+        switch (parsed.Kind)
+        {
+            case AppLinkKind.None:
+                return false;
+            case AppLinkKind.PublicLink:
+                OpenPath(parsed.Value);
+                return true;
+        }
+
+        if (Page is OnboardingViewModel or null || StatusPage is null)
+        {
+            _pendingLink = link; // after setup or start-up
+            return true;
+        }
+
+        switch (parsed.Kind)
+        {
+            case AppLinkKind.Shares:
+                await OpenSharingAsync(SharingTab.WithMe);
+                break;
+            case AppLinkKind.Share:
+                (await OpenSharingAsync(SharingTab.ByMe))?.PrepareShare(parsed.Value);
+                break;
+            case AppLinkKind.Link:
+                (await OpenSharingAsync(SharingTab.Links))?.PrepareLink(parsed.Value);
+                break;
+            case AppLinkKind.History:
+                await OpenProblemsAsync();
+                if (Page is ProblemsViewModel problems)
+                {
+                    await problems.ShowHistoryOfAsync(parsed.Value);
+                }
+
+                break;
+        }
+
+        return true;
     }
 
     private void StopWatching()

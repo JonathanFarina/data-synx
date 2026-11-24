@@ -148,6 +148,26 @@ public sealed partial class ProblemsViewModel : ViewModelBase
         await LoadVersionsAsync();
     }
 
+    /// <summary>The tab shown (0 problems, 1 version history, 2 deleted files).</summary>
+    [ObservableProperty]
+    public partial int TabIndex { get; set; }
+
+    /// <summary>Shows the history of <paramref name="path"/> (relative to the sync folder, or full), e.g. from Finder.</summary>
+    public async Task ShowHistoryOfAsync(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        TabIndex = 1;
+        var relative = Path.IsPathRooted(path) ? Path.GetRelativePath(SyncRoot, path) : path;
+        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+        {
+            Error = "That file isn't in your DataSynx folder.";
+            return;
+        }
+
+        HistoryPath = relative.Replace(Path.DirectorySeparatorChar, '/');
+        await ShowHistoryAsync();
+    }
+
     /// <summary>Shows <see cref="HistoryPath"/>'s versions.</summary>
     [RelayCommand]
     public async Task ShowHistoryAsync()

@@ -123,6 +123,11 @@ public sealed class TrayMenu : IDisposable
                 _showWindow();
                 _ = _main.OpenProblemsAsync();
             }));
+            Menu.Items.Add(Item("Sharing…", () =>
+            {
+                _showWindow();
+                _ = _main.OpenSharingAsync();
+            }));
             Menu.Items.Add(Item("Security…", () =>
             {
                 _showWindow();

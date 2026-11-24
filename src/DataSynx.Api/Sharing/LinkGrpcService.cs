@@ -25,8 +25,11 @@ namespace DataSynx.Api.Sharing;
 /// </para>
 /// </summary>
 [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
-public sealed partial class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, TransferCoordinator transfers, TimeProvider time, ILogger<LinkGrpcService> logger) : LinkService.LinkServiceBase
+public sealed partial class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, TransferCoordinator transfers, TimeProvider time, ILogger<LinkGrpcService> logger, Microsoft.Extensions.Options.IOptions<AppOptions> app) : LinkService.LinkServiceBase
 {
+    /// <summary>Where links open: the web host (<c>App:PublicBaseUrl</c>), without a trailing slash.</summary>
+    private string OpenAddress => app.Value.PublicBaseUrl is { } u ? u.GetLeftPart(UriPartial.Path).TrimEnd('/') : string.Empty;
+
     /// <summary>How long a link session lasts.</summary>
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(1);
 
@@ -101,7 +104,7 @@ public sealed partial class LinkGrpcService(NpgsqlDataSource db, RateLimiter lim
             throw new RpcException(new Status(StatusCode.AlreadyExists, "That link ID is taken."));
         }
 
-        return new CreateLinkResponse { Link = await LinkAsync(caller, linkId, ct).ConfigureAwait(false) };
+        return new CreateLinkResponse { Link = await LinkAsync(caller, linkId, ct).ConfigureAwait(false), OpenAddress = OpenAddress };
     }
 
     /// <inheritdoc />
@@ -127,7 +130,7 @@ public sealed partial class LinkGrpcService(NpgsqlDataSource db, RateLimiter lim
         }
 
         var page = await LinksAsync(where + " ORDER BY created_at DESC, link_id DESC LIMIT @limit", args, context.CancellationToken).ConfigureAwait(false);
-        var response = new ListLinksResponse();
+        var response = new ListLinksResponse { OpenAddress = OpenAddress };
         response.Links.AddRange(page.Take(size).Select(l => l.Link));
         if (page.Count > size)
         {

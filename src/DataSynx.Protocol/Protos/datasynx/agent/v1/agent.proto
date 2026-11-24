@@ -32,6 +32,12 @@ service AgentService {
   rpc ShareFolder(ShareFolderRequest) returns (ShareFolderResponse);
   rpc ListOwnedShares(ListOwnedSharesRequest) returns (ListOwnedSharesResponse);
   rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse);
+  // Public links (F-8.7): made and kept here; the secret stays on this device (its secret store) and in the URL.
+  rpc CreateLink(CreateLinkRequest) returns (CreateLinkResponse);
+  rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
+  rpc UpdateLink(UpdateLinkRequest) returns (UpdateLinkResponse);              // expiry and download-only
+  rpc RevokeLink(RevokeLinkRequest) returns (RevokeLinkResponse);
+  rpc GetLinkAccessLog(GetLinkAccessLogRequest) returns (GetLinkAccessLogResponse);
   // Onboarding and setup (F-8.2, D-61): what the desktop app's first run does, through the agent.
   rpc GetSetup(GetSetupRequest) returns (Setup);
   rpc SignUp(SignUpRequest) returns (SignUpResponse);
@@ -320,6 +326,75 @@ message RevokeShareResponse {
   bool rekeyed = 1;           // the folder got a new key (encryption.md §6.3)
   uint32 renewed = 2;         // other shares of it given the new key
   repeated string notes = 3;  // what the user should know (links needing new addresses, shares that couldn't be renewed)
+}
+
+message CreateLinkRequest {
+  string path = 1;                  // a file or folder, relative to the sync root
+  string password = 2;              // empty: none
+  int64 expires_unix_seconds = 3;   // 0 = never
+  bool download_only = 4;
+}
+
+message CreateLinkResponse {
+  bytes link_id = 1;
+  string url = 2;                   // with the secret in its #fragment
+}
+
+message ListLinksRequest {}
+
+enum LinkStatus {
+  LINK_STATUS_UNSPECIFIED = 0;
+  LINK_STATUS_ACTIVE = 1;
+  LINK_STATUS_EXPIRED = 2;
+  LINK_STATUS_REVOKED = 3;
+  LINK_STATUS_TAKEN_DOWN = 4;       // by the service's operators
+  LINK_STATUS_NEEDS_NEW_ADDRESS = 5; // its folder was re-keyed (a share was revoked): make a new link
+}
+
+message PublicLink {
+  bytes link_id = 1;
+  string path = 2;                  // what it opens, in the sync folder (empty if it isn't here)
+  bool folder = 3;
+  string url = 4;                   // empty if this device doesn't have its secret (made elsewhere) or it has ended
+  bool password_protected = 5;
+  bool download_only = 6;
+  int64 created_unix_seconds = 7;
+  int64 expires_unix_seconds = 8;   // 0 = never
+  uint64 opens = 9;
+  LinkStatus status = 10;
+}
+
+message ListLinksResponse {
+  repeated PublicLink links = 1;    // newest first
+}
+
+message UpdateLinkRequest {
+  bytes link_id = 1;
+  int64 expires_unix_seconds = 2;   // 0 = never
+  bool download_only = 3;
+}
+
+message UpdateLinkResponse {}
+
+message RevokeLinkRequest {
+  bytes link_id = 1;
+}
+
+message RevokeLinkResponse {}
+
+message GetLinkAccessLogRequest {
+  bytes link_id = 1;
+}
+
+message LinkAccessEntry {
+  int64 at_unix_seconds = 1;
+  string ip_prefix = 2;             // a /24 or /48 network, never the full address
+  string client = 3;                // "browser", "desktop app"
+  uint64 bytes = 4;
+}
+
+message GetLinkAccessLogResponse {
+  repeated LinkAccessEntry entries = 1;   // newest first, up to 100
 }
 
 message GetSetupRequest {}

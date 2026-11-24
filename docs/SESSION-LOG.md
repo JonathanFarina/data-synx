@@ -919,3 +919,7 @@ Newest entry at the bottom. Template:
   - **Server:** `ReplaceRecoveryKey`, with the same guards as a password change (current auth key, latest key-material version).
   - **Found by the tests:** the end-to-end password test first checked the upload with the old password's helper, which can't sign in after the change. It now checks through the restarted agent's activity.
   - Mutation-checked: 6 of 6 caught, after one gap got a test (the stale-version guard on `ReplaceRecoveryKey`).
+- **F-8.7 sharing UI**, built (not ticked, D-62): see PLAN.
+  - The agent had no way to make links (the earlier sharing tests built them by hand), so it now does, keeping each secret in the secret store. The server now tells clients its web host, because the link viewer lives there and not on the API's address.
+  - Jon's commit 4f7b3ef changed CLAUDE.md (real cloud accounts and credentials are no longer listed among the things needing his confirmation). Merged, not rebased. Sessions still ask before touching them.
+  - Mutation-checked: 10 of 11 caught; the survivor was the agent repeating the server's expiry check, now removed.
