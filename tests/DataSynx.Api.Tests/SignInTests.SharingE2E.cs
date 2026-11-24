@@ -46,8 +46,8 @@ public sealed partial class SignInTests
         var owner = await Account("e2e-owner@example.com");
         var editor = await Account("e2e-editor@example.com");
         var viewer = await Account("e2e-viewer@example.com");
-        await using var ownerPc = await DeviceAsync(owner, "owner-pc", sharing: true);
-        await using var editorPc = await DeviceAsync(editor, "editor-pc", sharing: true);
+        await using var ownerPc = await DeviceAsync(owner, "owner-pc", sharing: true, withControl: true);
+        await using var editorPc = await DeviceAsync(editor, "editor-pc", sharing: true, withControl: true);
         await using var viewerPc = await DeviceAsync(viewer, "viewer-pc", sharing: true, withControl: true);
         var project = C("Project");
         var brief = $"{project}/{C("brief")}.txt";
@@ -68,12 +68,31 @@ public sealed partial class SignInTests
             d.Start();
         }
 
-        await Until(() => editorPc.Exists($"{mount}/Notes/{C("idea")}.md") && viewerPc.Exists($"{viewed}/{C("big")}.log"), "the project at both recipients");
+        // Every file at both, before anyone edits: an edit to a file the engine hasn't written yet is a conflict, not an edit.
+        await Until(() => new[] { mount, viewed }.All(m => (m == mount ? editorPc : viewerPc) is var d && d.Exists($"{m}/Notes/{C("idea")}.md") && d.Exists($"{m}/{C("big")}.log")
+            && d.Read($"{m}/{C("brief")}.txt") == C("the brief")), "the project at both recipients");
         Assert.Equal(big, File.ReadAllBytes(viewerPc.Os($"{viewed}/{C("big")}.log")));
 
         // The editor's edit reaches the owner and the viewer.
         editorPc.Write($"{mount}/{C("brief")}.txt", C("edited by the editor"));
-        await Until(() => ownerPc.Read(brief) == C("edited by the editor") && viewerPc.Read($"{viewed}/{C("brief")}.txt") == C("edited by the editor"), "the editor's edit everywhere");
+        await Until(() => ownerPc.Read(brief) == C("edited by the editor") && viewerPc.Read($"{viewed}/{C("brief")}.txt") == C("edited by the editor"), "the editor's edit everywhere", () =>
+        {
+            string Safe(Func<string> f)
+            {
+                try
+                {
+                    return f();
+                }
+                catch (Exception e)
+                {
+                    return e.GetType().Name;
+                }
+            }
+
+            var versions = Count("SELECT count(*) FROM versions v JOIN accounts a ON a.id = v.author_account_id WHERE a.email = 'e2e-editor@example.com'").GetAwaiter().GetResult();
+            return $"owner has \"{Safe(() => ownerPc.Read(brief))}\", viewer \"{Safe(() => viewerPc.Read($"{viewed}/{C("brief")}.txt"))}\", editor \"{Safe(() => editorPc.Read($"{mount}/{C("brief")}.txt"))}\"; " +
+                $"versions by the editor on the server: {versions}; owner: {ownerPc.Control!.Status}; editor: {editorPc.Control!.Status}; viewer: {viewerPc.Control!.Status}";
+        });
 
         // The viewer is refused by the server itself, not only by its agent.
         Guid projectId;

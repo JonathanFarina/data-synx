@@ -131,7 +131,9 @@ public sealed partial class SignInTests
         }
 
         var editorMount = "Shared with me/mount-owner@example.com";
-        await Until(() => editorPc.Exists($"{editorMount}/Sub/a.txt") && viewerPc.Exists("Shared with me/Team/plan.md"), "the shared files to arrive");
+        // Every file at both, before anyone edits: an edit to a file the engine hasn't written yet is a conflict, not an edit.
+        await Until(() => editorPc.Exists($"{editorMount}/Sub/a.txt") && editorPc.Read($"{editorMount}/plan.md") == "v1"
+            && viewerPc.Exists("Shared with me/Team/Sub/a.txt") && viewerPc.Read("Shared with me/Team/plan.md") == "v1", "the shared files to arrive");
         Assert.Equal("v1", editorPc.Read($"{editorMount}/plan.md"));
         Assert.False(editorPc.Exists("Private") || viewerPc.Exists("Private"));
         Assert.Equal(editorMount, (await editorPc.Shares.ListAsync(Ct)).Shares.Single().MountPath);

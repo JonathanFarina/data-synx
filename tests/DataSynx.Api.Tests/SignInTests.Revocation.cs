@@ -56,7 +56,7 @@ public sealed partial class SignInTests
             d.Start();
         }
 
-        await Until(() => alicePc.Exists("Shared with me/Team/Sub/a.txt") && bobPc.Exists("Shared with me/Team/Sub/a.txt"), "the shared folder at both recipients");
+        await Until(() => new[] { alicePc, bobPc }.All(d => d.Exists("Shared with me/Team/Sub/a.txt") && d.Read("Shared with me/Team/plan.md") == "v1"), "the shared folder at both recipients");
 
         // A link to the folder, and the key Alice was given (which she keeps).
         Guid team;
