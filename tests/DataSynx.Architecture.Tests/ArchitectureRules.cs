@@ -53,7 +53,7 @@ public static partial class ArchitectureRules
             // Server side (composition roots may reference storage providers)
             ["DataSynx.Api"] = Set([Core, Protocol, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", .. StorageProviders]),
             ["DataSynx.Workers"] = Set([Core, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", "DataSynx.Maintenance", .. StorageProviders]),
-            ["DataSynx.Web"] = Set(Protocol, Hosting),
+            ["DataSynx.Web"] = Set(Core, Protocol, Hosting), // Core only for SHA-256 of the served assets (F-7.4)
         };
 
     /// <summary>Server-side projects (G1.2): must never reach the user key hierarchy.</summary>

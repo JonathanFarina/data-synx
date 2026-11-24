@@ -36,3 +36,4 @@ thead th { border-top: 0; color: var(--muted); font-weight: 550; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 code.secret { font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+ul.plain { margin: 0; padding-left: 16px; }

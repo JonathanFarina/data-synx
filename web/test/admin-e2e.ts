@@ -163,10 +163,15 @@ await step("usage export downloads a CSV", async () => {
   }
 });
 
-await step("link takedown reads only the ID from a URL", async () => {
+await step("links: a reported link is taken down from the queue; takedown by URL reads only the ID", async () => {
   await page.getByRole("link", { name: "Links" }).click();
-  await page.getByLabel("Link").fill(`${web}/l/018f2c1e-0000-7000-8000-000000000001#not-sent-anywhere`);
-  await page.getByLabel("Reason").fill("phishing");
+  const row = page.getByRole("row", { name: /phishing: asks for bank logins/ });
+  await row.waitFor();
+  await row.getByRole("button", { name: "Take down" }).click();
+  await expectStatus(/taken down/, "reported link taken down");
+  await page.getByText("No open reports.").waitFor();
+  await page.getByLabel("Link", { exact: true }).fill(`${web}/l/018f2c1e-0000-7000-8000-000000000001#not-sent-anywhere`);
+  await page.getByLabel("Reason", { exact: true }).fill("phishing");
   await page.getByRole("button", { name: "Take down" }).click();
   await expectStatus(/link|exist/i, "unknown link refused");
   if (!(await status().getAttribute("class"))?.includes("error")) {

@@ -123,6 +123,8 @@ public sealed class RateLimiter(NpgsqlDataSource db, ServerSecretStore secrets, 
         ["share-invite.account"] = (50, TimeSpan.FromDays(1)),    // invites email people who never signed up, so they're scarce
         ["link.account"] = (300, TimeSpan.FromHours(1)),          // creating and changing public links (F-6.7)
         ["link-info.ip"] = (120, TimeSpan.FromMinutes(1)),        // anonymous: is this link password-protected?
+        ["link-report.ip"] = (10, TimeSpan.FromHours(1)),         // anonymous abuse reports, per network
+        ["link-report.link"] = (50, TimeSpan.FromHours(1)),       // and per link, so one link can't flood the queue
         ["link-open.ip"] = (30, TimeSpan.FromMinutes(1)),         // anonymous LinkAuth guesses, per network
         ["link-open.link"] = (60, TimeSpan.FromMinutes(1)),       // and per link, so a botnet can't spread guesses
         ["link-browse.ip"] = (600, TimeSpan.FromMinutes(1)),      // listing folders and fetching tickets in an open link

@@ -32,6 +32,11 @@ service LinkService {
   // Argon2id salt and parameters. Unknown and dead links look the same (NOT_FOUND).
   rpc GetLinkInfo(GetLinkInfoRequest) returns (GetLinkInfoResponse);
 
+  // Anonymous. Reports a link as abusive (F-7.4) for an operator to look at. Only the link's ID, a category and the
+  // reporter's words reach the server, never the link's secret. Rate-limited per network and per link. Any link that
+  // exists can be reported, even one that no longer opens; an unknown link is NOT_FOUND.
+  rpc ReportLink(ReportLinkRequest) returns (ReportLinkResponse);
+
   // Anonymous. Presents LinkAuth; returns the wrapped node key, the link's sealed metadata, the linked node and a
   // short-lived link session for the calls below. Wrong LinkAuth and a dead link look the same (NOT_FOUND).
   rpc OpenLink(OpenLinkRequest) returns (OpenLinkResponse);
@@ -184,3 +189,20 @@ message GetLinkDownloadTicketsResponse {
   repeated datasynx.transfer.v1.ManifestPageTicket manifest_page_tickets = 2;
   bytes manifest_root = 3;        // the sealed root manifest, if not inline in the version
 }
+
+enum LinkReportReason {
+  LINK_REPORT_REASON_UNSPECIFIED = 0;
+  LINK_REPORT_REASON_MALWARE = 1;
+  LINK_REPORT_REASON_PHISHING = 2;
+  LINK_REPORT_REASON_ILLEGAL = 3;
+  LINK_REPORT_REASON_COPYRIGHT = 4;
+  LINK_REPORT_REASON_OTHER = 5;
+}
+
+message ReportLinkRequest {
+  bytes link_id = 1;
+  LinkReportReason reason = 2;
+  string details = 3;   // up to 1000 characters
+}
+
+message ReportLinkResponse {}

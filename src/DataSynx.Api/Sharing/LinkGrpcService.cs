@@ -25,7 +25,7 @@ namespace DataSynx.Api.Sharing;
 /// </para>
 /// </summary>
 [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
-public sealed class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, TransferCoordinator transfers, TimeProvider time) : LinkService.LinkServiceBase
+public sealed partial class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, TransferCoordinator transfers, TimeProvider time, ILogger<LinkGrpcService> logger) : LinkService.LinkServiceBase
 {
     /// <summary>How long a link session lasts.</summary>
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(1);
@@ -278,6 +278,46 @@ public sealed class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, Tra
         return r.IsDBNull(0)
             ? new GetLinkInfoResponse()
             : new GetLinkInfoResponse { Password = new LinkPassword { Salt = ByteString.CopyFrom((byte[])r[0]), MemoryKib = (uint)r.GetInt32(1), Iterations = (uint)r.GetInt32(2), Parallelism = 1 } };
+    }
+
+    /// <inheritdoc />
+    [AllowAnonymous]
+    public override async Task<ReportLinkResponse> ReportLink(ReportLinkRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var ct = context.CancellationToken;
+        var address = ClientNetwork.Address(context.GetHttpContext());
+        await limits.HitAsync("link-report.ip", ClientNetwork.LimitKey(address), ct).ConfigureAwait(false);
+        var linkId = Ids.Parse(request.LinkId, "link_id");
+        if (request.Reason is < LinkReportReason.Malware or > LinkReportReason.Other)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Choose what's wrong with the link."));
+        }
+
+        var details = request.Details.Trim();
+        if (details.Length > 1000)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Keep the details to 1000 characters."));
+        }
+
+        await limits.HitAsync("link-report.link", linkId.ToString("N"), ct).ConfigureAwait(false);
+        await using var cmd = db.CreateCommand("""
+            INSERT INTO link_reports (link_id, reason, details, network, created_at)
+            SELECT link_id, @r, @d, @ip, @now FROM links WHERE link_id = @l
+            """);
+        cmd.Parameters.AddWithValue("l", linkId);
+        cmd.Parameters.AddWithValue("r", (short)request.Reason);
+        cmd.Parameters.AddWithValue("d", details);
+        cmd.Parameters.Add(new NpgsqlParameter<string?>("ip", ClientNetwork.AuditPrefix(address)) { NpgsqlDbType = NpgsqlDbType.Text });
+        cmd.Parameters.AddWithValue("now", time.GetUtcNow());
+        if (await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
+        {
+            throw NoSuchLink();
+        }
+
+        LogReported(logger, linkId, (int)request.Reason);
+        return new ReportLinkResponse();
     }
 
     /// <inheritdoc />
@@ -621,4 +661,7 @@ public sealed class LinkGrpcService(NpgsqlDataSource db, RateLimiter limits, Tra
     }
 
     private static RpcException Invalid(string message) => new(new Status(StatusCode.InvalidArgument, message));
+
+    [LoggerMessage(EventId = 3410, Level = LogLevel.Information, Message = "Link {LinkId} reported for abuse (reason {Reason})")]
+    private static partial void LogReported(ILogger logger, Guid linkId, int reason);
 }

@@ -82,6 +82,14 @@ export class LinkViewer {
     return p ? { salt: p.bytes(1), memoryKiB: p.uint(2), iterations: p.uint(3) } : null;
   }
 
+  /**
+   * Reports the link as abusive (F-7.4). Only its ID goes to the server, with the category (1 malware, 2 phishing,
+   * 3 illegal, 4 copyright, 5 other) and the reporter's words; never the secret.
+   */
+  async report(reason: number, details: string): Promise<void> {
+    await call(this.api, Service, "ReportLink", new Writer().bytes(1, this.linkId).uint(2, reason).string(3, details.trim()).finish());
+  }
+
   /** Opens the link (deriving LinkAuth, with the password if it has one) and returns what it points at. */
   async open(password?: string, parameters?: PasswordNeeded | null): Promise<Entry> {
     const keys = await linkKeys(this.secret, this.linkId, password, parameters ?? undefined);

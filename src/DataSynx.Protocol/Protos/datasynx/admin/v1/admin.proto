@@ -46,6 +46,10 @@ service AdminService {
 
   // Public links (F-6.7): takes a link down (abuse, legal). It stops working at once and its owner can't revive it.
   rpc TakedownLink(TakedownLinkRequest) returns (Empty);
+  // Abuse reports on links (F-7.4): support and up read them; operators resolve them (taking the link down or
+  // dismissing), which resolves every open report on that link.
+  rpc ListLinkReports(ListLinkReportsRequest) returns (ListLinkReportsResponse);
+  rpc ResolveLinkReports(ResolveLinkReportsRequest) returns (Empty);
 
   // --- Owner ---
   rpc CreateAdmin(CreateAdminRequest) returns (SetupTokenResponse);
@@ -377,4 +381,33 @@ message SystemHealth {
   int64 oldest_waiting_email_unix_seconds = 7; // 0 if none wait
   repeated Store stores = 8;                   // with their last connection test
   uint64 open_upload_sessions = 9;
+}
+
+message ListLinkReportsRequest {
+  bool include_resolved = 1;
+  uint32 page_size = 2;      // default 100, at most 500
+  string page_token = 3;
+}
+
+message LinkReport {
+  uint64 report_id = 1;
+  bytes link_id = 2;
+  uint32 reason = 3;                  // datasynx.sharing.v1.LinkReportReason
+  string details = 4;
+  string network = 5;
+  int64 created_unix_seconds = 6;
+  int64 resolved_unix_seconds = 7;    // 0 while open
+  uint32 resolution = 8;              // 1 taken down, 2 dismissed
+  bool link_live = 9;                 // the link still opens (not revoked, taken down or expired)
+}
+
+message ListLinkReportsResponse {
+  repeated LinkReport reports = 1;    // newest first
+  string next_page_token = 2;
+}
+
+message ResolveLinkReportsRequest {
+  bytes link_id = 1;
+  bool take_down = 2;   // false: dismiss
+  string reason = 3;    // 1–200 characters; for a takedown it's the takedown's reason
 }

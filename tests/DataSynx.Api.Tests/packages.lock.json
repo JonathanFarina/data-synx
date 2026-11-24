@@ -911,6 +911,7 @@
       "datasynx.web": {
         "type": "Project",
         "dependencies": {
+          "DataSynx.Core": "[1.0.0, )",
           "DataSynx.Hosting": "[1.0.0, )",
           "DataSynx.Protocol": "[1.0.0, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )"

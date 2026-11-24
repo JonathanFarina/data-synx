@@ -49,7 +49,10 @@ public sealed partial class SignInTests
         }
 
         await AddFileSystemStoreAsync("fs-console");
-        var (user, _, _) = await NamespaceUserAsync("console-user@example.com");
+        var (user, userAuth, userRoot) = await NamespaceUserAsync("console-user@example.com");
+        var reported = NewLink(await DataSynx.Testing.TestNamespace.AddFolderAsync(_db.DataSource, user.AccountId, userRoot), folder: true).Request;
+        await Links.CreateLinkAsync(reported, userAuth, cancellationToken: Ct);
+        await Links.ReportLinkAsync(new DataSynx.Protocol.Sharing.V1.ReportLinkRequest { LinkId = reported.LinkId, Reason = DataSynx.Protocol.Sharing.V1.LinkReportReason.Phishing, Details = "asks for bank logins" }, Anonymous(), cancellationToken: Ct);
         var created = await AdminProvisioning.CreateAsync(_db.DataSource, "console-owner@example.com", "Console Owner", AdminRole.Owner, null, _time, Ct);
 
         var (apiPort, webPort) = (FreePort(), FreePort());
@@ -84,7 +87,8 @@ public sealed partial class SignInTests
         Assert.Equal(1_000_000_000_000L, await Count("SELECT quota_bytes FROM tiers WHERE id = 'console-pro'"));
         Assert.Equal(1L, await Count("SELECT count(*) FROM storage_profiles WHERE id = 'console-profile'"));
         Assert.Equal(1L, await Count("SELECT count(*) FROM admins WHERE email_normalized = 'console-support@example.com'"));
-        foreach (var action in new[] { "users.suspend", "users.unsuspend", "users.set_quota", "stores.probe", "admins.create" })
+        Assert.Equal(1L, await Count("SELECT count(*) FROM links WHERE link_id = @l AND taken_down_at IS NOT NULL", ("l", new Guid(reported.LinkId.Span, bigEndian: true))));
+        foreach (var action in new[] { "links.reports.takedown", "users.suspend", "users.unsuspend", "users.set_quota", "stores.probe", "admins.create" })
         {
             Assert.True(await AuditCount(action) >= 1, $"no {action} in the audit trail");
         }

@@ -5,6 +5,8 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Core: SHA-256 to check the served assets against asset-hashes.json (F-7.4). -->
+    <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
   </ItemGroup>

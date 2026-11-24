@@ -193,7 +193,7 @@ class Console {
         this.usage();
         break;
       case "links":
-        this.links();
+        await this.links();
         break;
       case "admins":
         await this.admins();
@@ -207,9 +207,9 @@ class Console {
   }
 
   private drawNav(current: string): void {
-    const pages: [string, string][] = [["health", "Health"], ["users", "Users"], ["tiers", "Tiers"], ["storage", "Storage"], ["flags", "Feature flags"], ["usage", "Usage export"], ["links", "Links"], ["audit", "Audit"]];
+    const pages: [string, string][] = [["health", "Health"], ["users", "Users"], ["tiers", "Tiers"], ["storage", "Storage"], ["flags", "Feature flags"], ["usage", "Usage export"], ["links", "Links"]];
     if (this.me?.role === Role.Owner) {
-      pages.push(["admins", "Admins"]);
+      pages.push(["audit", "Audit"], ["admins", "Admins"]);
     }
     this.nav.replaceChildren(
       ...pages.map(([id, label]) => el("a", { href: `#/${id}`, ...(id === current ? { ariaCurrent: "page" } : {}) }, label)),
@@ -529,7 +529,7 @@ class Console {
     this.show("Usage export", el("p", { class: "muted" }, "Stored bytes, uploads, downloads and link downloads per account and day, for billing."), form);
   }
 
-  private links(): void {
+  private async links(): Promise<void> {
     const link = input({ placeholder: "The link's URL, or its ID", required: true });
     const reason = input({ placeholder: "Reason (shown to the owner, kept in the audit trail)", maxLength: 200, required: true });
     const form = el("form", { class: "card" }, field("Link", link), field("Reason", reason), el("button", { type: "submit", class: "danger" }, "Take down"));
@@ -538,9 +538,40 @@ class Console {
       void this.act(async () => {
         await this.api.takedownLink(linkIdOf(link.value), reason.value.trim());
         link.value = reason.value = "";
+        await this.links();
       }, "Taken down: the link no longer opens.");
     });
-    this.show("Take down a link", el("p", { class: "muted" }, "Only the link's ID is read from a URL: the part after # (the key) is never sent anywhere."), form);
+    const reports = el("div");
+    this.show("Links",
+      el("h2", {}, "Reports"), reports,
+      el("h2", {}, "Take down a link"),
+      el("p", { class: "muted" }, "Only the link's ID is read from a URL: the part after # (the key) is never sent anywhere."), form);
+    await this.act(async () => {
+      const open = await this.api.linkReports();
+      if (open.length === 0) {
+        reports.replaceChildren(el("p", { class: "muted" }, "No open reports."));
+        return;
+      }
+      // One row per link, newest report first; resolving acts on all of a link's open reports.
+      const byLink = new Map<string, typeof open>();
+      for (const r of open) {
+        const k = guidText(r.linkId);
+        byLink.set(k, [...(byLink.get(k) ?? []), r]);
+      }
+      reports.replaceChildren(table(["Link", "Reports", "Latest", "Still opens", ""], [...byLink.entries()].map(([id, rs]) => {
+        const why = input({ placeholder: "Reason", maxLength: 200, value: reasonName(rs[0]!.reason) });
+        why.ariaLabel = `Reason for ${id}`;
+        return [
+          el("code", {}, id),
+          el("ul", { class: "plain" }, ...rs.map((r) => el("li", {}, `${reasonName(r.reason)}${r.details ? `: ${r.details}` : ""} (${r.network || "unknown network"}, ${date(r.created)})`))),
+          date(rs[0]!.created),
+          rs[0]!.linkLive ? "yes" : "no",
+          el("span", { class: "row-actions" }, why,
+            button("Take down", () => this.act(async () => { await this.api.resolveLinkReports(rs[0]!.linkId, true, why.value.trim()); await this.links(); }, `${id} taken down.`), "danger"),
+            button("Dismiss", () => this.act(async () => { await this.api.resolveLinkReports(rs[0]!.linkId, false, why.value.trim() || "not abuse"); await this.links(); }, `Reports on ${id} dismissed.`))),
+        ];
+      })));
+    });
   }
 
   private async admins(issued?: { who: string; token: string; expires: number }): Promise<void> {
@@ -594,6 +625,8 @@ class Console {
     });
   }
 }
+
+const reasonName = (r: number): string => ({ 1: "malware", 2: "phishing", 3: "illegal content", 4: "copyright", 5: "other" })[r as 1 | 2 | 3 | 4 | 5] ?? "other";
 
 /** A link's ID from its URL (/l/&lt;id&gt;#secret) or the ID itself; the fragment is ignored. */
 export function linkIdOf(text: string): Bytes {

@@ -129,7 +129,14 @@ function grpcReply(res: ServerResponse, body: Writer | null, status = 0, message
   res.writeHead(200, { "content-type": "application/grpc-web+proto" }).end(Buffer.concat(parts.map((p) => Buffer.from(p))));
 }
 
+const reports: { linkId: string; reason: number; details: string }[] = [];
+
 async function rpc(method: string, req: Message, res: ServerResponse, origin: string): Promise<void> {
+  if (method === "ReportLink") {
+    reports.push({ linkId: guidText(req.bytes(1)), reason: req.uint(2), details: req.string(3) });
+    grpcReply(res, new Writer());
+    return;
+  }
   if (method === "GetLinkInfo" || method === "OpenLink") {
     const l = links.get(guidText(req.bytes(1)));
     if (!l) {
@@ -329,6 +336,17 @@ for (const name of browsers.length ? browsers : ["chromium"]) {
     await page3.goto(linkUrl(folderLink).slice(0, -3));
     await page3.locator(".status.error").waitFor();
     check(((await page3.locator(".status").textContent()) ?? "").includes("incomplete"), `${name}: a cut-short link is explained`);
+
+    // Reporting the link sends its ID, the reason and the words, and nothing of its secret.
+    reports.length = 0;
+    await page2.getByRole("button", { name: "Report this link" }).click();
+    await page2.getByLabel("What's wrong with it?").selectOption("2");
+    await page2.getByLabel(/^Details/).fill("asks for my bank password");
+    await page2.getByRole("button", { name: "Send report" }).click();
+    await page2.getByText("Thank you. The report was sent").waitFor();
+    const sent = JSON.stringify(reports);
+    check(reports.length === 1 && reports[0]!.linkId === guidText(passwordLink.link.linkId) && reports[0]!.reason === 2 && reports[0]!.details === "asks for my bank password"
+      && !sent.includes(toBase64Url(passwordLink.link.secret)), `${name}: a report carries the link's ID only (${sent})`);
 
     // 5 GB through the service worker, with the page's memory bounded.
     if (hugeLink && huge) {

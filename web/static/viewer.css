@@ -29,3 +29,7 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); }
 .preview .text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 75vh; overflow: auto; }
 .password { display: grid; gap: 8px; max-width: 360px; margin-top: 24px; }
 .password input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+footer { max-width: 900px; margin: 32px auto 24px; padding: 0 16px; font-size: 13px; }
+form.report { display: grid; gap: 6px; max-width: 520px; margin-top: 10px; }
+form.report textarea, form.report select { font: inherit; }
+form.report button[type="submit"] { justify-self: start; }

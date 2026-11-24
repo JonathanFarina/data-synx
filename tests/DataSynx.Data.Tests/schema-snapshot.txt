@@ -13,6 +13,7 @@ table feature_flags
 table identity_key_history
 table journal
 table link_access_log
+table link_reports
 table link_sessions
 table links
 table login_failures
@@ -186,6 +187,15 @@ column link_access_log.at timestamp with time zone not null
 column link_access_log.ip_prefix text
 column link_access_log.user_agent_class text not null
 column link_access_log.bytes bigint not null default 0
+column link_reports.report_id bigint not null identity a
+column link_reports.link_id uuid not null
+column link_reports.reason smallint not null
+column link_reports.details text not null default ''::text
+column link_reports.network text
+column link_reports.created_at timestamp with time zone not null
+column link_reports.resolved_at timestamp with time zone
+column link_reports.resolved_by uuid
+column link_reports.resolution smallint
 column link_sessions.token_hash bytea not null
 column link_sessions.link_id uuid not null
 column link_sessions.access_id bigint not null
@@ -627,6 +637,18 @@ constraint link_access_log.link_access_log_link_id_fkey FOREIGN KEY (link_id) RE
 constraint link_access_log.link_access_log_link_id_not_null NOT NULL link_id
 constraint link_access_log.link_access_log_pkey PRIMARY KEY (id)
 constraint link_access_log.link_access_log_user_agent_class_not_null NOT NULL user_agent_class
+constraint link_reports.link_reports_check CHECK ((resolved_at IS NULL) = (resolution IS NULL))
+constraint link_reports.link_reports_created_at_not_null NOT NULL created_at
+constraint link_reports.link_reports_details_check CHECK (char_length(details) <= 1000)
+constraint link_reports.link_reports_details_not_null NOT NULL details
+constraint link_reports.link_reports_link_id_fkey FOREIGN KEY (link_id) REFERENCES links(link_id) ON DELETE CASCADE
+constraint link_reports.link_reports_link_id_not_null NOT NULL link_id
+constraint link_reports.link_reports_pkey PRIMARY KEY (report_id)
+constraint link_reports.link_reports_reason_check CHECK (reason >= 1 AND reason <= 5)
+constraint link_reports.link_reports_reason_not_null NOT NULL reason
+constraint link_reports.link_reports_report_id_not_null NOT NULL report_id
+constraint link_reports.link_reports_resolution_check CHECK (resolution = ANY (ARRAY[1, 2]))
+constraint link_reports.link_reports_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES admins(id) ON DELETE SET NULL
 constraint link_sessions.link_sessions_access_id_not_null NOT NULL access_id
 constraint link_sessions.link_sessions_expires_at_not_null NOT NULL expires_at
 constraint link_sessions.link_sessions_link_id_fkey FOREIGN KEY (link_id) REFERENCES links(link_id) ON DELETE CASCADE
@@ -1025,6 +1047,9 @@ index CREATE UNIQUE INDEX identity_key_history_pkey ON public.identity_key_histo
 index CREATE UNIQUE INDEX journal_pkey ON public.journal USING btree (account_id, seq)
 index CREATE INDEX link_access_by_link ON public.link_access_log USING btree (link_id, at DESC, id DESC)
 index CREATE UNIQUE INDEX link_access_log_pkey ON public.link_access_log USING btree (id)
+index CREATE INDEX link_reports_link_idx ON public.link_reports USING btree (link_id)
+index CREATE INDEX link_reports_open_idx ON public.link_reports USING btree (created_at) WHERE (resolved_at IS NULL)
+index CREATE UNIQUE INDEX link_reports_pkey ON public.link_reports USING btree (report_id)
 index CREATE INDEX link_sessions_expiry ON public.link_sessions USING btree (expires_at)
 index CREATE UNIQUE INDEX link_sessions_pkey ON public.link_sessions USING btree (token_hash)
 index CREATE INDEX links_created ON public.links USING btree (created_by, created_at DESC)

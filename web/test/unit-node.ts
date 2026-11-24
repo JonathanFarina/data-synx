@@ -1,7 +1,10 @@
 // Unit tests for the web client's own code (Node): the protobuf codec, gRPC-Web framing and the streaming ZIP writer,
 // which is checked by Python's zipfile (an independent reader).
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { frame, parseFrames } from "../src/rpc/grpcweb.js";
@@ -153,6 +156,29 @@ await test("admin: sizes typed by people, and a link's ID from its URL without i
     threw = true;
   }
   eq(threw, true, "an ID only in the fragment is not read");
+});
+
+await test("the built pages carry integrity for everything they load, and asset-hashes.json lists every file exactly", () => {
+  const root = fileURLToPath(new URL("../../../src/DataSynx.Web/wwwroot/", import.meta.url));
+  const listed = (JSON.parse(readFileSync(join(root, "asset-hashes.json"), "utf8")) as { algorithm: string; files: Record<string, string> });
+  eq(listed.algorithm, "sha256", "algorithm");
+  const walk = (d: string): string[] => readdirSync(join(root, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name).split("\\").join("/")]));
+  const files = walk("").filter((f) => f !== "asset-hashes.json").sort();
+  eq(Object.keys(listed.files).sort(), files, "every file listed");
+  for (const f of files) {
+    eq(listed.files[f], createHash("sha256").update(readFileSync(join(root, f))).digest("hex"), `hash of ${f}`);
+  }
+  for (const page of ["link.html", "admin.html"]) {
+    const html = readFileSync(join(root, page), "utf8");
+    const loads = [...html.matchAll(/<(?:script|link)\b[^>]*>/g)].map((m) => m[0]);
+    eq(loads.length >= 2, true, `${page} loads its script and stylesheet`);
+    for (const tag of loads) {
+      const src = /(?:src|href)="([^"]+)"/.exec(tag)![1]!;
+      eq(src.startsWith("/app/"), true, `${page} loads only its own files (${src})`);
+      const want = `sha384-${createHash("sha384").update(readFileSync(join(root, src))).digest("base64")}`;
+      eq(/integrity="([^"]+)"/.exec(tag)?.[1], want, `integrity of ${src} in ${page}`);
+    }
+  }
 });
 
 console.log(`unit: ${passed} passed, ${failed} failed`);

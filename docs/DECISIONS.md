@@ -396,3 +396,18 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 **Consequences:**
 - Anything that can run script on the web origin could read the admin session. F-7.4's integrity checks and published hashes are what make the served script verifiable.
 - The browser test needs Playwright and the built pages. It runs in `scripts/check.sh` (the pre-push check) and is skipped elsewhere.
+
+### D-60 Web hardening: integrity, published hashes and abuse reports
+**Decision (F-7.4):**
+- **Subresource Integrity on every page.** The build hashes each page's script and stylesheet (SHA-384) into its `integrity` attribute.
+- **Published asset hashes.** `asset-hashes.json` lists the SHA-256 of every served file, and a release publishes it. The web host refuses to start unless `wwwroot` matches it exactly: nothing missing, changed or unlisted. It also serves the file for anyone to compare.
+- **Reach of the web host.** The host now references `DataSynx.Core`, for SHA-256 only. The architecture rules allow that, and the host still has no path to `DataSynx.Keys`.
+- **Extra headers.** HSTS over https and `Cross-Origin-Resource-Policy: same-origin`, on top of F-7.2's policy. No third-party scripts, as before; the policy forbids them anyway.
+- **Abuse reports.** `LinkService.ReportLink` is anonymous and rate-limited. It stores the link ID, a category (malware, phishing, illegal, copyright, other), up to 1000 characters of the reporter's words and the reporter's network prefix (migration 0025). Support and up read the queue; operators take the link down or dismiss, which resolves all of that link's open reports. A plain takedown resolves them too. Nothing about a link's content is ever in a report.
+- **Rate limits on link endpoints** were done in F-6.7 and are unchanged.
+
+**Why:** the page that decrypts links and the admin console are only as trustworthy as the script served. SRI stops a changed file from running even if the host's check were bypassed (for example, a cache in front of it). The published hashes let anyone check the deployed site against the release. The server can't see what a link holds, so reports are how abuse reaches operators.
+**Consequences:**
+- Changing `wwwroot` means rebuilding.
+- The pages and the admin session are protected against a changed file, but not against a changed build. Reproducible builds and signed releases (F-9.x) close that gap.
+- An operator judging a report may need the link from the reporter; the runbook covers it.

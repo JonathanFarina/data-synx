@@ -40,6 +40,7 @@ export interface ProbeStep { name: string; ok: boolean; ms: number; error: strin
 export interface Probe { ok: boolean; steps: ProbeStep[] }
 export interface Profile { id: string; displayName: string; writeStore: string; isDefault: boolean; tiers: number; accounts: number }
 export interface AuditEntry { adminId: Bytes; action: string; target: string; outcome: number; ipPrefix: string; at: number; details: string }
+export interface LinkReport { id: number; linkId: Bytes; reason: number; details: string; network: string; created: number; resolved: number; resolution: number; linkLive: boolean }
 export interface Health {
   version: string; schemaVersion: number; databaseMs: number; accounts: number; emailsWaiting: number; emailsFailed: number;
   oldestWaitingEmail: number; openUploads: number; stores: Store[];
@@ -238,6 +239,18 @@ export class AdminApi {
 
   async takedownLink(linkId: Bytes, reason: string): Promise<void> {
     await this.rpc("TakedownLink", new Writer().bytes(1, linkId).string(2, reason));
+  }
+
+  /** Open abuse reports on links, newest first (the first page; a busy queue is worked from the top). */
+  async linkReports(includeResolved = false): Promise<LinkReport[]> {
+    const m = await this.rpc("ListLinkReports", new Writer().bool(1, includeResolved).uint(2, 500));
+    return m.messages(1).map((r) => ({
+      id: r.uint(1), linkId: r.bytes(2), reason: r.uint(3), details: r.string(4), network: r.string(5), created: r.int(6), resolved: r.int(7), resolution: r.uint(8), linkLive: r.bool(9),
+    }));
+  }
+
+  async resolveLinkReports(linkId: Bytes, takeDown: boolean, reason: string): Promise<void> {
+    await this.rpc("ResolveLinkReports", new Writer().bytes(1, linkId).bool(2, takeDown).string(3, reason));
   }
 
   async admins(): Promise<AdminInfo[]> {

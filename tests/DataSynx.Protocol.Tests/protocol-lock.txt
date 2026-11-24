@@ -15,6 +15,7 @@ enum datasynx.agent.v1.SyncState
 enum datasynx.agent.v1.UnsyncableReason
 enum datasynx.namespace.v1.ConflictReason
 enum datasynx.namespace.v1.NodeKind
+enum datasynx.sharing.v1.LinkReportReason
 enum datasynx.sharing.v1.ShareDirection
 enum datasynx.sharing.v1.ShareRole
 enum datasynx.sharing.v1.ShareStatus
@@ -212,12 +213,26 @@ field datasynx.admin.v1.FeatureFlag 1 name=key type=string label=singular oneof=
 field datasynx.admin.v1.FeatureFlag 2 name=description type=string label=singular oneof=-
 field datasynx.admin.v1.FeatureFlag 3 name=enabled type=bool label=singular oneof=-
 field datasynx.admin.v1.FeatureFlag 4 name=overridden type=bool label=singular oneof=-
+field datasynx.admin.v1.LinkReport 1 name=report_id type=uint64 label=singular oneof=-
+field datasynx.admin.v1.LinkReport 2 name=link_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.LinkReport 3 name=reason type=uint32 label=singular oneof=-
+field datasynx.admin.v1.LinkReport 4 name=details type=string label=singular oneof=-
+field datasynx.admin.v1.LinkReport 5 name=network type=string label=singular oneof=-
+field datasynx.admin.v1.LinkReport 6 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.LinkReport 7 name=resolved_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.LinkReport 8 name=resolution type=uint32 label=singular oneof=-
+field datasynx.admin.v1.LinkReport 9 name=link_live type=bool label=singular oneof=-
 field datasynx.admin.v1.ListAdminAuditRequest 1 name=page_size type=uint32 label=singular oneof=-
 field datasynx.admin.v1.ListAdminAuditRequest 2 name=page_token type=string label=singular oneof=-
 field datasynx.admin.v1.ListAdminAuditResponse 1 name=entries type=datasynx.admin.v1.AdminAuditEntry label=repeated oneof=-
 field datasynx.admin.v1.ListAdminAuditResponse 2 name=next_page_token type=string label=singular oneof=-
 field datasynx.admin.v1.ListAdminsResponse 1 name=admins type=datasynx.admin.v1.AdminInfo label=repeated oneof=-
 field datasynx.admin.v1.ListFeatureFlagsResponse 1 name=flags type=datasynx.admin.v1.FeatureFlag label=repeated oneof=-
+field datasynx.admin.v1.ListLinkReportsRequest 1 name=include_resolved type=bool label=singular oneof=-
+field datasynx.admin.v1.ListLinkReportsRequest 2 name=page_size type=uint32 label=singular oneof=-
+field datasynx.admin.v1.ListLinkReportsRequest 3 name=page_token type=string label=singular oneof=-
+field datasynx.admin.v1.ListLinkReportsResponse 1 name=reports type=datasynx.admin.v1.LinkReport label=repeated oneof=-
+field datasynx.admin.v1.ListLinkReportsResponse 2 name=next_page_token type=string label=singular oneof=-
 field datasynx.admin.v1.ListStorageProfilesResponse 1 name=profiles type=datasynx.admin.v1.StorageProfile label=repeated oneof=-
 field datasynx.admin.v1.ListStoresResponse 1 name=stores type=datasynx.admin.v1.Store label=repeated oneof=-
 field datasynx.admin.v1.ListTiersResponse 1 name=tiers type=datasynx.admin.v1.Tier label=repeated oneof=-
@@ -230,6 +245,9 @@ field datasynx.admin.v1.ProbeStep 1 name=name type=string label=singular oneof=-
 field datasynx.admin.v1.ProbeStep 2 name=ok type=bool label=singular oneof=-
 field datasynx.admin.v1.ProbeStep 3 name=milliseconds type=uint64 label=singular oneof=-
 field datasynx.admin.v1.ProbeStep 4 name=error type=string label=singular oneof=-
+field datasynx.admin.v1.ResolveLinkReportsRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.ResolveLinkReportsRequest 2 name=take_down type=bool label=singular oneof=-
+field datasynx.admin.v1.ResolveLinkReportsRequest 3 name=reason type=string label=singular oneof=-
 field datasynx.admin.v1.SearchUsersRequest 1 name=query type=string label=singular oneof=-
 field datasynx.admin.v1.SearchUsersRequest 2 name=page_size type=uint32 label=singular oneof=-
 field datasynx.admin.v1.SearchUsersRequest 3 name=page_token type=string label=singular oneof=-
@@ -665,6 +683,9 @@ field datasynx.sharing.v1.PublicIdentity 2 name=x25519_public type=bytes label=s
 field datasynx.sharing.v1.PublicIdentity 3 name=ed25519_public type=bytes label=singular oneof=-
 field datasynx.sharing.v1.PublicIdentity 4 name=fingerprint type=bytes label=singular oneof=-
 field datasynx.sharing.v1.PublicIdentity 5 name=valid_from_unix_seconds type=int64 label=singular oneof=-
+field datasynx.sharing.v1.ReportLinkRequest 1 name=link_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.ReportLinkRequest 2 name=reason type=datasynx.sharing.v1.LinkReportReason label=singular oneof=-
+field datasynx.sharing.v1.ReportLinkRequest 3 name=details type=string label=singular oneof=-
 field datasynx.sharing.v1.RevokeLinkRequest 1 name=link_id type=bytes label=singular oneof=-
 field datasynx.sharing.v1.RevokeShareRequest 1 name=share_id type=bytes label=singular oneof=-
 field datasynx.sharing.v1.SealedGrant 1 name=grant type=bytes label=singular oneof=-
@@ -823,16 +844,20 @@ message datasynx.admin.v1.Empty
 message datasynx.admin.v1.ExportChunk
 message datasynx.admin.v1.ExportUsageRequest
 message datasynx.admin.v1.FeatureFlag
+message datasynx.admin.v1.LinkReport
 message datasynx.admin.v1.ListAdminAuditRequest
 message datasynx.admin.v1.ListAdminAuditResponse
 message datasynx.admin.v1.ListAdminsResponse
 message datasynx.admin.v1.ListFeatureFlagsResponse
+message datasynx.admin.v1.ListLinkReportsRequest
+message datasynx.admin.v1.ListLinkReportsResponse
 message datasynx.admin.v1.ListStorageProfilesResponse
 message datasynx.admin.v1.ListStoresResponse
 message datasynx.admin.v1.ListTiersResponse
 message datasynx.admin.v1.LoginRequest
 message datasynx.admin.v1.ProbeResponse
 message datasynx.admin.v1.ProbeStep
+message datasynx.admin.v1.ResolveLinkReportsRequest
 message datasynx.admin.v1.SearchUsersRequest
 message datasynx.admin.v1.SearchUsersResponse
 message datasynx.admin.v1.SessionResponse
@@ -980,6 +1005,8 @@ message datasynx.sharing.v1.NewShare
 message datasynx.sharing.v1.OpenLinkRequest
 message datasynx.sharing.v1.OpenLinkResponse
 message datasynx.sharing.v1.PublicIdentity
+message datasynx.sharing.v1.ReportLinkRequest
+message datasynx.sharing.v1.ReportLinkResponse
 message datasynx.sharing.v1.RevokeLinkRequest
 message datasynx.sharing.v1.RevokeLinkResponse
 message datasynx.sharing.v1.RevokeShareRequest
@@ -1057,6 +1084,7 @@ rpc datasynx.admin.v1.AdminService.GetUserUsage in=datasynx.admin.v1.UserUsageRe
 rpc datasynx.admin.v1.AdminService.ListAdminAudit in=datasynx.admin.v1.ListAdminAuditRequest out=datasynx.admin.v1.ListAdminAuditResponse stream=none
 rpc datasynx.admin.v1.AdminService.ListAdmins in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListAdminsResponse stream=none
 rpc datasynx.admin.v1.AdminService.ListFeatureFlags in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListFeatureFlagsResponse stream=none
+rpc datasynx.admin.v1.AdminService.ListLinkReports in=datasynx.admin.v1.ListLinkReportsRequest out=datasynx.admin.v1.ListLinkReportsResponse stream=none
 rpc datasynx.admin.v1.AdminService.ListStorageProfiles in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListStorageProfilesResponse stream=none
 rpc datasynx.admin.v1.AdminService.ListStores in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListStoresResponse stream=none
 rpc datasynx.admin.v1.AdminService.ListTiers in=datasynx.admin.v1.Empty out=datasynx.admin.v1.ListTiersResponse stream=none
@@ -1064,6 +1092,7 @@ rpc datasynx.admin.v1.AdminService.Login in=datasynx.admin.v1.LoginRequest out=d
 rpc datasynx.admin.v1.AdminService.Logout in=datasynx.admin.v1.Empty out=datasynx.admin.v1.Empty stream=none
 rpc datasynx.admin.v1.AdminService.ProbeStore in=datasynx.admin.v1.StoreRequest out=datasynx.admin.v1.ProbeResponse stream=none
 rpc datasynx.admin.v1.AdminService.ResetAdmin in=datasynx.admin.v1.AdminRequest out=datasynx.admin.v1.SetupTokenResponse stream=none
+rpc datasynx.admin.v1.AdminService.ResolveLinkReports in=datasynx.admin.v1.ResolveLinkReportsRequest out=datasynx.admin.v1.Empty stream=none
 rpc datasynx.admin.v1.AdminService.SearchUsers in=datasynx.admin.v1.SearchUsersRequest out=datasynx.admin.v1.SearchUsersResponse stream=none
 rpc datasynx.admin.v1.AdminService.SetAdminRole in=datasynx.admin.v1.SetAdminRoleRequest out=datasynx.admin.v1.Empty stream=none
 rpc datasynx.admin.v1.AdminService.SetFeatureFlag in=datasynx.admin.v1.SetFeatureFlagRequest out=datasynx.admin.v1.Empty stream=none
@@ -1117,6 +1146,7 @@ rpc datasynx.sharing.v1.LinkService.GetLinkInfo in=datasynx.sharing.v1.GetLinkIn
 rpc datasynx.sharing.v1.LinkService.ListLinkFolder in=datasynx.sharing.v1.ListLinkFolderRequest out=datasynx.sharing.v1.ListLinkFolderResponse stream=none
 rpc datasynx.sharing.v1.LinkService.ListLinks in=datasynx.sharing.v1.ListLinksRequest out=datasynx.sharing.v1.ListLinksResponse stream=none
 rpc datasynx.sharing.v1.LinkService.OpenLink in=datasynx.sharing.v1.OpenLinkRequest out=datasynx.sharing.v1.OpenLinkResponse stream=none
+rpc datasynx.sharing.v1.LinkService.ReportLink in=datasynx.sharing.v1.ReportLinkRequest out=datasynx.sharing.v1.ReportLinkResponse stream=none
 rpc datasynx.sharing.v1.LinkService.RevokeLink in=datasynx.sharing.v1.RevokeLinkRequest out=datasynx.sharing.v1.RevokeLinkResponse stream=none
 rpc datasynx.sharing.v1.LinkService.UpdateLink in=datasynx.sharing.v1.UpdateLinkRequest out=datasynx.sharing.v1.UpdateLinkResponse stream=none
 rpc datasynx.sharing.v1.SharingService.AcceptShare in=datasynx.sharing.v1.AcceptShareRequest out=datasynx.sharing.v1.AcceptShareResponse stream=none
@@ -1222,6 +1252,12 @@ value datasynx.namespace.v1.NodeKind 0 name=NODE_KIND_UNSPECIFIED
 value datasynx.namespace.v1.NodeKind 1 name=NODE_KIND_FOLDER
 value datasynx.namespace.v1.NodeKind 2 name=NODE_KIND_FILE
 value datasynx.namespace.v1.NodeKind 3 name=NODE_KIND_MOUNT
+value datasynx.sharing.v1.LinkReportReason 0 name=LINK_REPORT_REASON_UNSPECIFIED
+value datasynx.sharing.v1.LinkReportReason 1 name=LINK_REPORT_REASON_MALWARE
+value datasynx.sharing.v1.LinkReportReason 2 name=LINK_REPORT_REASON_PHISHING
+value datasynx.sharing.v1.LinkReportReason 3 name=LINK_REPORT_REASON_ILLEGAL
+value datasynx.sharing.v1.LinkReportReason 4 name=LINK_REPORT_REASON_COPYRIGHT
+value datasynx.sharing.v1.LinkReportReason 5 name=LINK_REPORT_REASON_OTHER
 value datasynx.sharing.v1.ShareDirection 0 name=SHARE_DIRECTION_UNSPECIFIED
 value datasynx.sharing.v1.ShareDirection 1 name=SHARE_DIRECTION_OWNED
 value datasynx.sharing.v1.ShareDirection 2 name=SHARE_DIRECTION_RECEIVED

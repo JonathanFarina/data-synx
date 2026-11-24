@@ -8,17 +8,25 @@ builder.AddDataSynxDefaults("datasynx-web", tracing => tracing.AddAspNetCoreInst
 var app = builder.Build();
 var api = WebSite.ApiOrigin(app.Configuration);
 
+// The files served are exactly the build's, as listed with their hashes in asset-hashes.json (F-7.4). The pages carry
+// Subresource Integrity for their script and stylesheet, so a changed file doesn't run even if this check is bypassed.
+WebSite.VerifyAssets(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"));
+
 // Every response: a strict policy (only this origin's own scripts and styles, the API for calls, the stores the
 // tickets point at for downloads), no framing, no referrer, no sniffing (F-7.2; hardened further in F-7.4).
 app.Use(async (context, next) =>
 {
     WebSite.SecurityHeaders(context.Response.Headers, api, app.Configuration.GetSection("Web:StorageOrigins").Get<string[]>() ?? []);
+    if (context.Request.IsHttps)
+    {
+        context.Response.Headers.StrictTransportSecurity = "max-age=31536000; includeSubDomains";
+    }
     await next(context).ConfigureAwait(false);
 });
 
 app.UseStaticFiles(new StaticFileOptions
 {
-    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = ctx.File.Name == "sw.js" ? "no-cache" : "public, max-age=300",
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = ctx.File.Name is "sw.js" or WebSite.AssetHashesFile ? "no-cache" : "public, max-age=300",
 });
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));

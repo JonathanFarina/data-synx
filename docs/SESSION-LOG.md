@@ -860,3 +860,12 @@ Newest entry at the bottom. Template:
 - **F-6.8 sharing E2E suite**, built (not ticked): three agents, links, a revocation mid-write, and a "server is blind" scan of every table, stored object and server log.
 - **F-7.3 admin console**, built (not ticked, D-59): `/admin` with every admin area, `GetSystemHealth`, and a browser test against the real API and web host.
   - **The test found:** labels that swallowed their select's options, a `pattern` invalid under the `v` flag, a status line cleared by its own action, and a setup link lost on refresh. All fixed.
+- **Pushed** 8c4890f, which passed the full pre-push check.
+- **F-7.4 web security hardening**, built (not ticked, D-60):
+  - SRI on both pages, and `asset-hashes.json` built, published and checked by the web host at startup.
+  - HSTS and `Cross-Origin-Resource-Policy` headers.
+  - Link abuse reports: from the viewer, to an admin console queue with takedown and dismiss (migration 0025).
+  - Runbook: `docs/runbooks/web-host.md`.
+  - Mutation-checked: 14 of 14 caught.
+- **Phases 6 and 7** are now built end to end. Every item waits for the Linux + macOS batch run (with the web job's four browsers) before it's ticked, and M2 with them.
+

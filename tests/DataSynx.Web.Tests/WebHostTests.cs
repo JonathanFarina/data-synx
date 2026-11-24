@@ -17,6 +17,7 @@ public sealed class WebHostTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "admin.html"), "<!doctype html><title>admin</title>");
         File.WriteAllText(Path.Combine(_root, "app", "viewer.js"), "export {};");
         File.WriteAllText(Path.Combine(_root, "sw.js"), "void 0;");
+        WriteManifest(_root);
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(w =>
         {
             w.UseWebRoot(_root);
@@ -32,6 +33,70 @@ public sealed class WebHostTests : IDisposable
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>asset-hashes.json for a web root, as the build writes it (hashed here independently of the host).</summary>
+    private static void WriteManifest(string root)
+    {
+        var files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(f => Path.GetFileName(f) != "asset-hashes.json")
+            .ToDictionary(f => Path.GetRelativePath(root, f).Replace('\\', '/'), f => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))));
+        File.WriteAllText(Path.Combine(root, "asset-hashes.json"), System.Text.Json.JsonSerializer.Serialize(new { algorithm = "sha256", files }));
+    }
+
+    [Fact]
+    public void The_host_serves_only_the_builds_files_as_listed_with_their_hashes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dsx-assets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "app"));
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "link.html"), "<!doctype html>");
+            File.WriteAllText(Path.Combine(root, "app", "viewer.js"), "export {};");
+            Assert.Contains("no asset-hashes.json", Assert.Throws<InvalidOperationException>(() => WebSite.VerifyAssets(root)).Message, StringComparison.Ordinal);
+            WriteManifest(root);
+            Assert.Equal(["app/viewer.js", "link.html"], WebSite.VerifyAssets(root).Keys.Order(StringComparer.Ordinal));
+
+            // A file changed after the build, a file added, and a listed file gone: each stops the host.
+            File.AppendAllText(Path.Combine(root, "app", "viewer.js"), "alert(1);");
+            Assert.Contains("app/viewer.js doesn't match", Assert.Throws<InvalidOperationException>(() => WebSite.VerifyAssets(root)).Message, StringComparison.Ordinal);
+            WriteManifest(root);
+            File.WriteAllText(Path.Combine(root, "app", "extra.js"), "alert(2);");
+            Assert.Contains("app/extra.js is in the web root but not in", Assert.Throws<InvalidOperationException>(() => WebSite.VerifyAssets(root)).Message, StringComparison.Ordinal);
+            File.Delete(Path.Combine(root, "app", "extra.js"));
+            File.Delete(Path.Combine(root, "link.html"));
+            Assert.Contains("link.html is in asset-hashes.json but not in the web root", Assert.Throws<InvalidOperationException>(() => WebSite.VerifyAssets(root)).Message, StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(root, "asset-hashes.json"), "{\"algorithm\":\"md5\",\"files\":{}}");
+            Assert.Contains("can't be read", Assert.Throws<InvalidOperationException>(() => WebSite.VerifyAssets(root)).Message, StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(root, "asset-hashes.json"), "{\"algorithm\":\"sha256\",\"files\":{\"../outside.txt\":\"00\"}}");
+            Assert.Contains("not in the web root", Assert.Throws<InvalidOperationException>(() => WebSite.VerifyAssets(root)).Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Over_https_browsers_are_told_to_stay_on_https_and_other_sites_cant_embed_its_files()
+    {
+        using var plain = _factory.CreateClient();
+        using var secure = _factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var overHttp = await plain.GetAsync(new Uri("/app/viewer.js", UriKind.Relative), Ct);
+        using var overHttps = await secure.GetAsync(new Uri("/app/viewer.js", UriKind.Relative), Ct);
+        Assert.False(overHttp.Headers.Contains("Strict-Transport-Security"));
+        Assert.Equal("max-age=31536000; includeSubDomains", string.Join(",", overHttps.Headers.GetValues("Strict-Transport-Security")));
+        Assert.Equal("same-origin", string.Join(",", overHttps.Headers.GetValues("Cross-Origin-Resource-Policy")));
+        using var manifest = await secure.GetAsync(new Uri("/asset-hashes.json", UriKind.Relative), Ct);
+        Assert.Equal(("no-cache", true), (manifest.Headers.CacheControl?.ToString(), (await manifest.Content.ReadAsStringAsync(Ct)).Contains("\"app/viewer.js\"", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_host_whose_files_changed_after_the_build_refuses_to_start()
+    {
+        File.AppendAllText(Path.Combine(_root, "sw.js"), "/* changed */");
+        Assert.Throws<InvalidOperationException>(() => _factory.CreateClient());
+        await Task.CompletedTask;
+    }
 
     [Fact]
     public async Task Every_link_url_serves_the_same_page_with_a_strict_policy()

@@ -256,16 +256,129 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
 
         await using var c = await db.OpenConnectionAsync(context.CancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(context.CancellationToken).ConfigureAwait(false);
-        if (await Exec(c, tx, "UPDATE links SET taken_down_at = coalesce(taken_down_at, @now) WHERE link_id = @l", context, ("now", time.GetUtcNow()), ("l", linkId)).ConfigureAwait(false) == 0)
+        if (!await TakeDownAsync(c, tx, linkId, context).ConfigureAwait(false))
         {
             await tx.RollbackAsync(context.CancellationToken).ConfigureAwait(false);
             await Audit(context, "links.takedown", Target("link", linkId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
             throw new RpcException(new Status(StatusCode.NotFound, "No such link."));
         }
 
-        await Exec(c, tx, "DELETE FROM link_sessions WHERE link_id = @l", context, ("l", linkId)).ConfigureAwait(false);
+        await ResolveReportsAsync(c, tx, linkId, 1, context).ConfigureAwait(false);
         await tx.CommitAsync(context.CancellationToken).ConfigureAwait(false);
         await Audit(context, "links.takedown", Target("link", linkId), details: new { reason }).ConfigureAwait(false);
+        return Done;
+    }
+
+    /// <summary>Stops a link opening at once and ends its sessions; false if there's no such link.</summary>
+    private async Task<bool> TakeDownAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid linkId, ServerCallContext context)
+    {
+        if (await Exec(c, tx, "UPDATE links SET taken_down_at = coalesce(taken_down_at, @now) WHERE link_id = @l", context, ("now", time.GetUtcNow()), ("l", linkId)).ConfigureAwait(false) == 0)
+        {
+            return false;
+        }
+
+        await Exec(c, tx, "DELETE FROM link_sessions WHERE link_id = @l", context, ("l", linkId)).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Resolves every open report on a link (1 taken down, 2 dismissed); returns how many.</summary>
+    private Task<int> ResolveReportsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid linkId, short resolution, ServerCallContext context) =>
+        Exec(c, tx, "UPDATE link_reports SET resolved_at = @now, resolved_by = @a, resolution = @r WHERE link_id = @l AND resolved_at IS NULL", context,
+            ("now", time.GetUtcNow()), ("a", AdminAuthenticationHandler.Principal(context).AdminId), ("r", resolution), ("l", linkId));
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Support)]
+    public override async Task<ListLinkReportsResponse> ListLinkReports(ListLinkReportsRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var size = request.PageSize == 0 ? 100 : (int)Math.Min(request.PageSize, 500u);
+        long? before = null;
+        if (request.PageToken.Length > 0)
+        {
+            before = long.TryParse(request.PageToken, NumberStyles.None, CultureInfo.InvariantCulture, out var b) && b > 0 ? b : throw Invalid("page_token is not one this server issued.");
+        }
+
+        await using var cmd = db.CreateCommand("""
+            SELECT r.report_id, r.link_id, r.reason, r.details, coalesce(r.network, ''), r.created_at, r.resolved_at, coalesce(r.resolution, 0),
+                   l.revoked_at IS NULL AND l.taken_down_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > @now)
+            FROM link_reports r JOIN links l ON l.link_id = r.link_id
+            WHERE (@all OR r.resolved_at IS NULL) AND (@before::bigint IS NULL OR r.report_id < @before)
+            ORDER BY r.report_id DESC LIMIT @n
+            """);
+        cmd.Parameters.AddWithValue("all", request.IncludeResolved);
+        cmd.Parameters.Add(new NpgsqlParameter<long?>("before", before) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Bigint });
+        cmd.Parameters.AddWithValue("now", time.GetUtcNow());
+        cmd.Parameters.AddWithValue("n", size + 1);
+        var rows = new List<LinkReport>();
+        await using (var r = await cmd.ExecuteReaderAsync(context.CancellationToken).ConfigureAwait(false))
+        {
+            while (await r.ReadAsync(context.CancellationToken).ConfigureAwait(false))
+            {
+                rows.Add(new LinkReport
+                {
+                    ReportId = (ulong)r.GetInt64(0),
+                    LinkId = Id(r.GetGuid(1)),
+                    Reason = (uint)r.GetInt16(2),
+                    Details = r.GetString(3),
+                    Network = r.GetString(4),
+                    CreatedUnixSeconds = r.GetFieldValue<DateTimeOffset>(5).ToUnixTimeSeconds(),
+                    ResolvedUnixSeconds = r.IsDBNull(6) ? 0 : r.GetFieldValue<DateTimeOffset>(6).ToUnixTimeSeconds(),
+                    Resolution = (uint)r.GetInt16(7),
+                    LinkLive = r.GetBoolean(8),
+                });
+            }
+        }
+
+        var response = new ListLinkReportsResponse();
+        response.Reports.AddRange(rows.Take(size));
+        if (rows.Count > size)
+        {
+            response.NextPageToken = rows[size - 1].ReportId.ToString(CultureInfo.InvariantCulture);
+        }
+
+        await Audit(context, "links.reports.list", null).ConfigureAwait(false);
+        return response;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Operator)]
+    public override async Task<Empty> ResolveLinkReports(ResolveLinkReportsRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var action = request.TakeDown ? "links.reports.takedown" : "links.reports.dismiss";
+        if (request.LinkId.Length != 16)
+        {
+            await Audit(context, action, null, AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw Invalid("link_id must be 16 bytes.");
+        }
+
+        var linkId = new Guid(request.LinkId.Span, bigEndian: true);
+        var reason = request.Reason.Trim();
+        if (reason.Length is < 1 or > 200)
+        {
+            await Audit(context, action, Target("link", linkId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw Invalid("Give a reason (1–200 characters).");
+        }
+
+        await using var c = await db.OpenConnectionAsync(context.CancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(context.CancellationToken).ConfigureAwait(false);
+        if (request.TakeDown && !await TakeDownAsync(c, tx, linkId, context).ConfigureAwait(false))
+        {
+            await tx.RollbackAsync(context.CancellationToken).ConfigureAwait(false);
+            await Audit(context, action, Target("link", linkId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw new RpcException(new Status(StatusCode.NotFound, "No such link."));
+        }
+
+        var resolved = await ResolveReportsAsync(c, tx, linkId, request.TakeDown ? (short)1 : (short)2, context).ConfigureAwait(false);
+        if (resolved == 0 && !request.TakeDown)
+        {
+            await tx.RollbackAsync(context.CancellationToken).ConfigureAwait(false);
+            await Audit(context, action, Target("link", linkId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw new RpcException(new Status(StatusCode.NotFound, "That link has no open reports."));
+        }
+
+        await tx.CommitAsync(context.CancellationToken).ConfigureAwait(false);
+        await Audit(context, action, Target("link", linkId), details: new { reason, reports = resolved }).ConfigureAwait(false);
         return Done;
     }
 

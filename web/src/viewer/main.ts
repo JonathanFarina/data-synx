@@ -74,7 +74,42 @@ class Page {
     this.status.className = error ? "status error" : "status";
   }
 
+  /** The "Report this link" form under the page (F-7.4): open whether or not the link opens for this person. */
+  reportForm(): void {
+    const footer = document.querySelector("footer");
+    if (!footer) {
+      return;
+    }
+    const reason = el("select", { id: "report-reason", required: true },
+      el("option", { value: "" }, "Choose…"),
+      ...([[1, "Malware or a virus"], [2, "Phishing or a scam"], [3, "Illegal content"], [4, "Copyright infringement"], [5, "Something else"]] as const)
+        .map(([v, t]) => el("option", { value: String(v) }, t)));
+    const details = el("textarea", { id: "report-details", maxLength: 1000, rows: 3 });
+    const outcome = el("p", { class: "muted", role: "status" });
+    const form = el("form", { class: "report", hidden: true },
+      el("label", { htmlFor: "report-reason" }, "What's wrong with it?"), reason,
+      el("label", { htmlFor: "report-details" }, "Details (optional). Don't paste the link's address: its secret opens the files."), details,
+      el("button", { type: "submit" }, "Send report"), outcome);
+    const toggle = el("button", { type: "button", class: "link" }, "Report this link");
+    toggle.addEventListener("click", () => {
+      form.hidden = !form.hidden;
+    });
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      void (async () => {
+        try {
+          await this.viewer.report(Number(reason.value), details.value);
+          form.replaceChildren(el("p", { role: "status" }, "Thank you. The report was sent to the people who run this service."));
+        } catch (e) {
+          outcome.textContent = message(e);
+        }
+      })();
+    });
+    footer.append(toggle, form);
+  }
+
   async start(): Promise<void> {
+    this.reportForm();
     this.say("Opening the link…");
     let info: PasswordNeeded | null;
     try {

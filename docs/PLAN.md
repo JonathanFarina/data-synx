@@ -411,6 +411,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Browser test:** the real API and web host on loopback ports, with every page clicked through in Chromium; then the server is checked for what changed.
 - [ ] **F-7.4 Web security hardening** · deps: F-7.2, F-7.3
   - Strict CSP, Subresource Integrity, no third-party scripts, published asset hashes, rate limiting on link endpoints, abuse-report flow for public links.
+  - *Status (Session 41):* built and tested (not ticked; waits for the batch run), D-60:
+    - **Integrity:** SRI on both pages. `asset-hashes.json` (SHA-256 of every served file) is built, served and checked by the host at startup; a changed, missing or extra file stops it.
+    - **Headers:** HSTS over https and `Cross-Origin-Resource-Policy`, on top of the existing policy.
+    - **Abuse reports:** "Report this link" in the viewer (`ReportLink`, anonymous, rate-limited, migration 0025), and a report queue in the admin console with takedown and dismiss (`ListLinkReports`, `ResolveLinkReports`). Runbook: `docs/runbooks/web-host.md`.
+    - **Tests:** server tests, the viewer's browser test (a report carries only the link's ID), the console's browser test (a reported link taken down from the queue), and Node checks of the built pages. Mutation-checked: 14 of 14 caught.
   - **→ M2** (with Phase 6)
 
 ## Phase 8 — Desktop apps (`DataSynx.Desktop` + native)
