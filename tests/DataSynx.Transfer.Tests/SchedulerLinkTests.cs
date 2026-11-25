@@ -15,8 +15,10 @@ namespace DataSynx.Transfer.Tests;
 [Collection(nameof(MemoryMeasured))] // timing-sensitive: runs alone
 public sealed class SchedulerLinkTests : IDisposable
 {
-    private const long Link = 64L * 1024 * 1024;          // bytes per second
-    private const long PerConnection = 8L * 1024 * 1024;  // one connection's share: 8 needed to fill the link
+    // Slow enough that encrypting and hashing never set the pace, even on a busy shared CI machine running other test
+    // assemblies alongside (at 64 MiB/s, macOS runners fell to ~34 MiB/s on the CPU with the scheduler at 9 connections).
+    private const long Link = 24L * 1024 * 1024;          // bytes per second
+    private const long PerConnection = 3L * 1024 * 1024;  // one connection's share: 8 needed to fill the link
     private static readonly TimeSpan RoundTrip = TimeSpan.FromMilliseconds(20);
     private static readonly ManifestMetadata Meta = new(DateTimeOffset.UnixEpoch, 0);
     private readonly NodeKey _node = NodeKey.Create(Guid.CreateVersion7(), NodeKind.File);
