@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   UI["DataSynx.Desktop<br/>(Avalonia UI process)"] <-- "gRPC over Unix domain socket<br/>(macOS) / named pipe (Windows)" --> AG["DataSynx.Agent<br/>(headless sync process)"]
-  EXT["Finder Sync ext (Swift) /<br/>Explorer integration"] <-- "local IPC" --> AG
+  EXT["Finder Sync ext (Swift) /<br/>Explorer integration"] <-- "badges file / datasynx: links (D-64)" --> AG
 ```
 
 - **The agent is headless and owns all state.** It runs per user and starts at login: `SMAppService` login item / LaunchAgent on macOS, a per-user startup entry on Windows. The UI can crash, restart or close without affecting sync.
@@ -76,6 +76,7 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 - **Sync folder:** `~/DataSynx` by default (user-movable). No Full Disk Access is needed.
 - **Keychain** stores the AMK, device private keys and refresh token, using `ThisDeviceOnly` accessibility.
 - **Finder Sync extension** (Swift, built with Xcode): status badges (synced / syncing / error / excluded) and a context menu (Share…, Copy link, View version history, Show in DataSynx, Exclude from sync). It talks to the agent over local IPC.
+- **As built (F-8.9, D-64):** no IPC. The agent writes `badges.json` (its state, plus the paths syncing and the paths needing the user) into the app group's container, which the sandboxed extension can read. Badges are up to date, syncing, needs attention, and not syncing right now. A folder takes the badge of anything inside it, and a share mount takes its mount's state. The menu items (Share with DataSynx…, Make a DataSynx link…, Version history…) open `datasynx:` links in the app. The extension is built with `swiftc` by make-app.sh (no Xcode project), sandboxed with only the app group; the agent is signed into the same group.
 - **Packaging:** `.app` bundle → signed with a Developer ID → **notarised** → DMG. Auto-update via **Velopack**.
 - **As built (F-8.8):** `packaging/macos/make-app.sh` puts the app and the agent (both self-contained) in `Contents/MacOS`, the agent as `datasynx-agent`. `LSUIElement` keeps it in the menu bar, and `CFBundleURLTypes` registers `datasynx:`. Metered connections come from Network.framework's path monitor (expensive or constrained), read through its C API with a hand-built global block, so no Swift helper ships.
 - Requires an **Apple Developer Program** membership for signing and notarisation. Jon is getting this before F-8.12 (D-25).

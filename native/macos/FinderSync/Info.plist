@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Finder Sync extension (F-8.9). make-app.sh fills in @VERSION@ and @APP_GROUP@. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.datasynx.app.finder</string>
+  <key>CFBundleName</key>
+  <string>DataSynx Finder</string>
+  <key>CFBundleDisplayName</key>
+  <string>DataSynx</string>
+  <key>CFBundleExecutable</key>
+  <string>DataSynxFinder</string>
+  <key>CFBundlePackageType</key>
+  <string>XPC!</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <!-- Where the agent writes badges.json (the app group's container). -->
+  <key>DataSynxAppGroup</key>
+  <string>@APP_GROUP@</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.FinderSync</string>
+    <key>NSExtensionPrincipalClass</key>
+    <string>DataSynxFinder.FinderSync</string>
+  </dict>
+</dict>
+</plist>

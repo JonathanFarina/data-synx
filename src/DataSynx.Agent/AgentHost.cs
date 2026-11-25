@@ -57,6 +57,9 @@ public sealed record AgentHostOptions(string DataDirectory, string SyncRoot)
 
     /// <summary>Download limit in bytes per second (0: none) to start with.</summary>
     public long DownloadLimit { get; init; }
+
+    /// <summary>Where Finder's badges are written (F-8.9): the app group's container on macOS, else null (none).</summary>
+    public string? BadgeFolder { get; init; } = Daemon.FinderBadges.ContainerFolder();
 }
 
 /// <summary>
@@ -177,12 +180,18 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
             ? await IpcEndpoint.StartAsync(options.Ipc ?? IpcAddress.ForCurrentUser(options.DataDirectory), new AgentSupervisor(control), cancellationToken).ConfigureAwait(false)
             : null;
         options.Supervisor?.Attach(control);
+        using var badgesStop = new CancellationTokenSource();
+        var badges = options.BadgeFolder is { } badgeFolder
+            ? new Daemon.FinderBadges(badgeFolder).FollowAsync(control, TimeSpan.FromMilliseconds(500), badgesStop.Token)
+            : Task.CompletedTask;
         try
         {
             return await RunSessionAsync(tokens, engine, mounts, control, session.Email, stop, cancellationToken).ConfigureAwait(false) && !signedOut;
         }
         finally
         {
+            await badgesStop.CancelAsync().ConfigureAwait(false);
+            await badges.ConfigureAwait(false);
             if (options.Supervisor is { } supervisor)
             {
                 supervisor.Detach();

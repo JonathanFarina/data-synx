@@ -54,4 +54,26 @@ public sealed class PackagingTests
         Assert.Contains("\"$app/Contents/MacOS/datasynx-agent\"", script, StringComparison.Ordinal);
         Assert.Contains("datasynx-agent", File.ReadAllText(Path.Combine(Repo(), "src", "DataSynx.Desktop", "Agent", "AgentConnection.cs")), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_finder_extension_is_built_as_its_plist_says_and_shares_the_agents_group()
+    {
+        var plist = XDocument.Load(Path.Combine(Repo(), "native", "macos", "FinderSync", "Info.plist")).Root!.Element("dict")!.Elements().ToList();
+        string Value(string key) => plist[plist.FindIndex(e => e.Name.LocalName == "key" && e.Value == key) + 1].Value;
+        var script = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
+        Assert.Equal("com.apple.FinderSync", plist.Single(e => e.Name.LocalName == "dict").Elements().ElementAt(1).Value);
+        Assert.Equal("DataSynxFinder.FinderSync", plist.Single(e => e.Name.LocalName == "dict").Elements().ElementAt(3).Value); // module.class
+        Assert.Contains("-module-name DataSynxFinder", script, StringComparison.Ordinal);
+        Assert.Contains("_NSExtensionMain", script, StringComparison.Ordinal);
+        Assert.Equal("DataSynxFinder", Value("CFBundleExecutable"));
+        Assert.Equal("XPC!", Value("CFBundlePackageType"));
+        Assert.Equal("@APP_GROUP@", Value("DataSynxAppGroup"));
+        Assert.StartsWith("com.datasynx.app.", Value("CFBundleIdentifier"), StringComparison.Ordinal); // inside the app's ID
+        Assert.Contains("> \"$app/Contents/Resources/app-group\"", script, StringComparison.Ordinal); // what the agent reads
+
+        var entitlements = File.ReadAllText(Path.Combine(Repo(), "native", "macos", "FinderSync", "DataSynxFinder.entitlements"));
+        Assert.Contains("com.apple.security.app-sandbox", entitlements, StringComparison.Ordinal);
+        Assert.DoesNotContain("com.apple.security.network", entitlements, StringComparison.Ordinal);
+        Assert.DoesNotContain("com.apple.security.files", entitlements, StringComparison.Ordinal);
+    }
 }

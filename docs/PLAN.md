@@ -472,6 +472,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Locked restores for the clients:** `src` projects list the client runtimes (`osx-arm64`, `osx-x64`, `linux-x64`, `linux-arm64`), so their lock files cover a self-contained publish.
 - [ ] **F-8.9 macOS Finder Sync extension** · deps: F-8.8
   - Badges, plus a context menu: Share…, Copy link, Version history.
+  - *Status (Session 45):* built (not ticked: waits for the stage's batch run, D-62, and needs a check by hand in Finder once A3 gives a Team ID). D-64:
+    - **Agent:** `badges.json` in the app group's container. The engine now publishes each round's pending paths; can't-sync items, unseen conflict copies and stuck share mounts count as problems. It's rewritten only on change, 0600, and marked stopped at the end of a session. The group comes from the bundle's `Contents/Resources/app-group` (or `DATASYNX_APP_GROUP`).
+    - **Extension:** `native/macos/FinderSync`. It badges the sync folder from the file (checked every 2 seconds, refreshing what Finder shows), and its menu items open `datasynx://share`, `link` and `history` links. Sandboxed, with only the app group.
+    - **Bundle:** make-app.sh compiles it with `swiftc` into `Contents/PlugIns/DataSynxFinder.appex` and signs the agent and extension with the group (ad hoc until F-8.12). check-app.sh checks its plist, sandbox, group, and that it has no network access.
+    - **Tests:** the agent's file and the Swift badge rules check the same fixture (a C# test in every run, and a Swift test in CI's macOS job). Also tests for the writer (sorting, capping, writing only on change, permissions, following a session to its end) and the packaging. Mutation-checked: 5 of 5 on the agent's side.
 - [ ] **F-8.10 Windows host integration** · deps: F-8.1
   - *Deferred with the Windows client (D-53, D-61).*
 - [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10

@@ -7,6 +7,9 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 **Q21. Key model for sharing.** Sharing individual files *and* folders needs a key per file and folder. The cost is that de-duplication only works within one file's versions and copies, not across unrelated identical files. The alternative (shared-folder namespaces) dedups better, but sharing a sub-folder for the first time means re-encrypting it, and single-file sharing becomes awkward.
 *Default (applied, D-26):* **per-node key tree.** Say if you'd rather optimise for storage dedup.
 
+**Q22. Where app updates come from (F-8.13).** Auto-update (Velopack) needs a feed of signed releases. It could be GitHub Releases on the repository, one place for everyone. Or it could be hosted beside each operator's server, so a self-hosted install updates from its own operator. Either way, publishing a release needs Jon's go-ahead, and the releases need signing (F-8.12, A3).
+*No default yet: F-8.13 waits for this and for A3.*
+
 ## Actions waiting on Jon
 
 | # | Action | Unblocks | Status |

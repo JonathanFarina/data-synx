@@ -931,3 +931,7 @@ Newest entry at the bottom. Template:
 - **Stage end (D-62):** `scripts/check.sh --full` passed locally. CI run 45470748111 failed on the packaging tests: they located the repository through the compiler's file path, which CI builds map to `/_/`. They now look upwards from their output folder. On macOS one transfer timing test (F-5.7 throughput) also fell short once, in code this stage didn't touch. **Batch run 45472896439 green** on ce5aec1 (Linux, macOS including the bundle build and check, the web job, real S3). Ticked F-8.6, F-8.7, F-8.8, F-8.14 and F-8.15.
 - **Left in Phase 8:** F-8.9 (Finder extension) and F-8.13 (auto-update) wait for Jon's decisions and A3. F-8.12 needs A3. F-8.10 and F-8.11 are deferred with the Windows client.
 
+## Session 45 — 2026-11-25 — F-8.9 Finder extension (D-64)
+- Jon chose option (b) for F-8.9: badges from a file in the app group, menu actions as `datasynx:` links. Recorded as D-64. F-8.13 (where updates come from) is still open.
+- **F-8.9**, built: see PLAN. Swift can't be compiled here, so the extension and its tests are first compiled in CI's macOS job. Loading it in Finder waits for A3 and a Mac.
+

@@ -444,3 +444,11 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - **On the device:** off by default. Crash reports wait in the agent's data folder and are deleted unsent unless the user has opted in. The app drops its own reports there for the agent to send.
 - **Not included:** exception messages, file or source paths, stack-frame line numbers, and anything else free-form.
 
+### D-64 The Finder extension reads a badges file and opens app links
+**Decision (Jon, Session 45, for F-8.9):** the Finder Sync extension doesn't talk to the agent. Its badges come from `badges.json`, which the agent writes into the app group's container. Its menu items open `datasynx:` links, which the app already handles (F-8.7).
+- **Why:** a Finder extension must be sandboxed, and a sandboxed extension can reach only its app group's container. A file there needs no IPC client in Swift, and no second way into the agent. The menu reuses the app's link handling, so every action still happens in the app, where the user confirms it.
+- **The file:** the agent's state, plus paths still syncing and paths that need the user, relative to the sync folder. Lists are capped at 10,000 paths each, beyond which the whole folder shows as syncing. The file is rewritten only when it changes, is readable by the user alone, and is marked "stopped" when syncing stops. Its format is versioned and fixed by a fixture that both the agent's C# tests and the extension's Swift tests check.
+- **The menu:** Share with DataSynx…, Make a DataSynx link…, Version history…. "Copy link" opens the link page rather than making a public link silently. "Exclude from sync" and "Show in DataSynx" from clients.md are left out for now.
+- **Needs A3:** a signed release uses the group `<Team ID>.com.datasynx`. Builds use `group.com.datasynx` until then, so loading the extension in Finder is checked by hand on a Mac once A3 is in place.
+- **Changes:** clients.md said the extension would use local IPC; this replaces that.
+

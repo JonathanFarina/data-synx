@@ -947,6 +947,9 @@ public sealed partial class SyncEngine : IDisposable
         }
 
         _control.SetUnsyncable(unsyncable);
+        _control.SetPending([.. plan.Local.OfType<DownloadFile>().Select(d => d.Path)
+            .Concat(plan.Remote.Select(o => o switch { CreateRemoteFile c => c.LocalPath, UpdateRemoteFile u => u.LocalPath, _ => null }).OfType<string>())
+            .Distinct(StringComparer.Ordinal)]);
     }
 
     private void Publish(AgentSyncState state, string error)

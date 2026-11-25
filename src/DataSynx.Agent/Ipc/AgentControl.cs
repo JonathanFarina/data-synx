@@ -18,6 +18,7 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
     private readonly List<Channel<AgentStatus>> _watchers = [];
     private AgentStatus _status = new() { State = SyncState.UpToDate };
     private IReadOnlyList<Unsyncable> _unsyncable = [];
+    private IReadOnlyList<string> _pending = [];
     private TaskCompletionSource<bool>? _massDelete;
 
     /// <summary>The current status.</summary>
@@ -106,6 +107,38 @@ public sealed class AgentControl(SyncStateDb state, Lock stateGate, TransferSche
         }
 
         Notify();
+    }
+
+    /// <summary>The engine reports the files still to upload or download (relative to the sync root, from the latest plan).</summary>
+    public void SetPending(IReadOnlyList<string> paths)
+    {
+        lock (_gate)
+        {
+            _pending = [.. paths];
+        }
+
+        Notify();
+    }
+
+    /// <summary>Files still to upload or download, relative to the sync root (for Finder's badges, F-8.9).</summary>
+    public IReadOnlyList<string> Pending
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pending;
+            }
+        }
+    }
+
+    /// <summary>Conflict copies the user hasn't looked at yet, relative to the sync root.</summary>
+    public IReadOnlyList<string> UnseenConflictCopies()
+    {
+        lock (stateGate)
+        {
+            return [.. state.Conflicts().Where(c => !c.Seen).Select(c => c.CopyPath)];
+        }
     }
 
     /// <summary>"Can't sync on this device" items.</summary>

@@ -30,5 +30,18 @@ done
 # The agent inside the bundle runs (self-contained: no .NET install needed).
 "$app/Contents/MacOS/datasynx-agent" --help > /dev/null
 
+# The Finder extension (F-8.9): a Finder Sync extension, sandboxed, sharing the agent's app group.
+appex="$app/Contents/PlugIns/DataSynxFinder.appex"
+group="$(cat "$app/Contents/Resources/app-group")"
+xplist="$appex/Contents/Info.plist"
+[[ "$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$xplist")" == com.apple.FinderSync ]] || { echo "The extension isn't a Finder Sync extension" >&2; exit 1; }
+[[ "$(/usr/libexec/PlistBuddy -c "Print :DataSynxAppGroup" "$xplist")" == "$group" ]] || { echo "The extension's app group isn't the agent's" >&2; exit 1; }
+file "$appex/Contents/MacOS/DataSynxFinder" | grep -q "Mach-O 64-bit executable" || { echo "The extension isn't a macOS executable" >&2; exit 1; }
+entitlements() { codesign -d --entitlements - --xml "$1" 2>/dev/null; }
+entitlements "$appex" | grep -q "com.apple.security.app-sandbox" || { echo "The extension isn't sandboxed" >&2; exit 1; }
+entitlements "$appex" | grep -q "<string>$group</string>" || { echo "The extension isn't in the app group" >&2; exit 1; }
+entitlements "$appex" | grep -q "com.apple.security.network" && { echo "The extension mustn't have network access" >&2; exit 1; }
+entitlements "$app/Contents/MacOS/datasynx-agent" | grep -q "<string>$group</string>" || { echo "The agent isn't in the app group" >&2; exit 1; }
+
 codesign --verify --deep --strict "$app"
 echo "DataSynx.app looks right."
