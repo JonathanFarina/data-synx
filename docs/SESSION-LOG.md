@@ -934,4 +934,6 @@ Newest entry at the bottom. Template:
 ## Session 45 — 2026-11-25 — F-8.9 Finder extension (D-64)
 - Jon chose option (b) for F-8.9: badges from a file in the app group, menu actions as `datasynx:` links. Recorded as D-64. F-8.13 (where updates come from) is still open.
 - **F-8.9**, built: see PLAN. Swift can't be compiled here, so the extension and its tests are first compiled in CI's macOS job. Loading it in Finder waits for A3 and a Mac.
+- **Stage end (D-62):** `scripts/check.sh --full` passed locally, and batch run 45597026469 is green on bcb6d9b. Its macOS job built the extension with `swiftc`, passed the Swift badge-rule tests (the first time they were compiled anywhere), signed the extension into the bundle and passed the bundle check. **Ticked F-8.9.** The check by hand in Finder with the Team ID's group moved to F-8.12, which needs A3 anyway.
+- **Phase 8 now:** everything buildable here is ticked. Left: F-8.12 (A3, and its F-8.10 dependency is the deferred Windows host), F-8.13 (F-8.12 and Q22), and F-8.10/F-8.11 (Windows, deferred).
 

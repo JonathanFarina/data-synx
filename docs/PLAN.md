@@ -470,9 +470,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **App bundle:** `packaging/macos/make-app.sh` builds `DataSynx.app` for one architecture: the app and the agent, self-contained, with `datasynx-agent` beside the app where it looks for it. The `Info.plist` makes it a menu-bar app (no Dock icon), needs macOS 14, and registers `datasynx:` links. It's signed ad hoc; a Developer ID, notarising and the DMG are F-8.12. `check-app.sh` checks the result, and a test on every OS checks the `Info.plist` against the app.
     - **Metered connections:** the agent now reads macOS's network path from Network.framework. An expensive path (cellular, a personal hotspot) or a constrained one (Low Data Mode) counts as metered, so "pause on a metered connection" works on macOS too.
     - **Locked restores for the clients:** `src` projects list the client runtimes (`osx-arm64`, `osx-x64`, `linux-x64`, `linux-arm64`), so their lock files cover a self-contained publish.
-- [ ] **F-8.9 macOS Finder Sync extension** · deps: F-8.8
+- [x] **F-8.9 macOS Finder Sync extension** · deps: F-8.8
   - Badges, plus a context menu: Share…, Copy link, Version history.
-  - *Status (Session 45):* built (not ticked: waits for the stage's batch run, D-62, and needs a check by hand in Finder once A3 gives a Team ID). D-64:
+  - *Status (Session 45):* built and tested (ticked 2026-11-25 on batch run 45597026469, bcb6d9b; loading it in Finder with the Team ID's group is a step of F-8.12). D-64:
     - **Agent:** `badges.json` in the app group's container. The engine now publishes each round's pending paths; can't-sync items, unseen conflict copies and stuck share mounts count as problems. It's rewritten only on change, 0600, and marked stopped at the end of a session. The group comes from the bundle's `Contents/Resources/app-group` (or `DATASYNX_APP_GROUP`).
     - **Extension:** `native/macos/FinderSync`. It badges the sync folder from the file (checked every 2 seconds, refreshing what Finder shows), and its menu items open `datasynx://share`, `link` and `history` links. Sandboxed, with only the app group.
     - **Bundle:** make-app.sh compiles it with `swiftc` into `Contents/PlugIns/DataSynxFinder.appex` and signs the agent and extension with the group (ad hoc until F-8.12). check-app.sh checks its plist, sandbox, group, and that it has no network access.
@@ -484,6 +484,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Deferred with the Windows client (D-53, D-61).*
 - [ ] **F-8.12 Packaging & signing** 👤 · deps: F-8.8, F-8.10
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
+  - With A3's Team ID: build with `DSX_APP_GROUP=<Team ID>.com.datasynx`, and check by hand on a Mac that the Finder extension (F-8.9) loads, shows badges in the sync folder and opens the app from its menu. That can't be automated before then.
 - [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
 - [x] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
   - *Status (Session 44):* built and tested (ticked 2026-11-24 on batch run 45472896439, ce5aec1). D-63:
