@@ -16,7 +16,8 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 |---|---|---|---|
 | A1 | Rotate the leaked AWS key, Azure storage keys and VM SSH key | F-0.1 | ✅ Done (Q18, 2026-11-05) |
 | A2 | Provide environments: AWS, Azure and GCP test accounts with a bucket each (nightly real-cloud tests), and somewhere to run staging/production (any cloud or on-prem Kubernetes) | F-2.3–F-2.5 nightly, F-9.1, F-9.2 | Needed by Phase 2 nightly / Phase 9 |
-| A3 | Apple Developer Program membership and a Windows signing identity (e.g. Azure Trusted Signing) | F-8.12 | Needed by Phase 8 |
+| A3 | Apple Developer Program membership and a Windows signing identity (e.g. Azure Trusted Signing) | F-8.12 (macOS), F-8.16 (Windows) | Apple: ✅ done 2026-11-25. Next, the release secrets listed in `release.yml` (A8). Windows: with the Windows client (deferred) |
+| A8 | Add the release secrets (repository → Settings → Secrets and variables → Actions): `APPLE_TEAM_ID`, `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `NOTARY_KEY_P8_BASE64`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`. Secrets can't be set or read from Claude's environment | F-8.12 | Needed now |
 | A4 | Arrange an external crypto review and pen-test | F-9.4 | Needed by Phase 9 |
 | A5 | **Set `main` as the default branch** (GitHub → Settings → General → Default branch). Repository-settings writes are blocked from Claude's environment. Optionally add branch protection that requires the `secret-scan` check. | F-0.2 | ✅ Done 2026-11-05 |
 | A6 | *(Optional)* Ask GitHub Support to remove the cached `refs/pull/1/head` and PR #1 views, which still reference pre-purge commits | — | Optional (keys rotated) |

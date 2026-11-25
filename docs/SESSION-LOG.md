@@ -937,3 +937,8 @@ Newest entry at the bottom. Template:
 - **Stage end (D-62):** `scripts/check.sh --full` passed locally, and batch run 45597026469 is green on bcb6d9b. Its macOS job built the extension with `swiftc`, passed the Swift badge-rule tests (the first time they were compiled anywhere), signed the extension into the bundle and passed the bundle check. **Ticked F-8.9.** The check by hand in Finder with the Team ID's group moved to F-8.12, which needs A3 anyway.
 - **Phase 8 now:** everything buildable here is ticked. Left: F-8.12 (A3, and its F-8.10 dependency is the deferred Windows host), F-8.13 (F-8.12 and Q22), and F-8.10/F-8.11 (Windows, deferred).
 
+## Session 46 — 2026-11-25 — F-8.12 macOS signing and notarisation
+- Jon has done A3's Apple part (a Developer ID). F-8.12 was split: macOS here, Windows as F-8.16 (deferred), Linux packages as F-8.17.
+- **F-8.12**, built, not ticked (D-65). It waits for Jon to add the release secrets (A8, which can't be set from here), then one hand-started run of `release.yml` to sign and notarise (no release is made), then the Finder check by hand.
+- Couldn't lint the new workflow with actionlint: installing it needed a route around this environment's proxy, which was refused. The YAML parses, and the first real run will check it.
+

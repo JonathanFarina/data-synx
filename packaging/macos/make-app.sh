@@ -6,8 +6,9 @@
 # DSX_APP_GROUP names the app group the agent and the Finder extension share (F-8.9). A signed release uses
 # "<Team ID>.com.datasynx" (action A3); the default is for development.
 #
-# The bundle is signed ad hoc (enough to run on this Mac and for the Finder extension in development). Signing with a
-# Developer ID, notarising and the DMG are F-8.12 and need Jon's Apple Developer account (action A3).
+# DSX_SIGN_IDENTITY is the signing identity: unset (or "-") signs ad hoc, enough to run on this Mac. A release (F-8.12)
+# passes the Developer ID Application identity from a keychain; then everything is signed with the hardened runtime and
+# a secure timestamp, ready to notarise (make-dmg.sh).
 set -euo pipefail
 
 rid="${1:?runtime: osx-arm64 or osx-x64}"
@@ -62,10 +63,24 @@ plutil -lint "$appex/Contents/Info.plist"
 sed "s/@APP_GROUP@/$group/g" "$finder/DataSynxFinder.entitlements" > "$stage/finder.entitlements"
 sed "s/@APP_GROUP@/$group/g" "$root/packaging/macos/agent.entitlements" > "$stage/agent.entitlements"
 
-# Inside out: everything, then the agent and the extension with their entitlements, then the bundle's seal.
-codesign --force --deep --sign - "$app"
-codesign --force --sign - --entitlements "$stage/agent.entitlements" "$app/Contents/MacOS/datasynx-agent"
-codesign --force --sign - --entitlements "$stage/finder.entitlements" "$appex"
-codesign --force --sign - "$app"
+sed "s/@APP_GROUP@/$group/g" "$root/packaging/macos/app.entitlements" > "$stage/app.entitlements"
+
+identity="${DSX_SIGN_IDENTITY:--}"
+if [[ "$identity" == "-" ]]; then
+  sign=(codesign --force --sign -)
+else
+  sign=(codesign --force --sign "$identity" --options runtime --timestamp)
+fi
+
+# Inside out: every other Mach-O file first, then the agent and the extension with their entitlements, then the
+# bundle, which signs the app's own executable with its entitlements and seals the rest.
+while IFS= read -r -d '' file; do
+  if file -b "$file" | grep -q '^Mach-O'; then
+    "${sign[@]}" "$file"
+  fi
+done < <(find "$app/Contents/MacOS" -type f ! -name DataSynx.Desktop ! -name datasynx-agent -print0)
+"${sign[@]}" --entitlements "$stage/agent.entitlements" "$app/Contents/MacOS/datasynx-agent"
+"${sign[@]}" --entitlements "$stage/finder.entitlements" "$appex"
+"${sign[@]}" --entitlements "$stage/app.entitlements" "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"

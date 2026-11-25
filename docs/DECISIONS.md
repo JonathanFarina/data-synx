@@ -452,3 +452,11 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - **Needs A3:** a signed release uses the group `<Team ID>.com.datasynx`. Builds use `group.com.datasynx` until then, so loading the extension in Finder is checked by hand on a Mac once A3 is in place.
 - **Changes:** clients.md said the extension would use local IPC; this replaces that.
 
+### D-65 Releases are signed and notarised in CI, and published by hand
+**Decision (Session 46, for F-8.12):** macOS releases are built, signed with the Developer ID and notarised by `release.yml`, in a temporary keychain deleted at the end of each job. A version tag creates a **draft** GitHub release, never a published one; Jon checks it and publishes it himself. A hand-started run only keeps the DMGs as artifacts.
+- **Why:** publishing needs Jon's say-so (CLAUDE.md), and a draft keeps that a separate, deliberate step even when a tag is pushed.
+- **Notarisation** uses an App Store Connect API key, not an Apple ID password, so nothing tied to Jon's personal sign-in is stored.
+- **Hardened runtime:** .NET needs JIT (`allow-jit`, `allow-unsigned-executable-memory`). Library validation stays on, because everything in the bundle carries the same signature. No debugging exceptions.
+- **One DMG per architecture** (Apple Silicon, Intel) rather than a universal app: .NET publishes per runtime.
+- **The app group** is `<Team ID>.com.datasynx` in signed builds (D-64).
+

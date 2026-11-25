@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The agent isn't sandboxed; it's in the app group so it can write Finder's badges into the group's container (F-8.9). -->
+<!--
+  The agent isn't sandboxed. It's in the app group so it can write Finder's badges into the group's container (F-8.9),
+  and like the app it needs JIT under the hardened runtime (F-8.12). Library validation stays on.
+-->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.application-groups</key>
   <array>
     <string>@APP_GROUP@</string>
   </array>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
 </dict>
 </plist>

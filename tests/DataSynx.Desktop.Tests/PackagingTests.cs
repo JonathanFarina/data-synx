@@ -76,4 +76,41 @@ public sealed class PackagingTests
         Assert.DoesNotContain("com.apple.security.network", entitlements, StringComparison.Ordinal);
         Assert.DoesNotContain("com.apple.security.files", entitlements, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Releases_run_under_the_hardened_runtime_with_only_what_dotnet_needs()
+    {
+        foreach (var name in (string[])["app.entitlements", "agent.entitlements"])
+        {
+            var text = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", name));
+            Assert.Contains("com.apple.security.cs.allow-jit", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("<key>com.apple.security.cs.disable-library-validation</key>", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("<key>com.apple.security.get-task-allow</key>", text, StringComparison.Ordinal); // not debuggable
+        }
+
+        var script = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
+        Assert.Contains("--options runtime --timestamp", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("--deep --sign", script, StringComparison.Ordinal); // each piece signed inside out instead
+    }
+
+    [Fact]
+    public void A_tag_only_makes_a_draft_release_and_no_secret_is_printed()
+    {
+        var workflow = File.ReadAllText(Path.Combine(Repo(), ".github", "workflows", "release.yml"));
+        Assert.Contains("gh release create \"$GITHUB_REF_NAME\"", workflow, StringComparison.Ordinal);
+        Assert.Contains("--draft", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("gh release edit", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("--draft=false", workflow, StringComparison.Ordinal);
+        Assert.Contains("contents: read", workflow, StringComparison.Ordinal); // write only for the draft job
+        foreach (var line in workflow.Split('\n').Where(l => l.Contains("echo ", StringComparison.Ordinal)))
+        {
+            var printed = line[line.IndexOf("echo ", StringComparison.Ordinal)..];
+            foreach (var secret in (string[])["$CERT", "$CERT_PASSWORD", "$NOTARY_KEY", "$password", "secrets."])
+            {
+                Assert.DoesNotContain(secret, printed, StringComparison.Ordinal);
+            }
+        }
+
+        Assert.Contains("security delete-keychain", workflow, StringComparison.Ordinal);
+    }
 }

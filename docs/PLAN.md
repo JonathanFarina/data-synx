@@ -482,9 +482,20 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
   - Status, plus a context menu: Share…, Copy link, Version history.
   - *Deferred with the Windows client (D-53, D-61).*
-- [ ] **F-8.12 Packaging & signing** 👤 · deps: F-8.8, F-8.10
+- [ ] **F-8.12 macOS packaging & signing** 👤 · deps: F-8.8, F-8.9
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
+  - *Split (Session 46, A3's Apple part done):* this item is now macOS only. The signed Windows `Setup.exe` is F-8.16 (with the deferred Windows client), and Linux packages are F-8.17.
+  - *Status (Session 46):* built, not ticked. It waits for Jon to add the signing secrets, for one hand-started run to sign and notarise (no release), and for the Finder check below. D-65:
+    - **Signing:** with `DSX_SIGN_IDENTITY` set, `make-app.sh` signs inside out (every Mach-O library, the agent, the Finder extension, then the bundle) with the Developer ID, the hardened runtime and a secure timestamp. The app and the agent get JIT (needed by .NET) and keep library validation. Unset, it signs ad hoc as before.
+    - **DMG:** `make-dmg.sh` packs the app with an Applications link, signs the DMG, has Apple notarise it (App Store Connect API key, `notarytool --wait`), staples the ticket and checks it with `spctl`. A rejection prints Apple's log.
+    - **Workflow:** `.github/workflows/release.yml` builds Apple Silicon and Intel DMGs in a temporary keychain, which is deleted afterwards. The app group is `<Team ID>.com.datasynx`. A tag `vX.Y.Z` makes a **draft** release with the DMGs and SHA256SUMS, which Jon publishes. Run by hand, it only keeps the DMGs as artifacts.
+    - **Tests:** packaging tests check the entitlements (JIT, no library-validation or debugging exceptions), the signing flags, that a tag only makes a draft, and that no secret is echoed. The ad-hoc path still runs in CI's macOS job.
   - With A3's Team ID: build with `DSX_APP_GROUP=<Team ID>.com.datasynx`, and check by hand on a Mac that the Finder extension (F-8.9) loads, shows badges in the sync folder and opens the app from its menu. That can't be automated before then.
+  - With A3's Team ID: build with `DSX_APP_GROUP=<Team ID>.com.datasynx`, and check by hand on a Mac that the Finder extension (F-8.9) loads, shows badges in the sync folder and opens the app from its menu. That can't be automated before then.
+- [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
+  - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Deferred with the Windows client (D-53, D-61); needs A3's Windows signing identity.*
+- [ ] **F-8.17 Linux packages** · deps: F-8.15
+  - Split from F-8.12 (Session 46). An AppImage and a tarball from the release workflow, with the desktop entry and icon (F-8.15). No signing identity needed.
 - [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
 - [x] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
   - *Status (Session 44):* built and tested (ticked 2026-11-24 on batch run 45472896439, ce5aec1). D-63:
@@ -493,7 +504,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **App:** its own crashes are written there too, by the same rules, for the agent to send.
     - **Tests:** the server's allow-list (paths, addresses, sentences, oversized or malformed fields refused; nothing refused is logged) and its rate limit; the agent sending only after the opt-in, with no path, name or address reaching the server's logs; the sanitizer and the store; the app's reports matching the agent's. Mutation-checked: 6 of 6.
 - [x] **F-8.15 Linux desktop integration** · deps: F-8.1
-  - Added with D-61. XDG autostart for the agent, a `.desktop` entry, a tray icon (StatusNotifierItem), and the `datasynx:` link handler. Packaging (AppImage, tarball) is in F-8.12.
+  - Added with D-61. XDG autostart for the agent, a `.desktop` entry, a tray icon (StatusNotifierItem), and the `datasynx:` link handler. Packaging (AppImage, tarball) is F-8.17.
   - *Status (Session 44):* built and tested (ticked 2026-11-24 on batch run 45472896439, ce5aec1):
     - **Menu entry and link handler:** at each start on Linux the app asks the agent (`RegisterApp`) to write `com.datasynx.app.desktop` in `$XDG_DATA_HOME/applications`. It opens `datasynx:` links (`%u`) with the icon shipped beside the app. The agent also sets `x-scheme-handler/datasynx` in `mimeapps.list` and keeps every other line there. A package's system-wide entry wins (then only the default is set). It's rewritten only when the app's path changes.
     - **One app per user:** a second start hands its link (or "show the window") to the running app over `app.sock` in the agent's 0700 data folder, then exits. A socket left by a crash is taken over.

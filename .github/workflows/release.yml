@@ -1,0 +1,133 @@
+name: release
+
+# Signed, notarised macOS DMGs (F-8.12). Nothing is published automatically:
+#   - pushing a tag vX.Y.Z builds both architectures and creates a DRAFT release with them; Jon publishes it by hand;
+#   - running it by hand (gh workflow run release -f version=X.Y.Z) builds, signs and notarises, keeping the DMGs as
+#     the run's artifacts only.
+#
+# Secrets (repository → Settings → Secrets and variables → Actions), set by Jon:
+#   APPLE_TEAM_ID              the Apple Developer team ID (10 characters)
+#   MACOS_CERT_P12_BASE64      the "Developer ID Application" certificate and its private key, exported as .p12, base64
+#   MACOS_CERT_PASSWORD        that .p12's password
+#   NOTARY_KEY_P8_BASE64       an App Store Connect API key (.p8, role Developer), base64
+#   NOTARY_KEY_ID              that key's ID
+#   NOTARY_ISSUER_ID           the issuer ID shown with App Store Connect API keys
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build, e.g. 0.8.0 (no release is made)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macos (${{ matrix.rid }})
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x   # latest .NET 10 SDK; global.json accepts any 10.0.1xx+
+      - name: Restore
+        run: dotnet restore DataSynx.slnx --locked-mode
+
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; else version="$INPUT_VERSION"; fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$version' isn't a version like 1.2.3"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Signing keychain
+        env:
+          CERT: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          [[ -n "$CERT" && -n "$CERT_PASSWORD" ]] || { echo "::error::The signing secrets aren't set (see the top of release.yml)."; exit 1; }
+          [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::APPLE_TEAM_ID isn't a 10-character team ID."; exit 1; }
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | grep -o "\"Developer ID Application: [^\"]*($TEAM_ID)\"" | head -1 | tr -d '"')"
+          [[ -n "$identity" ]] || { echo "::error::No Developer ID Application identity for team $TEAM_ID in the certificate."; exit 1; }
+          echo "DSX_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "DSX_APP_GROUP=$TEAM_ID.com.datasynx" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Test the Finder extension's badge rules
+        run: native/macos/FinderSync/test.sh
+
+      - name: Build and sign the app
+        run: |
+          packaging/macos/make-app.sh "${{ matrix.rid }}" "$VERSION" "$RUNNER_TEMP/app"
+          packaging/macos/check-app.sh "$RUNNER_TEMP/app/DataSynx.app"
+          codesign --display --verbose=2 "$RUNNER_TEMP/app/DataSynx.app" 2>&1 | grep -E "^(Authority|TeamIdentifier|Runtime|Timestamp)"
+
+      - name: Package and notarise
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          DSX_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          DSX_NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          [[ -n "$NOTARY_KEY" && -n "$DSX_NOTARY_KEY_ID" && -n "$DSX_NOTARY_ISSUER" ]] || { echo "::error::The notary secrets aren't set (see the top of release.yml)."; exit 1; }
+          export DSX_NOTARY_KEY="$RUNNER_TEMP/notary.p8"
+          (umask 077; printf '%s' "$NOTARY_KEY" | base64 --decode > "$DSX_NOTARY_KEY")
+          arch="${{ matrix.rid }}"; arch="${arch#osx-}"
+          mkdir -p "$RUNNER_TEMP/out"
+          packaging/macos/make-dmg.sh "$RUNNER_TEMP/app/DataSynx.app" "$RUNNER_TEMP/out/DataSynx-$VERSION-macos-$arch.dmg"
+          rm -f "$DSX_NOTARY_KEY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DataSynx-${{ env.VERSION }}-${{ matrix.rid }}
+          path: ${{ runner.temp }}/out/*.dmg
+          if-no-files-found: error
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          [[ -n "${KEYCHAIN:-}" ]] && security delete-keychain "$KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+
+  draft:
+    name: draft release
+    needs: macos
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dmgs
+          merge-multiple: true
+      - name: Create the draft (Jon publishes it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dmgs && shasum -a 256 *.dmg > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dmgs/*.dmg dmgs/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
+            --title "DataSynx ${GITHUB_REF_NAME#v}" --notes "Signed and notarised macOS builds for Apple Silicon (arm64) and Intel (x64). Draft: check it, then publish."
