@@ -72,12 +72,11 @@ else
   sign=(codesign --force --sign "$identity" --options runtime --timestamp)
 fi
 
-# Inside out: every other Mach-O file first, then the agent and the extension with their entitlements, then the
-# bundle, which signs the app's own executable with its entitlements and seals the rest.
+# Inside out: every other file in Contents/MacOS first (libraries, and the .NET assemblies and config files, which
+# macOS counts as code there and signs in extended attributes), then the agent and the extension with their
+# entitlements, then the bundle, which signs the app's own executable with its entitlements and seals the rest.
 while IFS= read -r -d '' file; do
-  if file -b "$file" | grep -q '^Mach-O'; then
-    "${sign[@]}" "$file"
-  fi
+  "${sign[@]}" "$file"
 done < <(find "$app/Contents/MacOS" -type f ! -name DataSynx.Desktop ! -name datasynx-agent -print0)
 "${sign[@]}" --entitlements "$stage/agent.entitlements" "$app/Contents/MacOS/datasynx-agent"
 "${sign[@]}" --entitlements "$stage/finder.entitlements" "$appex"
