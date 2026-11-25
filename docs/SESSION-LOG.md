@@ -941,4 +941,5 @@ Newest entry at the bottom. Template:
 - Jon has done A3's Apple part (a Developer ID). F-8.12 was split: macOS here, Windows as F-8.16 (deferred), Linux packages as F-8.17.
 - **F-8.12**, built, not ticked (D-65). It waits for Jon to add the release secrets (A8, which can't be set from here), then one hand-started run of `release.yml` to sign and notarise (no release is made), then the Finder check by hand.
 - Couldn't lint the new workflow with actionlint: installing it needed a route around this environment's proxy, which was refused. The YAML parses, and the first real run will check it.
+- **CI fixes:** the F-5.7 throughput test failed on macOS twice in four runs. The scheduler reached 9 connections, more than enough to fill the link, yet throughput stalled at about 34 of 64 MiB/s: the shared runner's CPU was the limit, not the link. The simulated link is now 24 MiB/s with the same shape (8 connections still needed). Also, the new inside-out signing first skipped the .NET files in `Contents/MacOS`, which macOS counts as code; it now signs every file there. **Run 45659667789 green** on 9dd1454 (Linux, and macOS with the bundle build and check).
 
