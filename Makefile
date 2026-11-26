@@ -25,7 +25,8 @@ test-db: ## Database tests against the dev stack's Postgres (run `make up` first
 check: ## Everything CI's Linux job runs (do this before every push)
 	scripts/check.sh
 
-BUCKET_INIT := docker compose exec -T seaweedfs sh -c "echo 's3.bucket.create -name datasynx-dev' | weed shell -master=localhost:9333 >/dev/null"
+# Creates the dev bucket only if it isn't there yet (make up runs again on every make server).
+BUCKET_INIT := docker compose exec -T seaweedfs sh -c "echo 's3.bucket.list' | weed shell -master=localhost:9333 2>/dev/null | grep -q datasynx-dev || echo 's3.bucket.create -name datasynx-dev' | weed shell -master=localhost:9333 >/dev/null"
 
 up: ## Start the local dev stack and wait until healthy
 	docker compose up -d --wait --wait-timeout 180
