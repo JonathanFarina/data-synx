@@ -5,7 +5,8 @@
 #   packaging/macos/make-dmg.sh <path to DataSynx.app> <output .dmg>
 #
 # DSX_SIGN_IDENTITY: the Developer ID Application identity (unset: an unsigned DMG, for development).
-# DSX_NOTARY_KEY (path to an App Store Connect API key, .p8), DSX_NOTARY_KEY_ID and DSX_NOTARY_ISSUER: notarise.
+# Notarise with either DSX_NOTARY_PROFILE (a notarytool keychain profile, as on a Mac: see release-local.sh) or
+# DSX_NOTARY_KEY (path to an App Store Connect API key, .p8), DSX_NOTARY_KEY_ID and DSX_NOTARY_ISSUER (as in CI).
 # Nothing here publishes anything: the DMG stays where it's written.
 set -euo pipefail
 
@@ -27,17 +28,24 @@ if [[ "$identity" != "-" ]]; then
   codesign --verify --strict "$dmg"
 fi
 
-if [[ -n "${DSX_NOTARY_KEY:-}" ]]; then
-  [[ "$identity" != "-" ]] || { echo "Notarising needs a Developer ID signature (DSX_SIGN_IDENTITY)." >&2; exit 2; }
+if [[ -n "${DSX_NOTARY_PROFILE:-}" ]]; then
+  notary=(--keychain-profile "$DSX_NOTARY_PROFILE")
+elif [[ -n "${DSX_NOTARY_KEY:-}" ]]; then
   : "${DSX_NOTARY_KEY_ID:?the API key's ID}" "${DSX_NOTARY_ISSUER:?the API key's issuer ID}"
+  notary=(--key "$DSX_NOTARY_KEY" --key-id "$DSX_NOTARY_KEY_ID" --issuer "$DSX_NOTARY_ISSUER")
+else
+  notary=()
+fi
+
+if [[ ${#notary[@]} -gt 0 ]]; then
+  [[ "$identity" != "-" ]] || { echo "Notarising needs a Developer ID signature (DSX_SIGN_IDENTITY)." >&2; exit 2; }
   result="$stage/notary.json"
-  xcrun notarytool submit "$dmg" --key "$DSX_NOTARY_KEY" --key-id "$DSX_NOTARY_KEY_ID" --issuer "$DSX_NOTARY_ISSUER" \
-    --wait --timeout 1h --output-format json > "$result"
+  xcrun notarytool submit "$dmg" "${notary[@]}" --wait --timeout 1h --output-format json > "$result"
   status="$(plutil -extract status raw -o - "$result" 2>/dev/null || true)"
   if [[ "$status" != "Accepted" ]]; then
     id="$(plutil -extract id raw -o - "$result" 2>/dev/null || true)"
     echo "Notarisation was '$status'." >&2
-    [[ -n "$id" ]] && xcrun notarytool log "$id" --key "$DSX_NOTARY_KEY" --key-id "$DSX_NOTARY_KEY_ID" --issuer "$DSX_NOTARY_ISSUER" >&2 || true
+    [[ -n "$id" ]] && xcrun notarytool log "$id" "${notary[@]}" >&2 || true
     exit 1
   fi
   xcrun stapler staple "$dmg"

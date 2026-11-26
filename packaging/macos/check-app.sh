@@ -27,8 +27,13 @@ for exe in DataSynx.Desktop datasynx-agent; do
   file "$path" | grep -q "Mach-O 64-bit executable" || { echo "$exe isn't a macOS executable" >&2; exit 1; }
 done
 
-# The agent inside the bundle runs (self-contained: no .NET install needed).
-"$app/Contents/MacOS/datasynx-agent" --help > /dev/null
+# The agent inside the bundle runs (self-contained: no .NET install needed). An Intel build on Apple Silicon needs
+# Rosetta to run; without it, that one check is skipped.
+if file "$app/Contents/MacOS/datasynx-agent" | grep -q x86_64 && [[ "$(uname -m)" == arm64 ]] && ! arch -x86_64 /usr/bin/true 2> /dev/null; then
+  echo "Skipping the agent's run check: an Intel build, and Rosetta isn't installed."
+else
+  "$app/Contents/MacOS/datasynx-agent" --help > /dev/null
+fi
 
 # The Finder extension (F-8.9): a Finder Sync extension, sandboxed, sharing the agent's app group.
 appex="$app/Contents/PlugIns/DataSynxFinder.appex"
