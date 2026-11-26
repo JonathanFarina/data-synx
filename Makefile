@@ -4,7 +4,7 @@ SLN   := DataSynx.slnx
 export DOTNET_CLI_TELEMETRY_OPTOUT := 1
 export DOTNET_NOLOGO := 1
 
-.PHONY: help setup build test test-db check up down reset smoke logs
+.PHONY: help setup build test test-db check up down reset smoke logs server
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
@@ -44,3 +44,7 @@ smoke: ## Prove every dev service answers
 
 logs: ## Follow dev stack logs
 	docker compose logs -f
+
+server: ## Run a whole DataSynx server here to try the apps (Docker services, API, web app); Ctrl+C stops it
+	scripts/dev-server.sh
+
