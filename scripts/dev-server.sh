@@ -22,6 +22,7 @@ chmod 700 "$dev"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 command -v dotnet > /dev/null || { echo "Install the .NET 10 SDK first (https://dotnet.microsoft.com/download)." >&2; exit 2; }
+command -v npm > /dev/null || { echo "Install Node.js 22 or later first (https://nodejs.org), for the web app's pages." >&2; exit 2; }
 if [[ "${DSX_DEV_NO_DOCKER:-}" != 1 ]]; then
   command -v docker > /dev/null || { echo "Docker isn't installed (OrbStack or Docker Desktop on a Mac)." >&2; exit 2; }
   docker info > /dev/null 2>&1 || { echo "Docker isn't running: start OrbStack or Docker Desktop, then try again." >&2; exit 2; }
@@ -40,7 +41,12 @@ export ServerKeys__KeyringFile="$dev/keyring.json"
 export App__PublicBaseUrl=http://localhost:5080
 
 echo "Building…"
-dotnet build src/DataSynx.Api -c Debug -v q -nologo > "$dev/build.log" 2>&1 || { tail -30 "$dev/build.log" >&2; exit 1; }
+# The web app's pages (link viewer, admin console) are built from web/ into its wwwroot, which git ignores.
+if [[ ! -d web/node_modules || web/package-lock.json -nt web/node_modules ]]; then
+  (cd web && npm ci --no-audit --no-fund) > "$dev/build.log" 2>&1 || { tail -30 "$dev/build.log" >&2; exit 1; }
+fi
+(cd web && npm run build) >> "$dev/build.log" 2>&1 || { tail -30 "$dev/build.log" >&2; exit 1; }
+dotnet build src/DataSynx.Api -c Debug -v q -nologo >> "$dev/build.log" 2>&1 || { tail -30 "$dev/build.log" >&2; exit 1; }
 dotnet build src/DataSynx.Workers -c Debug -v q -nologo >> "$dev/build.log" 2>&1 || { tail -30 "$dev/build.log" >&2; exit 1; }
 dotnet build src/DataSynx.Web -c Debug -v q -nologo >> "$dev/build.log" 2>&1 || { tail -30 "$dev/build.log" >&2; exit 1; }
 
