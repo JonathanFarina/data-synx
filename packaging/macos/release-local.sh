@@ -25,7 +25,24 @@ command -v swiftc > /dev/null || missing+=("Xcode command line tools (xcode-sele
 [[ ${#missing[@]} -eq 0 ]] || { printf 'Missing: %s\n' "${missing[@]}" >&2; exit 2; }
 
 identity="$(security find-identity -v -p codesigning | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"' || true)"
-[[ -n "$identity" ]] || { echo "No 'Developer ID Application' certificate with its private key in your keychain." >&2; exit 2; }
+if [[ -z "$identity" ]]; then
+  echo "No valid 'Developer ID Application' certificate with its private key in your keychain." >&2
+  invalid="$(security find-identity -p codesigning | grep 'Developer ID Application' || true)"
+  if grep -q 'CSSMERR_TP_NOT_TRUSTED' <<< "$invalid"; then
+    echo "It's there but not trusted: Apple's intermediate certificate is missing. Download 'Developer ID - G2'" >&2
+    echo "(DeveloperIDG2CA.cer) from https://www.apple.com/certificateauthority/ and double-click it, then run this again." >&2
+  elif [[ -n "$invalid" ]]; then
+    echo "It's there but macOS doesn't accept it:" >&2
+    echo "$invalid" >&2
+  elif security find-certificate -c "Developer ID Application" > /dev/null 2>&1; then
+    echo "The certificate is there without its private key (made on another Mac?). Import the .p12 you exported," >&2
+    echo "or create a new one in Xcode: Settings > Accounts > your team > Manage Certificates > + > Developer ID Application." >&2
+  else
+    echo "Create one in Xcode: Settings > Accounts > your team > Manage Certificates > + > Developer ID Application" >&2
+    echo "(only the team's Account Holder can), or import the .p12 you exported for GitHub." >&2
+  fi
+  exit 2
+fi
 team="$(sed -E 's/.*\(([A-Z0-9]{10})\)$/\1/' <<< "$identity")"
 [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "Couldn't read the team ID from '$identity'." >&2; exit 2; }
 if ! xcrun notarytool history --keychain-profile "$profile" > /dev/null 2>&1; then
