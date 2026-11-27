@@ -19,7 +19,9 @@ if [ "${1:-}" = "--full" ]; then
   : "${DSX_TEST_AZURE_URL:=http://127.0.0.1:10000/devstoreaccount1}" "${DSX_TEST_AZURE_ACCOUNT:=devstoreaccount1}"
   : "${DSX_TEST_AZURE_KEY:=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==}"   # Azurite's published dev key
   : "${DSX_TEST_AZURE_CONTAINER:=datasynx-test}"
-  : "${DSX_TEST_GCS_ENDPOINT:=http://127.0.0.1:4443}" "${DSX_TEST_GCS_BUCKET:=datasynx-test}"
+  # fake-gcs routes by host: use the one the dev stack's emulator announces (compose.yaml: -public-host localhost:4443),
+  # or signed ticket URLs land on a "bucket" named after the host and come back 404.
+  : "${DSX_TEST_GCS_ENDPOINT:=http://localhost:4443}" "${DSX_TEST_GCS_BUCKET:=datasynx-test}"
   : "${DSX_E2E_LARGE_GB:=1}"   # the multi-device large-transfer test at 1 GB (D-51); needs about 3 GB of free disk
   export DSX_E2E_LARGE_GB
   export DSX_TEST_PG DSX_TEST_S3_ENDPOINT DSX_TEST_S3_BUCKET DSX_TEST_S3_ACCESS_KEY DSX_TEST_S3_SECRET_KEY \

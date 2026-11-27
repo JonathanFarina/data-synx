@@ -162,6 +162,10 @@ public sealed partial class SignInTests
         await using var _ = d;
         Directory.CreateDirectory(Path.Combine(folder, "Team"));
         File.WriteAllText(Path.Combine(folder, "Team", "x.txt"), "x");
+        // Until the file has uploaded (so "Team" is in the account), not just "up to date": on macOS the watcher can
+        // report the new file after the status already read "up to date" once.
+        await WaitForAsync(() => d.Client.ListActivity(new AgentV1.ListActivityRequest(), cancellationToken: Ct).Activity
+            .Any(x => x.Kind == AgentV1.ActivityKind.Uploaded && x.Path.EndsWith("x.txt", StringComparison.Ordinal)) ? "ok" : null);
         await WaitForAsync(() => d.Daemon.Supervisor.Status.State == AgentV1.SyncState.UpToDate ? "ok" : null);
         await WaitForAsync(() => d.Daemon.Supervisor.Control?.Security is not null ? "ok" : null);
         Assert.Empty((await d.Client.ListContactsAsync(new AgentV1.ListContactsRequest(), cancellationToken: Ct)).Contacts);
