@@ -949,3 +949,15 @@ Newest entry at the bottom. Template:
 - **`scripts/dev-server.sh` (`make server`):** a whole server on one machine for trying the apps. It runs the Docker services, the API (`http://localhost:5100` for the app over HTTP/2, `:5101` for the browser), the web app (`:5080`), and on first run makes SeaweedFS's bucket the default store via the Workers' `add-store`. The master keyring is made once in `artifacts/dev`. Checked end to end here: account created, verified, signed in, a file synced as an encrypted pack in the bucket, and its contents in no log.
 - **Gap found:** the verification email links to `<web>/verify-email#token`, but the web host has no such page, so clicking it gives a 404. The app takes the pasted link instead. Needs a small web page; not in PLAN yet.
 
+
+## Session 48 — 2026-11-26/27 — the native macOS app (D-66)
+- **Jon's request:** a native Xcode/Swift macOS app with a properly thought-out, intuitive UI, using tabs where they fit. The build scripts, packaging and publishing must keep working. Keep the Avalonia app for Linux and Windows, restyled to match.
+- **Design:** a clickable mockup ([artifact](https://claude.ai/artifact/W5rHhXoHQmJEo4jdKywJZo)) of the menu bar, the main window (sidebar plus tabs, with the Share and Link sheets), onboarding and Settings. Jon approved it.
+- **Decision D-66:** native SwiftUI on macOS, with a **macOS 15 minimum** (Jon chose it: grpc-swift 2 needs it, and Apple no longer supports macOS 14). Avalonia stays for Linux and Windows. New PLAN items F-8.18 (the app), F-8.19 (packaging) and F-8.20 (the Avalonia restyle), plus F-7.5 (the missing verify-email web page from Session 47).
+- **Built:**
+  - **F-8.18:** `native/macos`: `DataSynxKit` (the agent client and screen models, 52 tests) and the SwiftUI app with the Finder extension, in an XcodeGen project.
+  - **F-8.19:** `make-app.sh` and `check-app.sh` build and check the native bundle. CI, `release.yml` and `release-local.sh` run `native/macos/test.sh`.
+  - Both are built, not ticked. The stage's full check and CI run are still to come, and Actions jobs are refused over billing.
+- **Agent fix (2e35128):** `serve` now stops on SIGTERM. Before, launchd at logout or a `kill` left it half-stopped. It has a process-level test, mutation-checked.
+- **Environment:** the dev server from Session 47 (ports 5100/5080) had started timing out on Postgres, while Jon's installed app polled it with an expired token. I left it running and used a second API instance on port 5200 for the end-to-end test, then stopped that instance.
+- **Next:** F-8.20 (the Avalonia restyle). Then close the stage: `scripts/check.sh --full` and a CI run once GitHub billing is sorted. Then F-8.12's signed build of the native app through `release-local.sh`, and Jon's Finder check.
