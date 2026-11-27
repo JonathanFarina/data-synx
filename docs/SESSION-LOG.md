@@ -966,3 +966,17 @@ Newest entry at the bottom. Template:
   - **Tests:** 74 desktop tests, including a new `ShellTests`, mutation-checked 8 of 8. Headless Skia snapshots of every screen were checked against the mockup.
   - **Found on the way:** Problems' "Show in folder" wasn't wired to the shell's `OpenPath`. Fixed, with a test.
   - **Next:** close the stage (F-8.18–F-8.20): `scripts/check.sh --full` and a CI run once GitHub billing is sorted. Then F-8.12's signed build through `release-local.sh`.
+- **Stage closed (F-8.18–F-8.20), all checks run locally at Jon's request (no GitHub CI):**
+  - **macOS:** `scripts/check.sh --full` in a clean main-only clone, 1,506 passed; plus `native/macos/test.sh` and a bundle build and check.
+  - **Linux:** CI's Linux job in Docker, with CI's pinned SeaweedFS, Azurite, PostgreSQL and fake-gcs on a private network, the GNOME keyring, and gitleaks 8.30.1. 1,504 passed, coverage run 1,503, vulnerable-package and secret scans clean.
+  - **Dev stack:** `make smoke` passed. `make reset` was skipped so Jon's dev data wasn't wiped.
+  - **Not run:** the real-cloud jobs, which need GitHub's credentials.
+  - **Items:** F-8.18–F-8.20 are ticked.
+- **Found and fixed while closing the stage:**
+  - **A G2 sync bug (482aa0c):** a two-step local move cut short by a stop hid the folder under `.dsx-move-*`, and its "delete" synced to every device. The engine now puts such folders back at start. There's a deterministic test for both stopping points; without the fix the folder vanished on the other device.
+  - **`check.sh --full` on a Mac:** it addressed the dev fake-gcs at 127.0.0.1, which the emulator refuses by host.
+  - **A contacts test:** it raced the macOS watcher; it now waits for the upload.
+  - **Misreadings on the way:** the Mac went to sleep mid-run, so later runs use `caffeinate`. A stray local `master` branch tripped `gitleaks --all` in a full clone, so the checks now use main-only clones (A14).
+- **F-8.12:** `release-local.sh 0.9.0` signed, notarised and stapled both DMGs (`artifacts/release/0.9.0`). The first try failed only because the overloaded Mac took four minutes over a timestamp request. Nothing was published. What's left: Jon's Finder check (A13).
+- **Pushed** to `main` at the end of the session.
+- **Next:** A13 (Finder check), then F-8.12 can be ticked. Then F-8.13 (auto-update, which needs Q22), F-8.17 (Linux packages) or F-7.5 (the verify-email page).

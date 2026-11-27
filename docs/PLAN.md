@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 4 |
-| 8 · Desktop apps | 18 | 5 |
+| 8 · Desktop apps | 18 | 8 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **104** (101 for v1.0) | **73** |
+| **Total** | **104** (101 for v1.0) | **76** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -494,28 +494,29 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Workflow:** `.github/workflows/release.yml` builds Apple Silicon and Intel DMGs in a temporary keychain, which is deleted afterwards. The app group is `<Team ID>.com.datasynx`. A tag `vX.Y.Z` makes a **draft** release with the DMGs and SHA256SUMS, which Jon publishes. Run by hand, it only keeps the DMGs as artifacts.
     - **Tests:** packaging tests check the entitlements (JIT, no library-validation or debugging exceptions), the signing flags, that a tag only makes a draft, and that no secret is echoed. The ad-hoc path still runs in CI's macOS job.
     - **On a Mac, without Actions (Session 46):** `packaging/macos/release-local.sh <version>` does the same on Jon's Mac. It uses the certificate in his login keychain and a notarytool keychain profile (`datasynx-notary`), and writes the DMGs to `artifacts/release/<version>`. It exists because GitHub refused to start Actions jobs: account billing.
+  - *Session 48:* `release-local.sh 0.9.0` built the native app for Apple Silicon and Intel, signed with the Developer ID (team 642GVV48WY, app group `642GVV48WY.com.datasynx`), notarised, stapled and accepted by `spctl` ("Notarized Developer ID"), in `artifacts/release/0.9.0` with SHA256SUMS. Nothing was published. What's left to tick: the Finder check below (action A13).
   - With A3's Team ID: build with `DSX_APP_GROUP=<Team ID>.com.datasynx`, and check by hand on a Mac that the Finder extension (F-8.9) loads, shows badges in the sync folder and opens the app from its menu. That can't be automated before then.
 - [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
   - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Deferred with the Windows client (D-53, D-61); needs A3's Windows signing identity.*
 - [ ] **F-8.17 Linux packages** · deps: F-8.15
   - Split from F-8.12 (Session 46). An AppImage and a tarball from the release workflow, with the desktop entry and icon (F-8.15). No signing identity needed.
-- [ ] **F-8.18 Native macOS app (SwiftUI)** · deps: F-8.1–F-8.9, F-8.14
+- [x] **F-8.18 Native macOS app (SwiftUI)** · deps: F-8.1–F-8.9, F-8.14 · ✅ 2026-11-27 · 482aa0c · local CI (Jon: no GitHub run)
   - Added with D-66 (Session 48). The approved layout: a menu-bar popover; a main window with a sidebar (Overview, Sharing, Problems, History & Trash, Security) and segmented tabs inside sections; a tabbed Settings window (⌘,) whose changes apply at once. Onboarding in its own window: sign in (with two-step code or approval from another device), create an account (recovery key shown, then three words checked, then email confirmed), choose the folder, choose what to sync.
   - Everything the Avalonia app does on macOS: every agent call it makes, `datasynx:` links (and links that arrive before setup is finished), starting the agent if it isn't running, `--background` at login, setting `app_path` for the login item, and app crash reports in the agent's format (F-8.14).
   - **Code:** `native/macos/DataSynxKit` (a Swift package: the agent client over the Unix socket, plus screen models with no SwiftUI in them) and `native/macos/DataSynx.xcodeproj` (the SwiftUI app plus the Finder extension target), generated from `project.yml` by XcodeGen. Both are committed, so the project opens in Xcode directly.
   - **Tests:** `swift test` covers the models against a fake agent over a real Unix socket (onboarding paths, status and its reconnects, every list and action, link routing, settings applied at once) and runs a wire test against the real `datasynx-agent serve`. `xcodebuild build` builds the app. Mutation-checked.
-  - *Status (Session 48):* built, not ticked. It waits for the stage's full check and a CI run; GitHub Actions jobs are currently refused over account billing.
+  - *Status (Session 48):* ticked 2026-11-27 on the stage's local checks (Jon asked for everything to run locally, not on GitHub): `scripts/check.sh --full` on macOS (1,506 passed), CI's Linux job in Docker with CI's pinned services and keyring (1,504 passed, coverage run 1,503), `native/macos/test.sh`, and a bundle built and checked.
     - **Tests:** `native/macos/test.sh`, all passing here: 52 Swift tests; the wire tests against the real agent; the end-to-end first run against `make server`; the badge rules; and a Release build. Mutation-checked: 7 of 7.
     - **Looked at:** a Debug build pictured every screen against a real account (`DATASYNX_SNAPSHOTS`).
     - **Found and fixed on the way:** the agent ignored SIGTERM (`serve` stayed half-stopped after logout or `kill`); grpc-swift's default `:authority` for a Unix socket was refused by Kestrel.
     - **Left out:** things the mockup showed that the agent's API doesn't offer: per-file transfer progress, account storage used, folder sizes in the sync selection, managing two-step verification, resending the verification email, and renaming can't-sync items. Each would need an agent change first, and none is in PLAN.
-- [ ] **F-8.19 macOS packaging builds the native app** · deps: F-8.18, F-8.12
+- [x] **F-8.19 macOS packaging builds the native app** · deps: F-8.18, F-8.12 · ✅ 2026-11-27 · 482aa0c · local CI (Jon: no GitHub run)
   - `make-app.sh` builds the Xcode project (unsigned) and adds the .NET agent, then signs inside out as before. `check-app.sh` checks the new executable (`DataSynx`), the macOS 15 minimum, the app group and the extension. `release.yml` and the CI macOS job run `generate-protos.sh --check`, `swift test` and the app build. `release-local.sh` and `make-dmg.sh` keep working unchanged in use.
   - F-8.12's signed, notarised build is then made of the native app.
-  - *Status (Session 48):* built, not ticked (waits for the stage's checks, as F-8.18). Checked here: `make-app.sh osx-arm64` built a bundle that passed `check-app.sh`, and the bundle started its own agent. Not yet run: the Intel build, a signed build and notarisation. Those come with F-8.12's `release-local.sh` run, which now builds the native app.
-- [ ] **F-8.20 Avalonia app restyled to the shared layout (Linux, Windows)** · deps: F-8.18
+  - *Status (Session 48):* ticked with F-8.18 on the same local checks; `release-local.sh` then built both DMGs from it (see F-8.12). Checked here: `make-app.sh osx-arm64` built a bundle that passed `check-app.sh`, and the bundle started its own agent. Not yet run: the Intel build, a signed build and notarisation. Those come with F-8.12's `release-local.sh` run, which now builds the native app.
+- [x] **F-8.20 Avalonia app restyled to the shared layout (Linux, Windows)** · deps: F-8.18 · ✅ 2026-11-27 · 482aa0c · local CI (Jon: no GitHub run)
   - Added with D-66. The same structure as the macOS app: a sidebar with the same sections and the same tabs inside them, a separate tabbed Settings window whose changes apply at once, and onboarding in its own window. Neutral styling that sits well on GNOME/KDE and Windows 11. The tray menu follows the macOS popover's contents. The headless view tests are updated to the new structure.
-  - *Status (Session 48):* built, not ticked; it waits for the stage's checks, as F-8.18 does. Jon approved the Linux & Windows mockup.
+  - *Status (Session 48):* ticked with F-8.18 on the same local checks. Jon approved the Linux & Windows mockup.
     - **Built:** the sidebar shell with badges; the five sections with tab strips; Share, Link, Password and Recovery-key dialogs; the Settings window applying changes as they're made (MB/s limits; refused changes put back); the tray menu with the Mac panel's contents; onboarding centred with progress dots; the theme; a title row drawn on Windows.
     - **Tests:** 74 desktop tests pass. They cover the new structure (the sidebar, one section at a time, badges, Settings, dialogs, the tray's "needs you" item). Mutation-checked: 8 of 8. Every screen was rendered to PNG headless (`SnapshotTests`) and checked against the mockup.
     - **Differences from the mockup:** onboarding stays inside the main window rather than a window of its own; the tray is a native menu, not a panel (the platforms' tray hosts only take menus); Linux keeps the desktop's own title bar.
