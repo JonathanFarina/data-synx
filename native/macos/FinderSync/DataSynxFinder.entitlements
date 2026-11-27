@@ -7,7 +7,7 @@
   <true/>
   <key>com.apple.security.application-groups</key>
   <array>
-    <string>@APP_GROUP@</string>
+    <string>$(DSX_APP_GROUP)</string>
   </array>
 </dict>
 </plist>

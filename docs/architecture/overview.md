@@ -68,7 +68,8 @@ flowchart LR
 | `DataSynx.Sync` | .NET 10 class library | Local state DB, file-system watching, three-tree reconciliation, planner, conflict handling. |
 | `DataSynx.Transfer` | .NET 10 class library | Upload and download pipelines, pack builder, adaptive concurrency, priority lanes, resume. Executes provider-agnostic transfer tickets. |
 | `DataSynx.Agent` | .NET 10 executable | Headless background process. Hosts Sync and Transfer, talks to the API, and exposes a local gRPC API to the UI. Runs per user. |
-| `DataSynx.Desktop` | Avalonia UI (.NET) | One shared UI codebase for macOS and Windows: tray/menu-bar, onboarding, login, recovery key, preferences, activity, conflicts, version history, devices, **sharing and links**. |
+| `native/macos` (DataSynx.app) | SwiftUI (D-66) | The macOS app: menu bar, main window with sidebar and tabs, Settings; the Finder extension. Talks to the agent's local API only. |
+| `DataSynx.Desktop` | Avalonia UI (.NET) | The Linux (and later Windows) app, restyled to the macOS layout (F-8.20): tray/menu-bar, onboarding, login, recovery key, preferences, activity, conflicts, version history, devices, **sharing and links**. |
 | macOS integration | Swift (small) | Finder Sync extension (badges, context menu). Post-v1.0: File Provider extension for on-demand files (D-16). |
 | Windows integration | .NET + Win32 (CsWin32) | Explorer status icons and context menu. Post-v1.0: Cloud Files API placeholders for on-demand files (D-16). |
 

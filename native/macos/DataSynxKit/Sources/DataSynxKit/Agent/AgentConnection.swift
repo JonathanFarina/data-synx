@@ -18,8 +18,12 @@ public struct AgentLocation: Sendable, Equatable {
         self.dataDirectory = dataDirectory
     }
 
-    /// `~/Library/Application Support/DataSynx`: what `datasynx-agent` uses without `--data`.
-    public static func forCurrentUser() -> AgentLocation {
+    /// `~/Library/Application Support/DataSynx`: what `datasynx-agent` uses without `--data`. `DATASYNX_DATA` points the
+    /// app at another agent's folder instead (development: a scratch agent, never the user's own).
+    public static func forCurrentUser(environment: [String: String] = ProcessInfo.processInfo.environment) -> AgentLocation {
+        if let data = environment["DATASYNX_DATA"], !data.isEmpty {
+            return AgentLocation(dataDirectory: URL(filePath: data, directoryHint: .isDirectory))
+        }
         let support = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Application Support/DataSynx", directoryHint: .isDirectory)
         return AgentLocation(dataDirectory: support)

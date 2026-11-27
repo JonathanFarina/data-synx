@@ -55,6 +55,11 @@ struct ConnectionTests {
         #expect(AgentLauncher.agentExecutable(environment: [:]) == nil)
     }
 
+    @Test func theDataFolderIsTheUsersUnlessOverridden() {
+        #expect(AgentLocation.forCurrentUser(environment: [:]).socketPath.hasSuffix("/Library/Application Support/DataSynx/agent.sock"))
+        #expect(AgentLocation.forCurrentUser(environment: ["DATASYNX_DATA": "/tmp/scratch"]).tokenPath == "/tmp/scratch/agent-ipc-token")
+    }
+
     @Test func errorsAreWordedForTheUser() {
         #expect(describe(RPCError(code: .unavailable, message: "x")).contains("isn't answering"))
         #expect(describe(RPCError(code: .failedPrecondition, message: "Choose a folder first.")) == "Choose a folder first.")

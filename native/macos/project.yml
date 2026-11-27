@@ -1,0 +1,103 @@
+# The native macOS app (F-8.18, D-66). XcodeGen makes DataSynx.xcodeproj from this file; both are committed, so the
+# project opens in Xcode directly. After changing this file: `xcodegen` in native/macos (test.sh checks they agree).
+name: DataSynx
+options:
+  bundleIdPrefix: com.datasynx
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+settings:
+  base:
+    MARKETING_VERSION: 0.8.0
+    CURRENT_PROJECT_VERSION: 0.8.0
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    SWIFT_VERSION: "6.0"
+    # The app group the agent and the Finder extension share (D-64). A signed release passes "<Team ID>.com.datasynx".
+    DSX_APP_GROUP: group.com.datasynx
+    # Signed ad hoc ("Sign to Run Locally") for running from Xcode. Releases are signed by packaging/macos/make-app.sh.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    DEAD_CODE_STRIPPING: YES
+packages:
+  DataSynxKit:
+    path: DataSynxKit
+targets:
+  DataSynx:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+    settings:
+      base:
+        PRODUCT_NAME: DataSynx
+        PRODUCT_BUNDLE_IDENTIFIER: com.datasynx.app
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: ../../packaging/macos/app.entitlements
+        COMBINE_HIDPI_IMAGES: YES
+    dependencies:
+      - package: DataSynxKit
+        product: DataSynxKit
+      - target: DataSynxFinder
+        embed: true
+        codeSign: false
+    postCompileScripts:
+      # Running from Xcode (ad hoc): sign the embedded Finder extension with its sandbox and app-group entitlements, as
+      # make-app.sh does. Xcode won't sign an app group ad hoc itself (it asks for a provisioning profile).
+      - name: Sign the Finder extension (ad hoc)
+        basedOnDependencyAnalysis: false
+        script: |
+          [ "${CODE_SIGNING_ALLOWED}" = "YES" ] && [ "${CODE_SIGN_IDENTITY}" = "-" ] || exit 0
+          appex="${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/DataSynxFinder.appex"
+          [ -d "$appex" ] || exit 0
+          sed "s/\$(DSX_APP_GROUP)/${DSX_APP_GROUP}/g" "${PROJECT_DIR}/FinderSync/DataSynxFinder.entitlements" > "${DERIVED_FILE_DIR}/finder.entitlements"
+          codesign --force --sign - --entitlements "${DERIVED_FILE_DIR}/finder.entitlements" "$appex"
+  DataSynxFinder:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: FinderSync
+        excludes:
+          - "Tests/**"
+          - "test.sh"
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_NAME: DataSynxFinder
+        PRODUCT_MODULE_NAME: DataSynxFinder
+        # Written for swiftc's default language mode when make-app.sh compiled it (F-8.9).
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: com.datasynx.app.finder
+        INFOPLIST_FILE: FinderSync/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        # Signed with FinderSync/DataSynxFinder.entitlements by the app target's script (dev) or make-app.sh (release).
+        CODE_SIGNING_ALLOWED: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+schemes:
+  DataSynx:
+    build:
+      targets:
+        DataSynx: all
+      preActions:
+        # Running from Xcode: build the agent the app starts (DATASYNX_AGENT below). Incremental, so quick after the first time.
+        - name: Build the agent
+          settingsTarget: DataSynx
+          # A clean environment: Xcode's build settings (TARGETNAME, ARCHS…) would otherwise become MSBuild properties.
+          script: |
+            cd "${PROJECT_DIR}/../.."
+            env -i HOME="$HOME" USER="$USER" TMPDIR="$TMPDIR" PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/share/dotnet:$HOME/.dotnet:/usr/bin:/bin" \
+              dotnet build src/DataSynx.Agent -c Debug -o artifacts/dev-agent -nologo -v q > artifacts/dev-agent.log 2>&1 \
+              || echo "error: building the agent failed; see artifacts/dev-agent.log"
+    run:
+      config: Debug
+      environmentVariables:
+        DATASYNX_AGENT: $(PROJECT_DIR)/../../artifacts/dev-agent/DataSynx.Agent
+    archive:
+      config: Release

@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  UI["DataSynx.Desktop<br/>(Avalonia UI process)"] <-- "gRPC over Unix domain socket<br/>(macOS) / named pipe (Windows)" --> AG["DataSynx.Agent<br/>(headless sync process)"]
+  UI["DataSynx.app (SwiftUI, macOS, D-66)<br/>DataSynx.Desktop (Avalonia, Linux/Windows)"] <-- "gRPC over Unix domain socket<br/>(macOS, Linux) / named pipe (Windows)" --> AG["DataSynx.Agent<br/>(headless sync process)"]
   EXT["Finder Sync ext (Swift) /<br/>Explorer integration"] <-- "badges file / datasynx: links (D-64)" --> AG
 ```
 
@@ -56,7 +56,23 @@ flowchart LR
   - **Invites (`InviteCompleter`):** the owner's agent seals and completes an invite once its recipient has signed up.
 - **About 95% of the code is shared .NET.** Platform-specific code sits behind small interfaces: `IFileSystemWatcher`, `IFileIdentity`, `ISecretStore`, `IPowerAndNetworkState`, `ILoginItem`, `IShellIntegration`.
 
-## 2. UI scope (shared Avalonia app)
+- **As built (F-8.18, D-66), the native macOS app (`native/macos`):** SwiftUI, macOS 15 or later. It replaces the Avalonia app on macOS and talks to the same local API in the same way, so the agent didn't change. The only exception is that it now stops on SIGTERM.
+  - **`DataSynxKit`** (a Swift package) has two parts. `DataSynxAgentAPI` is the generated Swift for `datasynx.agent.v1`: `generate-protos.sh`, committed, with a `--check` in CI. `DataSynxKit` holds `AgentConnection` (grpc-swift 2 over `agent.sock`, the token re-read for every call, `:authority` sent as `localhost` like the Avalonia client), `AgentLauncher`, and screen models with no SwiftUI in them: `AppModel`, `StatusModel`, `OnboardingModel`, `SharingModel`, `ProblemsModel`, `HistoryModel`, `SecurityModel` and `SettingsModel`.
+  - **The app** is `DataSynx.xcodeproj`, made from `project.yml` by XcodeGen; both are committed. It has three parts:
+    - a `MenuBarExtra` panel;
+    - the main window: onboarding until syncing has started, then a sidebar with Overview, Sharing, Problems, History & Trash and Security, and segmented tabs in the toolbar inside each section;
+    - a `Settings` scene with General, Account, Devices, Sync and Network tabs, whose changes apply at once.
+  - **Links and login:** `datasynx:` links arrive through the app delegate, so they work with no window open. `--background` suppresses the window at login. The app sets `app_path` so the agent's LaunchAgent starts it.
+  - **The Finder extension** is a target in the same project.
+  - **Crash reports (F-8.14):** macOS's own crash reports for the app (`~/Library/Logs/DiagnosticReports/DataSynx-*.ips`) become reports in the agent's format, with type names and code locations only. That catches Swift traps too.
+  - **Running from Xcode:** the scheme builds the agent into `artifacts/dev-agent` and points `DATASYNX_AGENT` at it. `DATASYNX_DATA` points the app at a scratch agent instead of your own. Debug builds with `DATASYNX_SNAPSHOTS=<folder>` picture every screen as PNGs and then quit.
+  - **Tests (`native/macos/test.sh`):**
+    - model tests against a fake agent served on a real Unix socket, which checks the token as the agent does;
+    - wire tests against the real `datasynx-agent serve`;
+    - an end-to-end first run against `make server` (sign-up, recovery key, email from Mailpit, folder, sync, history, link, trash, settings), which runs when `DATASYNX_E2E_SERVER` is set;
+    - the badge rules and a Release build.
+
+## 2. UI scope (the native macOS app, and the Avalonia app on Linux and Windows)
 
 | Area | Features |
 |---|---|
@@ -72,7 +88,7 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 
 ## 3. macOS specifics
 
-- **Targets:** Apple Silicon and Intel (separate arm64/x64 builds, or a universal bundle). Minimum **macOS 14 Sonoma** (D-25), to be checked against .NET 10's support matrix in F-0.3.
+- **Targets:** Apple Silicon and Intel (separate arm64/x64 builds). Minimum **macOS 15 Sequoia** (D-66, which amends D-25's macOS 14).
 - **Sync folder:** `~/DataSynx` by default (user-movable). No Full Disk Access is needed.
 - **Keychain** stores the AMK, device private keys and refresh token, using `ThisDeviceOnly` accessibility.
 - **Finder Sync extension** (Swift, built with Xcode): status badges (synced / syncing / error / excluded) and a context menu (Share…, Copy link, View version history, Show in DataSynx, Exclude from sync). It talks to the agent over local IPC.
