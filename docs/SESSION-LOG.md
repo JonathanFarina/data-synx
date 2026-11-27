@@ -986,3 +986,9 @@ Newest entry at the bottom. Template:
   - **Local CI:** Linux 1,507 passed, macOS 1,509 passed.
   - **Release:** `release-local.sh 0.9.1` signed and notarised both DMGs (`artifacts/release/0.9.1`). A13 should use 0.9.1.
   - **For Jon:** the old agent from the replaced Avalonia app is still running, so it needs stopping once before the new app starts its own.
+
+### Session 48 (cont.): no Finder badges — keychain clash and the app-group container (2026-11-27)
+- **The key could not be unwrapped.** Session 48's scratch agents (`--data /tmp/...`) had overwritten the real agent's Keychain items, which were named by scope only. Fixed in 984b1f5: one secret scope per data folder (`SecretStores.ScopeFor`), with the default folder unchanged. Jon signed in again.
+- **No badges after that.** macOS 27 refused the agent the app group's container (TCC `kTCCServiceSystemPolicyAppDataDetailed`). Signed, entitled and notarised probes were refused too; only a provisioning profile would authorise the claim. D-67 in 68b2fb3: `badges.json` moves to `<data folder>/Finder/`, and the extension gets a read-only sandbox exception for that one folder. The app group is removed from the build. Badge write failures are now logged (5301, 5302).
+- **Checks (local, per Jon):** Linux CI in Docker, macOS `check.sh --full` + native tests + make-app/check-app, and `release-local.sh 0.9.2` (both DMGs notarised and stapled) all passed.
+- **Next:** Jon installs 0.9.2 and checks badges and the Finder menu (A13). F-8.12 stays unticked until then.
