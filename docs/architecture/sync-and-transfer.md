@@ -80,6 +80,7 @@ Both versions are kept. The incoming remote version takes the original name. The
   - **Local trash:** `.dsx-trash` at the top of the sync root, kept 7 days.
   - **Mass-delete guard (`MassDeleteGuard`):** the share rule applies from 50 files up, so deleting one of two files isn't a "mass" delete. Deletes this device carried to the server in the last 5 minutes count too, so a mass delete that reaches sync a few files at a time is still held as a whole. While running, a plan with remote deletes also waits for the folder to be quiet for 2 seconds and re-plans if it changed, so the guard sees a bulk deletion whole before any of it is sent (both found by the M1 run).
   - **Missing sync root:** an error, never a delete.
+  - **A local move cut short (Session 48):** swaps and cycles move through a temporary name in the root (`.dsx-move-<node>`), which the scanner ignores. If the agent stopped between the steps, the content stayed hidden there, its place read as deleted, and that delete synced everywhere (found by the crash test under load). Now, before its first scan, the engine puts each one back: where the state still has the node, or where the merge base has it, or beside that place as "name (recovered)" if it's taken. The round then plans the move again. Tested for both stopping points and a taken place.
 
 ### 1.8 Selective sync
 Users can exclude folders on a device. Excluded folders stay in the Remote tree but are never materialised locally. Local deletion of a folder because it was excluded is not a "delete".

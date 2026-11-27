@@ -130,6 +130,7 @@ public sealed partial class SyncEngine : IDisposable
     private readonly List<(DateTimeOffset At, long Files)> _recentDeletes = []; // remote deletes carried within the guard's window
     private LocalWatcher? _watcher; // while RunAsync runs
     private bool _sweepNeeded = true; // temporary downloads may be left over (from before a restart, or a failed download)
+    private bool _movesRecovered; // a two-step local move cut short before this engine started is put back once
     private DateTimeOffset _lastPurge = DateTimeOffset.MinValue;
     private readonly Stopwatch _rate = new();
     private long _uploadedBytes;
@@ -360,6 +361,12 @@ public sealed partial class SyncEngine : IDisposable
         _rate.Restart();
         Interlocked.Exchange(ref _uploadedBytes, 0);
         Interlocked.Exchange(ref _downloadedBytes, 0);
+        if (!_movesRecovered)
+        {
+            RecoverInterruptedMoves();
+            _movesRecovered = true;
+        }
+
         await ScanAsync(fullScan, cancellationToken).ConfigureAwait(false);
         if (_options.ReadOnly)
         {
@@ -779,6 +786,112 @@ public sealed partial class SyncEngine : IDisposable
     }
 
     /// <summary>
+    /// Before the first scan (G2.1): puts back what a two-step local move left under a temporary name
+    /// (<see cref="SyncPlanner.TempPrefix"/> + node, in the root) because the agent stopped between its steps. The scanner
+    /// ignores those names, so without this the content would stay hidden there and its place would read as deleted.
+    /// It goes back where the state says the node is (stopped before the move was recorded) or, if the move to the
+    /// temporary name was recorded, where the merge base has it; if that place is taken, beside it as
+    /// "name (recovered)". Nothing is deleted. The round that follows plans the move again.
+    /// </summary>
+    private void RecoverInterruptedMoves()
+    {
+        List<string> temps;
+        try
+        {
+            temps = [.. Directory.EnumerateFileSystemEntries(Os(string.Empty), SyncPlanner.TempPrefix + "*")];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            LogRecoveryFailed(_log, SyncPlanner.TempPrefix + "*", e);
+            return;
+        }
+
+        foreach (var full in temps)
+        {
+            var temp = LocalNames.Normalize(Path.GetFileName(full));
+            if (!Guid.TryParseExact(temp[SyncPlanner.TempPrefix.Length..], "N", out var node))
+            {
+                continue;
+            }
+
+            lock (_gate)
+            {
+                var target = Free(PlaceOf(node, temp));
+                try
+                {
+                    if (Directory.Exists(full))
+                    {
+                        Directory.Move(full, Os(target));
+                    }
+                    else
+                    {
+                        File.Move(full, Os(target));
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    LogRecoveryFailed(_log, temp, e);
+                    continue;
+                }
+
+                if (_state.GetLocal(temp) is not null)
+                {
+                    Relocate(temp, target, node); // the move to the temporary name was recorded: record the way back
+                }
+
+                LogMoveRecovered(_log, target);
+            }
+        }
+
+        // Where the node belongs: where the state still has it, else its place in the merge base, else the root.
+        string PlaceOf(Guid node, string temp)
+        {
+            if (_state.LocalByNode(node) is { } local && local.Path != temp)
+            {
+                return local.Path;
+            }
+
+            if (_state.GetSynced(node) is { Name: { Length: > 0 } name } synced)
+            {
+                var parent = synced.ParentId is not { } p || p == _rootId ? string.Empty : _state.LocalByNode(p)?.Path;
+                if (parent is not null)
+                {
+                    return LocalNames.Child(parent, name);
+                }
+            }
+
+            return "Recovered " + temp[SyncPlanner.TempPrefix.Length..][..8];
+        }
+
+        // That place if it's free (in an existing folder), else "name (recovered)" beside it (or in the root).
+        string Free(string path)
+        {
+            if (!ParentExists(path))
+            {
+                path = LocalNames.Child(string.Empty, path[(path.LastIndexOf('/') + 1)..]);
+            }
+
+            if (!Exists(path))
+            {
+                return path;
+            }
+
+            var parent = ParentOf(path);
+            var leaf = path[(path.LastIndexOf('/') + 1)..];
+            var dot = leaf.LastIndexOf('.');
+            var (stem, ext) = dot > 0 ? (leaf[..dot], leaf[dot..]) : (leaf, string.Empty);
+            for (var i = 1; ; i++)
+            {
+                var candidate = LocalNames.Child(parent, i == 1 ? $"{stem} (recovered){ext}" : $"{stem} (recovered {i}){ext}");
+                if (!Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// On a quiet round: the local trash's retention (hourly), and temporary downloads nothing is waiting for any more (after
     /// a restart or a download that didn't finish; an unfinished one resumes if its version is still wanted).
     /// </summary>
@@ -968,6 +1081,12 @@ public sealed partial class SyncEngine : IDisposable
 
     [LoggerMessage(EventId = 5007, Level = LogLevel.Warning, Message = "Couldn't tidy temporary downloads in {Folder}")]
     private static partial void LogTidyFailed(ILogger logger, string folder, Exception exception);
+
+    [LoggerMessage(EventId = 5008, Level = LogLevel.Warning, Message = "Put back {Path}: a local move was cut short before the agent stopped")]
+    private static partial void LogMoveRecovered(ILogger logger, string path);
+
+    [LoggerMessage(EventId = 5009, Level = LogLevel.Warning, Message = "Couldn't put back {Path} after a local move was cut short")]
+    private static partial void LogRecoveryFailed(ILogger logger, string path, Exception exception);
 
     [LoggerMessage(EventId = 5004, Level = LogLevel.Information, Message = "Commit refused ({Reason}); re-planning")]
     private static partial void LogCommitConflict(ILogger logger, ConflictReason reason);

@@ -701,14 +701,80 @@ public sealed partial class SignInTests
         Assert.DoesNotContain(Directory.GetFiles(one.Root, "*", SearchOption.AllDirectories), f => Path.GetFileName(f).StartsWith(".dsx-download-", StringComparison.Ordinal));
         Assert.DoesNotContain(Directory.GetFiles(two.Root, "*", SearchOption.AllDirectories), f => Path.GetFileName(f).StartsWith(".dsx-download-", StringComparison.Ordinal));
 
-        SyncEngine NewEngine(SyncDevice d)
+        SyncEngine NewEngine(SyncDevice d) => FreshEngine(d, a);
+    }
+
+    /// <summary>A new engine for <paramref name="d"/>, as an agent restart makes: only what's on disk and in its state.</summary>
+    private SyncEngine FreshEngine(SyncDevice d, TestAccount a)
+    {
+        var transfer = new TransferService.TransferServiceClient(GrpcChannel.ForAddress(_factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = d.Net, DisposeHttpClient = false }));
+        var tickets = new TicketExecutor(new HttpClient(d.Net, disposeHandler: false));
+        var uploads = new UploadPipeline(new GrpcTransferApi(transfer, () => d.Auth), tickets, new UploadOptions { PackBytes = 1024 * 1024, BatchBytes = 2 * 1024 * 1024 });
+        _disposables.Add(uploads);
+        return new SyncEngine(d.State, d.Gate, a.Keys.Keys, new GrpcNamespaceApi(d.Ns, () => d.Auth), uploads, new DownloadPipeline(new GrpcDownloadApi(d.Ns, transfer, () => d.Auth), tickets),
+            null, new SyncEngineOptions(d.Root, d.Name) { Settle = new SettleOptions { Window = TimeSpan.FromMilliseconds(150) } });
+    }
+
+    [Theory]
+    [InlineData(false, false)] // stopped after the move to the temporary name, before it was recorded
+    [InlineData(true, false)]  // stopped after it was recorded, before the move into place
+    [InlineData(false, true)]  // ... and meanwhile something else took the original place
+    public async Task A_local_move_cut_short_by_a_stop_is_put_back_and_nothing_is_lost(bool recorded, bool taken)
+    {
+        var a = await SyncAccountAsync($"sync-cutmove-{recorded}-{taken}@example.com".ToLowerInvariant());
+        await using var one = await DeviceAsync(a, "one");
+        await using var two = await DeviceAsync(a, "two");
+        one.Write("Plans/a.txt", "plan a");
+        one.Write("Plans/deep/b.txt", "plan b");
+        await ConvergeAsync(one, two);
+
+        // What a two-step move leaves when the agent stops between its steps (SyncPlanner.TempPrefix + node, in the root).
+        var plans = one.State.GetLocal("Plans")!;
+        var temp = DataSynx.Sync.Planning.SyncPlanner.TempPrefix + plans.NodeId!.Value.ToString("N");
+        Directory.Move(one.Os("Plans"), one.Os(temp));
+        if (recorded)
         {
-            var transfer = new TransferService.TransferServiceClient(GrpcChannel.ForAddress(_factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = d.Net, DisposeHttpClient = false }));
-            var tickets = new TicketExecutor(new HttpClient(d.Net, disposeHandler: false));
-            var uploads = new UploadPipeline(new GrpcTransferApi(transfer, () => d.Auth), tickets, new UploadOptions { PackBytes = 1024 * 1024, BatchBytes = 2 * 1024 * 1024 });
-            _disposables.Add(uploads);
-            return new SyncEngine(d.State, d.Gate, a.Keys.Keys, new GrpcNamespaceApi(d.Ns, () => d.Auth), uploads, new DownloadPipeline(new GrpcDownloadApi(d.Ns, transfer, () => d.Auth), tickets),
-                null, new SyncEngineOptions(d.Root, d.Name) { Settle = new SettleOptions { Window = TimeSpan.FromMilliseconds(150) } });
+            var moved = new List<LocalEntry>();
+            void Collect(string path)
+            {
+                moved.Add(one.State.GetLocal(path)!);
+                foreach (var child in one.State.LocalChildren(path))
+                {
+                    Collect(child.Path);
+                }
+            }
+
+            Collect("Plans");
+            using var tx = one.State.Begin();
+            tx.DeleteLocal("Plans", withDescendants: true);
+            foreach (var e in moved)
+            {
+                tx.UpsertLocal(e with { Path = temp + e.Path["Plans".Length..] });
+            }
+
+            tx.Commit();
+        }
+
+        if (taken)
+        {
+            one.Write("Plans/new.txt", "made meanwhile");
+        }
+
+        one.Restart(FreshEngine(one, a)); // the agent starts again with only what's on disk
+        await ConvergeAsync(one, two);
+        await ConvergeAsync(two, one);
+
+        Assert.False(Directory.Exists(one.Os(temp)), "the temporary name is gone");
+        var home = taken ? "Plans (recovered)" : "Plans";
+        foreach (var d in new[] { one, two })
+        {
+            Assert.Equal("plan a", d.Read($"{home}/a.txt"));
+            Assert.Equal("plan b", d.Read($"{home}/deep/b.txt"));
+        }
+
+        if (taken)
+        {
+            Assert.Equal("made meanwhile", two.Read("Plans/new.txt"));
         }
     }
 
