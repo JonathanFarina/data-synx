@@ -77,8 +77,10 @@ jobs:
           echo "DSX_APP_GROUP=$TEAM_ID.com.datasynx" >> "$GITHUB_ENV"
           echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 
-      - name: Test the Finder extension's badge rules
-        run: native/macos/FinderSync/test.sh
+      - name: The native app's checks (F-8.18)
+        run: |
+          brew install protobuf swift-protobuf protoc-gen-grpc-swift xcodegen
+          native/macos/test.sh
 
       - name: Build and sign the app
         run: |

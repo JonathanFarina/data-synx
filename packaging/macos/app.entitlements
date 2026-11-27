@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  The app, under the hardened runtime (F-8.12): .NET compiles code as it runs, so it needs JIT. Library validation stays
-  on: every library in the bundle is signed with the same identity. Not sandboxed (it starts the agent and opens folders).
+  The native app (F-8.18, D-66), under the hardened runtime (F-8.12) with no exceptions: Swift compiles ahead of time,
+  so unlike the .NET agent it needs no JIT, and library validation stays on. Not sandboxed (it starts the agent and opens
+  folders); not in the app group (only the agent and the Finder extension use it).
 -->
 <plist version="1.0">
-<dict>
-  <key>com.apple.security.cs.allow-jit</key>
-  <true/>
-  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-  <true/>
-</dict>
+<dict/>
 </plist>

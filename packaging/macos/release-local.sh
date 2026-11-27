@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# One command on a Mac (F-8.12): tests the Finder extension's rules, then builds, signs and notarises the Apple Silicon
+# One command on a Mac (F-8.12, F-8.19): runs the native app's checks, then builds, signs and notarises the Apple Silicon
 # and Intel DMGs, without GitHub Actions. Nothing is uploaded or published: the DMGs land in artifacts/release/<version>.
 #
 #   packaging/macos/release-local.sh <version>          e.g. 0.8.0
 #
 # Needs, once:
-#   - Xcode (or its command line tools) and the .NET 10 SDK;
+#   - Xcode 26 or later and the .NET 10 SDK;
+#   - brew install protobuf swift-protobuf protoc-gen-grpc-swift (the native app's checks; xcodegen optional);
 #   - the "Developer ID Application" certificate with its private key in the login keychain;
 #   - a notarytool profile called datasynx-notary, stored in the keychain from the App Store Connect API key:
 #       xcrun notarytool store-credentials datasynx-notary --key ~/Downloads/AuthKey_XXXXXXXXXX.p8 \
@@ -21,7 +22,8 @@ profile="${DSX_NOTARY_PROFILE:-datasynx-notary}"
 
 missing=()
 command -v dotnet > /dev/null || missing+=(".NET 10 SDK (https://dotnet.microsoft.com/download)")
-command -v swiftc > /dev/null || missing+=("Xcode command line tools (xcode-select --install)")
+xcodebuild -version > /dev/null 2>&1 || missing+=("Xcode 26 or later (from the App Store), then: sudo xcode-select -s /Applications/Xcode.app")
+command -v protoc-gen-grpc-swift-2 > /dev/null || missing+=("the Swift code generators: brew install protobuf swift-protobuf protoc-gen-grpc-swift")
 [[ ${#missing[@]} -eq 0 ]] || { printf 'Missing: %s\n' "${missing[@]}" >&2; exit 2; }
 
 identity="$(security find-identity -v -p codesigning | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"' || true)"
@@ -58,7 +60,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 
-"$root/native/macos/FinderSync/test.sh"
+"$root/native/macos/test.sh"
 for rid in osx-arm64 osx-x64; do
   echo "== $rid =="
   DSX_SIGN_IDENTITY="$identity" DSX_APP_GROUP="$team.com.datasynx" "$root/packaging/macos/make-app.sh" "$rid" "$version" "$work/$rid"

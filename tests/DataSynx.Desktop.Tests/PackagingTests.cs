@@ -3,7 +3,10 @@ using DataSynx.Desktop.ViewModels;
 
 namespace DataSynx.Desktop.Tests;
 
-/// <summary>The macOS bundle's Info.plist (F-8.8) agrees with the app (checked on every OS; the bundle itself is built and checked on macOS in CI).</summary>
+/// <summary>
+/// The macOS bundle (F-8.8, F-8.19): the native app's Info.plist, project and signing agree with the agent and the link
+/// scheme (checked on every OS; the bundle itself is built and checked on macOS in CI).
+/// </summary>
 public sealed class PackagingTests
 {
     // Up from the test's output folder (a CI build maps source paths to /_/, so the caller's file path won't do).
@@ -20,9 +23,11 @@ public sealed class PackagingTests
         throw new InvalidOperationException("The repository wasn't found above " + AppContext.BaseDirectory);
     }
 
+    private static string ProjectYml() => File.ReadAllText(Path.Combine(Repo(), "native", "macos", "project.yml"));
+
     private static Dictionary<string, XElement> Plist()
     {
-        var dict = XDocument.Load(Path.Combine(Repo(), "packaging", "macos", "Info.plist")).Root!.Element("dict")!;
+        var dict = XDocument.Load(Path.Combine(Repo(), "native", "macos", "App", "Info.plist")).Root!.Element("dict")!;
         var items = dict.Elements().ToList();
         var map = new Dictionary<string, XElement>();
         for (var i = 0; i < items.Count; i += 2)
@@ -38,13 +43,17 @@ public sealed class PackagingTests
     public void The_bundle_registers_the_apps_link_scheme_and_runs_the_app_from_the_menu_bar()
     {
         var plist = Plist();
-        Assert.Equal("datasynx", plist["CFBundleURLTypes"].Descendants("string").Last().Value);
+        var project = ProjectYml();
         Assert.Equal(AppLink.Scheme, plist["CFBundleURLTypes"].Descendants("string").Last().Value);
-        Assert.Equal(typeof(App).Assembly.GetName().Name, plist["CFBundleExecutable"].Value);
+        Assert.Contains("public static let scheme = \"datasynx\"", File.ReadAllText(Path.Combine(Repo(), "native", "macos", "DataSynxKit", "Sources", "DataSynxKit", "Support", "AppLink.swift")), StringComparison.Ordinal);
+        Assert.Equal("$(EXECUTABLE_NAME)", plist["CFBundleExecutable"].Value);
+        Assert.Contains("PRODUCT_NAME: DataSynx\n", project, StringComparison.Ordinal); // check-app.sh expects the executable "DataSynx"
         Assert.Equal("true", plist["LSUIElement"].Name.LocalName);
-        Assert.Equal("14.0", plist["LSMinimumSystemVersion"].Value); // D-25
-        Assert.Equal("com.datasynx.app", plist["CFBundleIdentifier"].Value);
-        Assert.Equal(["@VERSION@", "@BUILD@"], new[] { plist["CFBundleShortVersionString"].Value, plist["CFBundleVersion"].Value });
+        Assert.Equal("$(MACOSX_DEPLOYMENT_TARGET)", plist["LSMinimumSystemVersion"].Value);
+        Assert.Contains("macOS: \"15.0\"", project, StringComparison.Ordinal); // D-66
+        Assert.Contains("PRODUCT_BUNDLE_IDENTIFIER: com.datasynx.app\n", project, StringComparison.Ordinal);
+        Assert.Equal(["$(MARKETING_VERSION)", "$(CURRENT_PROJECT_VERSION)"], new[] { plist["CFBundleShortVersionString"].Value, plist["CFBundleVersion"].Value });
+        Assert.Contains("MARKETING_VERSION=\"$version\"", File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,7 +61,7 @@ public sealed class PackagingTests
     {
         var script = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
         Assert.Contains("\"$app/Contents/MacOS/datasynx-agent\"", script, StringComparison.Ordinal);
-        Assert.Contains("datasynx-agent", File.ReadAllText(Path.Combine(Repo(), "src", "DataSynx.Desktop", "Agent", "AgentConnection.cs")), StringComparison.Ordinal);
+        Assert.Contains("\"datasynx-agent\"", File.ReadAllText(Path.Combine(Repo(), "native", "macos", "DataSynxKit", "Sources", "DataSynxKit", "Agent", "AgentConnection.swift")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -61,35 +70,41 @@ public sealed class PackagingTests
         var plist = XDocument.Load(Path.Combine(Repo(), "native", "macos", "FinderSync", "Info.plist")).Root!.Element("dict")!.Elements().ToList();
         string Value(string key) => plist[plist.FindIndex(e => e.Name.LocalName == "key" && e.Value == key) + 1].Value;
         var script = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
+        var project = ProjectYml();
         Assert.Equal("com.apple.FinderSync", plist.Single(e => e.Name.LocalName == "dict").Elements().ElementAt(1).Value);
         Assert.Equal("DataSynxFinder.FinderSync", plist.Single(e => e.Name.LocalName == "dict").Elements().ElementAt(3).Value); // module.class
-        Assert.Contains("-module-name DataSynxFinder", script, StringComparison.Ordinal);
-        Assert.Contains("_NSExtensionMain", script, StringComparison.Ordinal);
+        Assert.Contains("PRODUCT_MODULE_NAME: DataSynxFinder", project, StringComparison.Ordinal);
+        Assert.Contains("type: app-extension", project, StringComparison.Ordinal);
         Assert.Equal("DataSynxFinder", Value("CFBundleExecutable"));
         Assert.Equal("XPC!", Value("CFBundlePackageType"));
-        Assert.Equal("@APP_GROUP@", Value("DataSynxAppGroup"));
+        Assert.Equal("$(DSX_APP_GROUP)", Value("DataSynxAppGroup"));
         Assert.StartsWith("com.datasynx.app.", Value("CFBundleIdentifier"), StringComparison.Ordinal); // inside the app's ID
         Assert.Contains("> \"$app/Contents/Resources/app-group\"", script, StringComparison.Ordinal); // what the agent reads
+        Assert.Contains("DSX_APP_GROUP=\"$group\"", script, StringComparison.Ordinal); // the same group in the plist and the entitlements
 
         var entitlements = File.ReadAllText(Path.Combine(Repo(), "native", "macos", "FinderSync", "DataSynxFinder.entitlements"));
         Assert.Contains("com.apple.security.app-sandbox", entitlements, StringComparison.Ordinal);
+        Assert.Contains("$(DSX_APP_GROUP)", entitlements, StringComparison.Ordinal);
         Assert.DoesNotContain("com.apple.security.network", entitlements, StringComparison.Ordinal);
         Assert.DoesNotContain("com.apple.security.files", entitlements, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Releases_run_under_the_hardened_runtime_with_only_what_dotnet_needs()
+    public void Releases_run_under_the_hardened_runtime_with_only_what_each_part_needs()
     {
-        foreach (var name in (string[])["app.entitlements", "agent.entitlements"])
+        var app = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "app.entitlements"));
+        var agent = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "agent.entitlements"));
+        Assert.DoesNotContain("<key>com.apple.security.cs.allow-jit</key>", app, StringComparison.Ordinal); // Swift needs no JIT (D-66)
+        Assert.Contains("<key>com.apple.security.cs.allow-jit</key>", agent, StringComparison.Ordinal); // .NET does
+        foreach (var text in new[] { app, agent })
         {
-            var text = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", name));
-            Assert.Contains("com.apple.security.cs.allow-jit", text, StringComparison.Ordinal);
             Assert.DoesNotContain("<key>com.apple.security.cs.disable-library-validation</key>", text, StringComparison.Ordinal);
             Assert.DoesNotContain("<key>com.apple.security.get-task-allow</key>", text, StringComparison.Ordinal); // not debuggable
         }
 
         var script = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
         Assert.Contains("--options runtime --timestamp", script, StringComparison.Ordinal);
+        Assert.Contains("CODE_SIGNING_ALLOWED=NO", script, StringComparison.Ordinal); // Xcode builds unsigned; the script signs
         Assert.DoesNotContain("--deep --sign", script, StringComparison.Ordinal); // each piece signed inside out instead
     }
 
