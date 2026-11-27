@@ -980,3 +980,9 @@ Newest entry at the bottom. Template:
 - **F-8.12:** `release-local.sh 0.9.0` signed, notarised and stapled both DMGs (`artifacts/release/0.9.0`). The first try failed only because the overloaded Mac took four minutes over a timestamp request. Nothing was published. What's left: Jon's Finder check (A13).
 - **Pushed** to `main` at the end of the session.
 - **Next:** A13 (Finder check), then F-8.12 can be ticked. Then F-8.13 (auto-update, which needs Q22), F-8.17 (Linux packages) or F-7.5 (the verify-email page).
+- **After the push: the new app showed "401 Bad gRPC response".**
+  - **Cause:** the agent was calling the server with an expired access token. Its refresh loop (F-5.14) stopped for good when the server answered `Unknown`, as the dev API did while its database timed out. It also refreshed late after the Mac slept, because macOS timers count only time awake.
+  - **Fix (bd4cb45):** any failure other than a refused refresh is retried with backoff, and the loop checks the wall clock at least every minute. New `AccessTokensTests`, mutation-checked 2 of 2.
+  - **Local CI:** Linux 1,507 passed, macOS 1,509 passed.
+  - **Release:** `release-local.sh 0.9.1` signed and notarised both DMGs (`artifacts/release/0.9.1`). A13 should use 0.9.1.
+  - **For Jon:** the old agent from the replaced Avalonia app is still running, so it needs stopping once before the new app starts its own.
