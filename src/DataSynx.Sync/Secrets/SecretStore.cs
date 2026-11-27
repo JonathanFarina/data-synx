@@ -56,6 +56,36 @@ public static partial class SecretStores
         throw new PlatformNotSupportedException("DataSynx keeps device secrets only in the macOS Keychain, Windows DPAPI or a Linux Secret Service keyring; this platform has none of them.");
     }
 
+    /// <summary>
+    /// The scope for an agent's secrets in its data folder (Session 48 fix). The Keychain (macOS) and the Secret Service
+    /// (Linux) are shared by every process of the user, so agents with different data folders on one computer (a test
+    /// or scratch agent beside the real one) wrote over each other's secrets. The default folder keeps
+    /// <paramref name="scope"/> unchanged, so existing installs find their secrets as before; any other folder gets
+    /// <c>scope-&lt;16 hex&gt;</c> from its full path. The hash only tells folders apart; it protects nothing.
+    /// </summary>
+    public static string ScopeFor(string scope, string dataDirectory, string defaultDataDirectory)
+    {
+        CheckName(scope);
+        ArgumentException.ThrowIfNullOrEmpty(dataDirectory);
+        ArgumentException.ThrowIfNullOrEmpty(defaultDataDirectory);
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
+        var standard = Path.TrimEndingDirectorySeparator(Path.GetFullPath(defaultDataDirectory));
+        if (string.Equals(folder, standard, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+        {
+            return scope;
+        }
+
+        // FNV-1a over the path's UTF-8 bytes: a stable name, not a security measure.
+        var hash = 14695981039346656037UL;
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes(folder))
+        {
+            hash = (hash ^ b) * 1099511628211UL;
+        }
+
+        var scoped = $"{scope}-{hash:x16}";
+        return scoped.Length <= 64 ? scoped : throw new ArgumentException("The scope is too long to add a folder to.", nameof(scope));
+    }
+
     /// <summary>Checks a secret's (or scope's) name: 1–64 of a–z, 0–9, '-' and '.', starting with a letter or digit.</summary>
     internal static void CheckName(string name)
     {

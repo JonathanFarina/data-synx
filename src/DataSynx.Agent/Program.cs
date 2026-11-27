@@ -35,7 +35,8 @@ internal static class AgentCli
         ISecretStore secrets;
         try
         {
-            secrets = SecretStores.ForCurrentPlatform(data, "agent");
+            // One scope per data folder: the shared Keychain / Secret Service mustn't mix two agents' secrets.
+            secrets = SecretStores.ForCurrentPlatform(data, SecretStores.ScopeFor("agent", data, DefaultDataDirectory()));
         }
         catch (PlatformNotSupportedException e)
         {
