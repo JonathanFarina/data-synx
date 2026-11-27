@@ -1,0 +1,142 @@
+import DataSynxAgentAPI
+import Foundation
+import GRPCCore
+import GRPCNIOTransportHTTP2Posix
+
+/// The generated client for the agent's local API, over the Unix socket.
+public typealias AgentClient = Datasynx_Agent_V1_AgentService.Client<HTTP2ClientTransport.Posix>
+
+/// Where this user's background agent keeps its files and listens (D-61): its data folder, holding `agent.sock` and the
+/// `agent-ipc-token` file. The app reads nothing else there except the `diagnostics` folder it writes crashes into.
+public struct AgentLocation: Sendable, Equatable {
+    public static let socketFileName = "agent.sock"
+    public static let tokenFileName = "agent-ipc-token"
+
+    public let dataDirectory: URL
+
+    public init(dataDirectory: URL) {
+        self.dataDirectory = dataDirectory
+    }
+
+    /// `~/Library/Application Support/DataSynx`: what `datasynx-agent` uses without `--data`.
+    public static func forCurrentUser() -> AgentLocation {
+        let support = FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Application Support/DataSynx", directoryHint: .isDirectory)
+        return AgentLocation(dataDirectory: support)
+    }
+
+    public var socketPath: String { dataDirectory.appending(path: Self.socketFileName).path(percentEncoded: false) }
+    public var tokenPath: String { dataDirectory.appending(path: Self.tokenFileName).path(percentEncoded: false) }
+
+    /// The token the running agent wrote, or nil if it isn't running. Read again for every call, so an agent restart
+    /// (which writes a new token) is picked up.
+    public func readToken() -> String? {
+        guard let data = FileManager.default.contents(atPath: tokenPath),
+              let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else { return nil }
+        return text
+    }
+}
+
+/// Adds the agent's token to every call (`x-dsx-agent-token`), read from the token file each time.
+struct AgentTokenInterceptor: ClientInterceptor {
+    static let header = "x-dsx-agent-token"
+    let location: AgentLocation
+
+    func intercept<Input: Sendable, Output: Sendable>(
+        request: StreamingClientRequest<Input>,
+        context: ClientContext,
+        next: (StreamingClientRequest<Input>, ClientContext) async throws -> StreamingClientResponse<Output>
+    ) async throws -> StreamingClientResponse<Output> {
+        var request = request
+        request.metadata.replaceOrAddString(location.readToken() ?? "", forKey: Self.header)
+        return try await next(request, context)
+    }
+}
+
+/// The app's line to the background agent (GUARDRAILS G3.5, D-61, D-66): gRPC over the agent's Unix socket. The app has
+/// no other way to the user's data.
+public final class AgentConnection: Sendable {
+    public let location: AgentLocation
+    public let client: AgentClient
+    private let grpc: GRPCClient<HTTP2ClientTransport.Posix>
+
+    public init(location: AgentLocation) throws {
+        self.location = location
+        let transport = try HTTP2ClientTransport.Posix(
+            target: .unixDomainSocket(path: location.socketPath),
+            transportSecurity: .plaintext,
+            config: .defaults { config in
+                // The agent is local: retry a missing socket quickly while it starts.
+                config.backoff = .init(initial: .milliseconds(250), max: .seconds(2), multiplier: 1.6, jitter: 0.2)
+            }
+        )
+        let grpc = GRPCClient(transport: transport, interceptors: [AgentTokenInterceptor(location: location)])
+        self.grpc = grpc
+        self.client = AgentClient(wrapping: grpc)
+        Task.detached { try? await grpc.runConnections() }
+    }
+
+    /// Whether the agent answers (within 5 seconds).
+    public func isRunning() async -> Bool {
+        guard location.readToken() != nil else { return false }
+        var options = CallOptions.defaults
+        options.timeout = .seconds(5)
+        do {
+            _ = try await client.getStatus(Datasynx_Agent_V1_GetStatusRequest(), options: options)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Stops the connection (calls in flight finish).
+    public func close() {
+        grpc.beginGracefulShutdown()
+    }
+
+    deinit {
+        grpc.beginGracefulShutdown()
+    }
+}
+
+/// Starts the background agent when it isn't running (it normally starts at login).
+public enum AgentLauncher {
+    /// The agent's executable: `DATASYNX_AGENT`, else `datasynx-agent` beside the app's executable.
+    public static func agentExecutable(environment: [String: String] = ProcessInfo.processInfo.environment,
+                                       bundle: Bundle = .main) -> URL? {
+        if let configured = environment["DATASYNX_AGENT"], !configured.isEmpty {
+            return URL(filePath: configured)
+        }
+        guard let folder = bundle.executableURL?.deletingLastPathComponent() else { return nil }
+        let agent = folder.appending(path: "datasynx-agent")
+        return FileManager.default.isExecutableFile(atPath: agent.path(percentEncoded: false)) ? agent : nil
+    }
+
+    /// Starts `datasynx-agent serve --data <folder>` if the agent doesn't answer, then waits up to `timeout` for it.
+    /// - Returns: whether it answers.
+    public static func ensureRunning(_ connection: AgentConnection,
+                                     executable: URL? = agentExecutable(),
+                                     timeout: Duration = .seconds(20)) async -> Bool {
+        if await connection.isRunning() { return true }
+        guard let executable else { return false }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = ["serve", "--data", connection.location.dataDirectory.path(percentEncoded: false)]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run() // runs on its own; it outlives the app
+        } catch {
+            return false
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(500))
+            if await connection.isRunning() { return true }
+        }
+        return false
+    }
+}
