@@ -18,11 +18,11 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 4 · Namespace, journal & transfer coordination | 10 | 10 |
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
-| 7 · Web (link viewer + admin console) | 4 | 4 |
-| 8 · Desktop apps | 15 | 5 |
+| 7 · Web (link viewer + admin console) | 5 | 4 |
+| 8 · Desktop apps | 18 | 5 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **100** (97 for v1.0) | **73** |
+| **Total** | **104** (101 for v1.0) | **73** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -420,6 +420,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Tests:** server tests, the viewer's browser test (a report carries only the link's ID), the console's browser test (a reported link taken down from the queue), and Node checks of the built pages. Mutation-checked: 14 of 14 caught.
   - **→ M2** (with Phase 6)
 
+- [ ] **F-7.5 Email verification page** · deps: F-7.1, F-3.2
+  - Found in Session 47: the verification email links to `<web>/verify-email#<token>`, but the web host has no such page, so the link gives a 404. Add the page: it reads the token from the fragment (never sent to the server in the URL), calls `VerifyEmail`, and says what happened (verified, expired, already used). The app's paste-the-link step keeps working.
+
 ## Phase 8 — Desktop apps (`DataSynx.Desktop` + native)
 
 - [x] **F-8.1 Avalonia app shell, IPC client, design system** · deps: F-5.12
@@ -492,11 +495,20 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Tests:** packaging tests check the entitlements (JIT, no library-validation or debugging exceptions), the signing flags, that a tag only makes a draft, and that no secret is echoed. The ad-hoc path still runs in CI's macOS job.
     - **On a Mac, without Actions (Session 46):** `packaging/macos/release-local.sh <version>` does the same on Jon's Mac. It uses the certificate in his login keychain and a notarytool keychain profile (`datasynx-notary`), and writes the DMGs to `artifacts/release/<version>`. It exists because GitHub refused to start Actions jobs: account billing.
   - With A3's Team ID: build with `DSX_APP_GROUP=<Team ID>.com.datasynx`, and check by hand on a Mac that the Finder extension (F-8.9) loads, shows badges in the sync folder and opens the app from its menu. That can't be automated before then.
-  - With A3's Team ID: build with `DSX_APP_GROUP=<Team ID>.com.datasynx`, and check by hand on a Mac that the Finder extension (F-8.9) loads, shows badges in the sync folder and opens the app from its menu. That can't be automated before then.
 - [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
   - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Deferred with the Windows client (D-53, D-61); needs A3's Windows signing identity.*
 - [ ] **F-8.17 Linux packages** · deps: F-8.15
   - Split from F-8.12 (Session 46). An AppImage and a tarball from the release workflow, with the desktop entry and icon (F-8.15). No signing identity needed.
+- [ ] **F-8.18 Native macOS app (SwiftUI)** · deps: F-8.1–F-8.9, F-8.14
+  - Added with D-66 (Session 48). The approved layout: a menu-bar popover; a main window with a sidebar (Overview, Sharing, Problems, History & Trash, Security) and segmented tabs inside sections; a tabbed Settings window (⌘,) whose changes apply at once. Onboarding in its own window: sign in (with two-step code or approval from another device), create an account (recovery key shown, then three words checked, then email confirmed), choose the folder, choose what to sync.
+  - Everything the Avalonia app does on macOS: every agent call it makes, `datasynx:` links (and links that arrive before setup is finished), starting the agent if it isn't running, `--background` at login, setting `app_path` for the login item, and app crash reports in the agent's format (F-8.14).
+  - **Code:** `native/macos/DataSynxKit` (a Swift package: the agent client over the Unix socket, plus screen models with no SwiftUI in them) and `native/macos/DataSynx.xcodeproj` (the SwiftUI app plus the Finder extension target), generated from `project.yml` by XcodeGen. Both are committed, so the project opens in Xcode directly.
+  - **Tests:** `swift test` covers the models against a fake agent over a real Unix socket (onboarding paths, status and its reconnects, every list and action, link routing, settings applied at once) and runs a wire test against the real `datasynx-agent serve`. `xcodebuild build` builds the app. Mutation-checked.
+- [ ] **F-8.19 macOS packaging builds the native app** · deps: F-8.18, F-8.12
+  - `make-app.sh` builds the Xcode project (unsigned) and adds the .NET agent, then signs inside out as before. `check-app.sh` checks the new executable (`DataSynx`), the macOS 15 minimum, the app group and the extension. `release.yml` and the CI macOS job run `generate-protos.sh --check`, `swift test` and the app build. `release-local.sh` and `make-dmg.sh` keep working unchanged in use.
+  - F-8.12's signed, notarised build is then made of the native app.
+- [ ] **F-8.20 Avalonia app restyled to the shared layout (Linux, Windows)** · deps: F-8.18
+  - Added with D-66. The same structure as the macOS app: a sidebar with the same sections and the same tabs inside them, a separate tabbed Settings window whose changes apply at once, and onboarding in its own window. Neutral styling that sits well on GNOME/KDE and Windows 11. The tray menu follows the macOS popover's contents. The headless view tests are updated to the new structure.
 - [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
 - [x] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
   - *Status (Session 44):* built and tested (ticked 2026-11-24 on batch run 45472896439, ce5aec1). D-63:

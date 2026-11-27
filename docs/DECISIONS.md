@@ -460,3 +460,16 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - **One DMG per architecture** (Apple Silicon, Intel) rather than a universal app: .NET publishes per runtime.
 - **The app group** is `<Team ID>.com.datasynx` in signed builds (D-64).
 
+
+### D-66 A native SwiftUI app on macOS; Avalonia for Linux and Windows; macOS 15 minimum
+**Decision (Jon, Session 48):** on macOS, the desktop app is a native SwiftUI app built from an Xcode project (`native/macos`), replacing the Avalonia app there. The Avalonia app (`DataSynx.Desktop`) stays for Linux and, later, Windows, restyled to the same layout. The native app needs **macOS 15 Sequoia or later**. Supersedes D-03 for macOS, and amends D-25's macOS 14 minimum.
+- **Why:** Jon found the Avalonia UI poor on the Mac, and asked for an intuitive, Mac-native app.
+- **Layout (Jon approved the clickable mockup, Session 48):**
+  - A menu-bar popover for quick status.
+  - A main window with a sidebar (Overview, Sharing, Problems, History & Trash, Security) and segmented tabs inside the sections that group lists (Sharing → Shared with Me / Shared by Me / Links; Problems → Conflicts / Can't Sync / Waiting for You; History → Version History / Deleted Files / Removed from This Mac; Security → Password & Recovery / New Devices / Contacts).
+  - A standard Settings window (⌘,) with General, Account, Devices, Sync and Network tabs. Changes apply at once, with no Save button.
+- **Same architecture (G3.5):** the app holds no sync logic and talks only to the agent's local API (`datasynx.agent.v1` over `agent.sock`, with the token from `agent-ipc-token`), as the Avalonia app does. The agent is unchanged.
+- **gRPC in Swift:** grpc-swift 2 with its NIO transport over the Unix socket, plus swift-protobuf (Apple, Apache-2.0, actively maintained). grpc-swift 2 needs macOS 15, which is why the minimum moved. Apple's security updates for macOS 14 ended in September 2026, and the supported releases are now 15, 26 and 27. The generated Swift code is committed; `native/macos/generate-protos.sh --check` in CI proves it matches the .proto.
+- **Testable core:** the agent client and the screen models are a Swift package, `DataSynxKit`, tested with `swift test`. Its tests use a fake agent served over a real Unix socket, plus a wire test against the real agent. The SwiftUI views stay thin.
+- **Packaging:** `make-app.sh` builds the Xcode project unsigned. It then adds the self-contained .NET agent and signs inside out with the same entitlements and identity as before (D-65), so `make-dmg.sh`, `release-local.sh` and `release.yml` work as they did. The Finder extension (D-64) becomes a target of the Xcode project.
+- **Rejected:** grpc-swift 1.x, which would keep macOS 14 but is in maintenance mode; hand-writing an HTTP/2 client; and keeping Avalonia on macOS with a new theme.
