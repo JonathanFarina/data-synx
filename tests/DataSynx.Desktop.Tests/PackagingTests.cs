@@ -92,6 +92,17 @@ public sealed class PackagingTests
     }
 
     [Fact]
+    public void Each_bundle_carries_only_its_own_architecture()
+    {
+        // The Apple Silicon DMG had Intel slices in universal libraries (libsodium, Swift's back-deployment library).
+        var make = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
+        var check = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "check-app.sh"));
+        Assert.Contains("lipo -thin \"$arch\"", make, StringComparison.Ordinal);
+        Assert.True(make.IndexOf("lipo -thin", StringComparison.Ordinal) < make.IndexOf("identity=", StringComparison.Ordinal), "Thin before signing.");
+        Assert.Contains("the bundle is $arch only", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Releases_run_under_the_hardened_runtime_with_only_what_each_part_needs()
     {
         var app = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "app.entitlements"));

@@ -40,6 +40,15 @@ cp -R "$stage/publish/." "$app/Contents/MacOS/"
 mv "$app/Contents/MacOS/DataSynx.Agent" "$app/Contents/MacOS/datasynx-agent"
 plutil -lint "$app/Contents/Info.plist"
 
+# One architecture per bundle: universal libraries (libsodium from NuGet, Swift's back-deployment libraries) keep only
+# this build's slice, so the Apple Silicon DMG carries no Intel code and the Intel one no ARM code. Before signing.
+while IFS= read -r -d '' file; do
+  archs="$(lipo -archs "$file" 2> /dev/null)" || continue   # not Mach-O
+  [[ "$archs" == "$arch" ]] && continue
+  [[ " $archs " == *" $arch "* ]] || { echo "$file has no $arch code ($archs)" >&2; exit 1; }
+  lipo -thin "$arch" "$file" -output "$file.thin" && mv "$file.thin" "$file"
+done < <(find "$app" -type f -print0)
+
 appex="$app/Contents/PlugIns/DataSynxFinder.appex"
 plutil -lint "$appex/Contents/Info.plist"
 # The entitlements each part is signed with.

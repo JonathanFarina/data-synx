@@ -36,6 +36,14 @@ else
   "$app/Contents/MacOS/datasynx-agent" --help > /dev/null
 fi
 
+# One architecture throughout (the main executable's): no other slices hidden in universal libraries.
+arch="$(lipo -archs "$app/Contents/MacOS/DataSynx")"
+[[ "$arch" == arm64 || "$arch" == x86_64 ]] || { echo "The app should be built for one architecture, not: $arch" >&2; exit 1; }
+while IFS= read -r -d '' file; do
+  archs="$(lipo -archs "$file" 2> /dev/null)" || continue
+  [[ "$archs" == "$arch" ]] || { echo "${file#"$app/"} has $archs; the bundle is $arch only" >&2; exit 1; }
+done < <(find "$app" -type f -print0)
+
 # The Finder extension (F-8.9): a Finder Sync extension, sandboxed, reading only the agent's Finder/ folder (D-67).
 appex="$app/Contents/PlugIns/DataSynxFinder.appex"
 xplist="$appex/Contents/Info.plist"
