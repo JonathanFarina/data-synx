@@ -50,8 +50,6 @@ public sealed partial class SharingViewModel : ViewModelBase
         _copier = copier;
     }
 
-    /// <summary>Raised when the user closes the page.</summary>
-    public event EventHandler? Closed;
 
     /// <summary>The clock (expiry dates).</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
@@ -160,7 +158,10 @@ public sealed partial class SharingViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(path);
         SharePath = Relative(path) ?? path;
+        ShareEmail = string.Empty;
         Tab = SharingTab.ByMe;
+        Error = string.Empty;
+        ShareDialogOpen = true;
     }
 
     /// <summary>Opens the page ready to link to <paramref name="path"/> (relative or full).</summary>
@@ -168,7 +169,36 @@ public sealed partial class SharingViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(path);
         LinkPath = Relative(path) ?? path;
+        LinkPassword = string.Empty;
+        NewLinkUrl = string.Empty;
         Tab = SharingTab.Links;
+        Error = string.Empty;
+        LinkDialogOpen = true;
+    }
+
+    /// <summary>The "Share folder" dialog is open.</summary>
+    [ObservableProperty]
+    public partial bool ShareDialogOpen { get; set; }
+
+    /// <summary>The "New link" dialog is open.</summary>
+    [ObservableProperty]
+    public partial bool LinkDialogOpen { get; set; }
+
+    /// <summary>Opens the "Share folder" dialog, empty.</summary>
+    [RelayCommand]
+    private void OpenShareDialog() => PrepareShare(string.Empty);
+
+    /// <summary>Opens the "New link" dialog, empty.</summary>
+    [RelayCommand]
+    private void OpenLinkDialog() => PrepareLink(string.Empty);
+
+    /// <summary>Closes whichever dialog is open.</summary>
+    [RelayCommand]
+    private void CloseDialog()
+    {
+        ShareDialogOpen = false;
+        LinkDialogOpen = false;
+        Error = string.Empty;
     }
 
     private async Task LoadSharesAsync()
@@ -275,6 +305,7 @@ public sealed partial class SharingViewModel : ViewModelBase
         }))
         {
             ShareEmail = string.Empty;
+            ShareDialogOpen = false;
         }
     }
 
@@ -459,9 +490,6 @@ public sealed partial class SharingViewModel : ViewModelBase
         _ => "expires " + DateTimeOffset.FromUnixTimeSeconds(unixSeconds).ToString("d MMM yyyy", CultureInfo.InvariantCulture),
     };
 
-    /// <summary>Back to the status.</summary>
-    [RelayCommand]
-    private void Close() => Closed?.Invoke(this, EventArgs.Empty);
 }
 
 /// <summary>A share this account received.</summary>

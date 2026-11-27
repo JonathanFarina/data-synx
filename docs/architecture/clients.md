@@ -72,6 +72,14 @@ flowchart LR
     - an end-to-end first run against `make server` (sign-up, recovery key, email from Mailpit, folder, sync, history, link, trash, settings), which runs when `DATASYNX_E2E_SERVER` is set;
     - the badge rules and a Release build.
 
+- **As built (F-8.20, D-66), the Avalonia app on Linux (and Windows, later)** has the macOS app's layout, to the approved Linux & Windows mockup:
+  - **Main window:** a sidebar (Overview, Sharing, Problems, History & trash, Security) with badges (`ShellViewModel`), and the selected section beside it. Each section has an underlined tab strip under its title. Problems and History & trash are two views over one `ProblemsViewModel`.
+  - **Dialogs:** Share folder, New link, Change password and New recovery key are centred dialogs over the section. A new recovery key can't be dismissed until the user confirms writing it down.
+  - **Settings** have their own window (`SettingsWindow`) with General, Account, Devices, Sync and Network tabs. Changes apply as they're made: switches and choices at once, text boxes when the user leaves them or presses Enter. Speed limits are in MB/s, as on the Mac. A change the agent refuses puts the controls back as the agent has them. Signing out asks twice.
+  - **Tray:** what the Mac panel shows, as a native menu, because the platforms' tray hosts only take menus. That is the status, the transfers, what needs the user (opening that section), recent files, Open folder, Pause or resume, Open DataSynx, Settings and Quit.
+  - **Look:** neutral styling in `Styles/Theme.axaml` (Inter, falling back to Segoe UI, Noto Sans or Cantarell; light and dark tokens). On Windows the app draws its title row, keeping the system caption buttons; Linux keeps the desktop's own title bar.
+  - **Tests:** the headless view tests drive the new structure. With `DATASYNX_SNAPSHOTS=<folder>`, `SnapshotTests` render every screen to PNG through Skia.
+
 ## 2. UI scope (the native macOS app, and the Avalonia app on Linux and Windows)
 
 | Area | Features |

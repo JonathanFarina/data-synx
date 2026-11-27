@@ -111,7 +111,18 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
 
     /// <summary>Where onboarding is.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Progress))]
     public partial OnboardingStep Step { get; set; }
+
+    /// <summary>How far along (0 to 4), for the progress dots: welcome, account, recovery key, folder, done.</summary>
+    public int Progress => Step switch
+    {
+        OnboardingStep.Welcome => 0,
+        OnboardingStep.SignIn or OnboardingStep.Mfa or OnboardingStep.WaitingApproval or OnboardingStep.SignUp => 1,
+        OnboardingStep.RecoveryKey or OnboardingStep.ConfirmRecoveryKey or OnboardingStep.VerifyEmail => 2,
+        OnboardingStep.Folder or OnboardingStep.Selection => 3,
+        _ => 4,
+    };
 
     /// <summary>The server's address.</summary>
     [ObservableProperty]

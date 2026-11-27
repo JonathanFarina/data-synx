@@ -27,11 +27,24 @@ public sealed partial class ProblemsViewModel : ViewModelBase
         _files = files;
     }
 
-    /// <summary>Raised when the user closes the page.</summary>
-    public event EventHandler? Closed;
 
     /// <summary>The clock ("2 hours ago").</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>Opens a folder in the file manager.</summary>
+    public Action<string> OpenPath { get; init; } = StatusViewModel.PlatformOpen;
+
+    /// <summary>Opens the folder holding <paramref name="relative"/> (a path in the sync folder).</summary>
+    internal void ShowInFolder(string relative)
+    {
+        if (SyncRoot.Length == 0)
+        {
+            return;
+        }
+
+        var full = System.IO.Path.Combine(SyncRoot, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        OpenPath(System.IO.Path.GetDirectoryName(full) ?? SyncRoot);
+    }
 
     /// <summary>The sync folder (to turn picked files into paths inside it).</summary>
     [ObservableProperty]
@@ -69,6 +82,7 @@ public sealed partial class ProblemsViewModel : ViewModelBase
     public partial string Done { get; set; } = string.Empty;
 
     /// <summary>Loads conflicts, "can't sync" items, the mass-delete question and both trashes.</summary>
+    [RelayCommand]
     public async Task LoadAsync()
     {
         await RunAsync(async () =>
@@ -78,6 +92,10 @@ public sealed partial class ProblemsViewModel : ViewModelBase
             MassDelete = status.State == SyncState.WaitingForConfirmation && status.MassDelete is { } m
                 ? $"{m.Files:N0} of your {m.Total:N0} files were deleted here at once. Delete them from your account (and every device) too?"
                 : string.Empty;
+            if (MassDeleteWaiting)
+            {
+                ProblemsTab = 2; // it's what needs the user most
+            }
             var now = Time.GetUtcNow();
             Conflicts.Clear();
             foreach (var c in (await _agent.ListConflictsAsync(new ListConflictsRequest())).Conflicts)
@@ -88,7 +106,7 @@ public sealed partial class ProblemsViewModel : ViewModelBase
             Unsyncable.Clear();
             foreach (var u in (await _agent.ListUnsyncableAsync(new ListUnsyncableRequest())).Items)
             {
-                Unsyncable.Add(new UnsyncableItem(u));
+                Unsyncable.Add(new UnsyncableItem(u, this));
             }
 
             await LoadTrashAsync(now);
@@ -148,15 +166,19 @@ public sealed partial class ProblemsViewModel : ViewModelBase
         await LoadVersionsAsync();
     }
 
-    /// <summary>The tab shown (0 problems, 1 version history, 2 deleted files).</summary>
+    /// <summary>Problems' tab shown (0 conflicts, 1 can't sync, 2 waiting for you).</summary>
     [ObservableProperty]
-    public partial int TabIndex { get; set; }
+    public partial int ProblemsTab { get; set; }
+
+    /// <summary>History &amp; trash's tab shown (0 version history, 1 deleted files, 2 removed from this computer).</summary>
+    [ObservableProperty]
+    public partial int HistoryTab { get; set; }
 
     /// <summary>Shows the history of <paramref name="path"/> (relative to the sync folder, or full), e.g. from Finder.</summary>
     public async Task ShowHistoryOfAsync(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        TabIndex = 1;
+        HistoryTab = 0;
         var relative = Path.IsPathRooted(path) ? Path.GetRelativePath(SyncRoot, path) : path;
         if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
         {
@@ -252,9 +274,6 @@ public sealed partial class ProblemsViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Back to the status.</summary>
-    [RelayCommand]
-    private void Close() => Closed?.Invoke(this, EventArgs.Empty);
 }
 
 /// <summary>Picks a file (the OS dialog in the app; a fixed answer in tests).</summary>
@@ -299,12 +318,21 @@ public sealed partial class ConflictItem
     /// <summary>Removes it from the list (the files stay).</summary>
     [RelayCommand]
     private Task DismissAsync() => _owner.DismissAsync(this);
+
+    /// <summary>Opens the folder this device's version is in.</summary>
+    [RelayCommand]
+    private void ShowInFolder() => _owner.ShowInFolder(CopyPath);
 }
 
 /// <summary>Something that can't sync here, explained.</summary>
 /// <param name="item">The agent's item.</param>
-public sealed class UnsyncableItem(Unsyncable item)
+/// <param name="owner">The page (to open its folder).</param>
+public sealed partial class UnsyncableItem(Unsyncable item, ProblemsViewModel owner)
 {
+    /// <summary>Opens the folder it's in.</summary>
+    [RelayCommand]
+    private void ShowInFolder() => owner.ShowInFolder(Path);
+
     /// <summary>Its path.</summary>
     public string Path { get; } = (item ?? throw new ArgumentNullException(nameof(item))).Path;
 

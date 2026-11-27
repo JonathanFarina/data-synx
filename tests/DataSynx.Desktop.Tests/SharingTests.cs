@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using DataSynx.Desktop.ViewModels;
 using DataSynx.Desktop.Views;
@@ -57,9 +58,8 @@ public sealed class SharingTests
     private static async Task<(Opened O, SharingViewModel Page)> OpenAsync(FakeAgent? agent = null)
     {
         var o = await StartAsync(agent);
-        await Headless.UntilAsync(() => o.Vm.Page is StatusViewModel, "the status");
-        await Click(Find<Button>(o.Window, "SharingButton"));
-        var page = Assert.IsType<SharingViewModel>(o.Vm.Page);
+        var shell = await Ui.Section(o.Window, o.Vm, AppSection.Sharing);
+        var page = shell.Sharing;
         await Headless.UntilAsync(() => !page.Busy && page.SyncRoot.Length > 0, "the page loaded");
         return (o, page);
     }
@@ -76,28 +76,11 @@ public sealed class SharingTests
         return agent;
     }
 
-    private static T Find<T>(Control root, string name) where T : Control
-    {
-        Headless.Pump();
-        root.UpdateLayout();
-        Headless.Pump();
-        return root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException($"No {typeof(T).Name} named {name}.");
-    }
+    private static T Find<T>(Control root, string name) where T : Control => Ui.Find<T>(root, name);
 
-    private static List<Button> Buttons(Control root, string items, string content) =>
-        [.. Find<ItemsControl>(root, items).GetVisualDescendants().OfType<Button>().Where(b => b.Content as string == content)];
+    private static List<Button> Buttons(Control root, string items, string content) => Ui.Buttons(root, items, content);
 
-    private static async Task Click(Button button)
-    {
-        Assert.True(button.IsEffectivelyVisible && button.IsEffectivelyEnabled, $"{button.Name ?? button.Content?.ToString()} can't be clicked.");
-        button.Command!.Execute(button.CommandParameter);
-        if (button.Command is CommunityToolkit.Mvvm.Input.IAsyncRelayCommand { ExecutionTask: { } running })
-        {
-            await running;
-        }
-
-        Headless.Pump();
-    }
+    private static Task Click(Button button) => Ui.Click(button);
 
     private static void Close(Opened o)
     {
@@ -139,8 +122,7 @@ public sealed class SharingTests
         Assert.StartsWith("Left.", page.Done, StringComparison.Ordinal);
         Assert.Equal(["Shared with me/Ana's plans"], page.SharedWithMe.Select(s => s.MountPath));
 
-        await Click(Find<Button>(o.Window, "CloseButton"));
-        Assert.IsType<StatusViewModel>(o.Vm.Page);
+        Assert.Equal(0, o.Vm.Shell!.SharingBadge); // no invitations left, nothing paused
         Close(o);
     });
 
@@ -153,8 +135,12 @@ public sealed class SharingTests
         Assert.Equal(["Projects"], page.SharedByMe.Select(s => s.Path)); // ended shares aren't listed
         Assert.Equal("ana@example.com · can edit · never expires", page.SharedByMe[0].Detail);
 
+        Assert.False(Ui.Shown(o.Window, "ShareDialog"));
+        await Click(Find<Button>(o.Window, "OpenShareDialog"));
+        Assert.True(Ui.Shown(o.Window, "ShareDialog"));
         await Click(Find<Button>(o.Window, "ShareButton"));
         Assert.Equal("Choose a folder and enter the address to share it with.", page.Error);
+        Assert.True(Ui.Shown(o.Window, "ShareDialog")); // it stays open to fix
 
         o.Pickers.Folder = "/somewhere/else";
         await Click(Find<Button>(o.Window, "ChooseShareFolder"));
@@ -164,14 +150,18 @@ public sealed class SharingTests
         Assert.Equal("Plans/2027", Find<TextBox>(o.Window, "SharePath").Text);
 
         Find<TextBox>(o.Window, "ShareEmail").Text = "ana@example.com";
-        Find<CheckBox>(o.Window, "ShareCanEdit").IsChecked = true;
+        Find<RadioButton>(o.Window, "ShareCanEdit").IsChecked = true;
         Find<ComboBox>(o.Window, "ShareExpiry").SelectedIndex = 2; // a week
         await Click(Find<Button>(o.Window, "ShareButton"));
         Assert.Contains($"ShareFolder Plans/2027 ana@example.com edit=True reshare=False expires={Now.AddDays(7).ToUnixTimeSeconds()}", o.Agent.Calls);
         Assert.Equal("Shared Plans/2027 with ana@example.com. Compare this safety number with them to be sure it's really them: 12345 67890 12345 67890", page.Done);
         Assert.Equal(string.Empty, page.ShareEmail);
+        Assert.False(Ui.Shown(o.Window, "ShareDialog")); // shared: closed
         Assert.Equal(["Plans/2027", "Projects"], page.SharedByMe.Select(s => s.Path));
 
+        await Click(Find<Button>(o.Window, "OpenShareDialog"));
+        Assert.Equal(string.Empty, Find<TextBox>(o.Window, "SharePath").Text); // a fresh dialog
+        Find<TextBox>(o.Window, "SharePath").Text = "Plans/2027";
         Find<TextBox>(o.Window, "ShareEmail").Text = "newcomer@example.com";
         await Click(Find<Button>(o.Window, "ShareButton"));
         Assert.StartsWith("newcomer@example.com doesn't have an account yet.", page.Done, StringComparison.Ordinal);
@@ -201,6 +191,8 @@ public sealed class SharingTests
         Assert.Equal("Made on another device: its address is only there.", page.Links[1].Problem);
         Assert.Single(Buttons(o.Window, "Links", "Copy link"), b => b.IsEffectivelyVisible);
 
+        await Click(Find<Button>(o.Window, "OpenLinkDialog"));
+        Assert.True(Ui.Shown(o.Window, "LinkDialog"));
         await Click(Find<Button>(o.Window, "CreateLink"));
         Assert.Equal("Choose a file or folder to link to.", page.Error);
         o.Pickers.File = Path.Combine(Root, "Docs", "report.pdf");
@@ -209,14 +201,14 @@ public sealed class SharingTests
         Find<TextBox>(o.Window, "LinkPassword").Text = "short";
         await Click(Find<Button>(o.Window, "CreateLink"));
         Assert.Equal("Choose a password of at least 8 characters, or none.", page.Error);
-        Assert.False(Find<Grid>(o.Window, "NewLink").IsEffectivelyVisible);
+        Assert.False(Find<StackPanel>(o.Window, "NewLink").IsEffectivelyVisible);
 
         Find<TextBox>(o.Window, "LinkPassword").Text = "open sesame";
         Find<CheckBox>(o.Window, "LinkDownloadOnly").IsChecked = true;
         Find<ComboBox>(o.Window, "LinkExpiry").SelectedIndex = 3; // 30 days
         await Click(Find<Button>(o.Window, "CreateLink"));
         Assert.Contains($"CreateLink Docs/report.pdf password=True expires={Now.AddDays(30).ToUnixTimeSeconds()} downloadOnly=True", o.Agent.Calls);
-        Assert.True(Find<Grid>(o.Window, "NewLink").IsEffectivelyVisible);
+        Assert.True(Find<StackPanel>(o.Window, "NewLink").IsEffectivelyVisible);
         var url = Find<SelectableTextBlock>(o.Window, "NewLinkUrl").Text;
         Assert.StartsWith("https://datasynx.test/l/", url, StringComparison.Ordinal);
         Assert.Equal(string.Empty, page.LinkPassword);
@@ -226,6 +218,9 @@ public sealed class SharingTests
         await Click(Find<Button>(o.Window, "CopyNewLink"));
         Assert.Equal([url!], o.Pickers.Copied);
         Assert.Equal("Link copied.", page.Done);
+        Assert.Equal("Done", Find<Button>(o.Window, "CancelLink").Content);
+        await Click(Find<Button>(o.Window, "CancelLink"));
+        Assert.False(Ui.Shown(o.Window, "LinkDialog"));
 
         await Click(Buttons(o.Window, "Links", "Allow previews")[0]);
         Assert.Contains($"UpdateLink link-4 expires={Now.AddDays(30).ToUnixTimeSeconds()} downloadOnly=False", o.Agent.Calls);
@@ -270,24 +265,31 @@ public sealed class SharingTests
         Assert.True(await o.Vm.OpenLinkAsync("datasynx://share?path=Projects"));
         await Headless.UntilAsync(() => o.Vm.Page is OnboardingViewModel { Step: OnboardingStep.Selection }, "the first selective sync");
         await Click(Find<Button>(o.Window, "StartSyncButton"));
-        await Headless.UntilAsync(() => o.Vm.Page is SharingViewModel, "the link, after setup");
+        await Headless.UntilAsync(() => o.Vm.Page is ShellViewModel, "the sections, after setup");
         await o.Vm.PendingLinkHandled;
-        var sharing = (SharingViewModel)o.Vm.Page!;
-        Assert.Equal((SharingTab.ByMe, "Projects"), (sharing.Tab, sharing.SharePath));
+        var shell = o.Vm.Shell!;
+        var sharing = shell.Sharing;
+        Assert.Equal(AppSection.Sharing, shell.Section);
+        Assert.Equal((SharingTab.ByMe, "Projects", true), (sharing.Tab, sharing.SharePath, sharing.ShareDialogOpen));
+        Assert.True(Ui.Shown(o.Window, "ShareDialog"));
+        sharing.CloseDialogCommand.Execute(null);
 
         // While running: each opens its page (full paths inside the folder are made relative).
         Assert.True(await o.Vm.OpenLinkAsync("datasynx://link?path=" + Uri.EscapeDataString(Path.Combine(Root, "Docs", "a.pdf"))));
-        Assert.Same(sharing, o.Vm.Page);
-        Assert.Equal((SharingTab.Links, "Docs/a.pdf"), (sharing.Tab, sharing.LinkPath));
-        Assert.Equal("Links", ((TabItem)Find<TabControl>(o.Window, "Tabs").SelectedItem!).Header);
+        Assert.Equal(AppSection.Sharing, shell.Section);
+        Assert.Equal((SharingTab.Links, "Docs/a.pdf", true), (sharing.Tab, sharing.LinkPath, sharing.LinkDialogOpen));
+        Assert.Equal("Links", ((TabStripItem)Find<TabStrip>(o.Window, "Tabs").SelectedItem!).Content);
+        sharing.CloseDialogCommand.Execute(null);
         Assert.True(await o.Vm.OpenLinkAsync("datasynx://shares"));
         Assert.Equal(SharingTab.WithMe, sharing.Tab);
 
         o.Agent.VersionsByPath["Docs/a.txt"] = [new FileVersion { VersionId = ByteString.CopyFromUtf8("v1"), Size = 10, CreatedUnixSeconds = Now.AddHours(-1).ToUnixTimeSeconds(), Current = true, ByMe = true }];
         Assert.True(await o.Vm.OpenLinkAsync("datasynx://history?path=Docs/a.txt"));
-        var problems = Assert.IsType<ProblemsViewModel>(o.Vm.Page);
+        var problems = shell.Problems;
+        Assert.Equal(AppSection.History, shell.Section);
         await Headless.UntilAsync(() => problems.Versions.Count == 1, "the file's history");
-        Assert.Equal((1, "Docs/a.txt"), (problems.TabIndex, problems.HistoryPath));
+        Assert.Equal((0, "Docs/a.txt"), (problems.HistoryTab, problems.HistoryPath));
+        Assert.True(Ui.Shown(o.Window, "VersionsTab"));
 
         Assert.True(await o.Vm.OpenLinkAsync("https://web.example.com/l/0195f0a2-0000-7000-8000-000000000001#AAAA"));
         Assert.Equal(["https://web.example.com/l/0195f0a2-0000-7000-8000-000000000001#AAAA"], o.OpenedPaths);
@@ -296,14 +298,17 @@ public sealed class SharingTests
     });
 
     [Fact]
-    public Task The_tray_opens_sharing() => Headless.RunAsync(async () =>
+    public Task The_tray_says_what_needs_the_user_and_opens_it() => Headless.RunAsync(async () =>
     {
-        var o = await StartAsync();
-        await Headless.UntilAsync(() => o.Vm.Page is StatusViewModel, "the status");
+        var o = await StartAsync(WithShares());
+        await Headless.UntilAsync(() => o.Vm.Page is ShellViewModel, "the sections");
+        await o.Vm.Badges;
         var shown = 0;
         using var tray = new TrayMenu(o.Vm, () => shown++, () => { });
-        tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Sharing…").Command!.Execute(null);
-        await Headless.UntilAsync(() => o.Vm.Page is SharingViewModel, "sharing from the tray");
+        Assert.Equal(2, o.Vm.Shell!.SharingBadge); // two invitations; the accepted share isn't paused
+        var item = tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "2 invitations need you…");
+        item.Command!.Execute(null);
+        await Headless.UntilAsync(() => o.Vm.Shell.Section == AppSection.Sharing, "sharing from the tray");
         Assert.Equal(1, shown);
         Close(o);
     });

@@ -39,42 +39,16 @@ public sealed class SecurityTests
         window.DataContext = vm;
         window.Show();
         await vm.StartAsync();
-        await Headless.UntilAsync(() => vm.Page is StatusViewModel, "the status");
-        await Click(Find<Button>(window, "SecurityButton"));
-        var page = Assert.IsType<SecurityViewModel>(vm.Page);
+        var page = (await Ui.Section(window, vm, AppSection.Security)).Security;
         await Headless.UntilAsync(() => page.Contacts.Count == 2, "the page loaded");
         return (window, vm, agent, page);
     }
 
-    private static T Find<T>(Control root, string name) where T : Control
-    {
-        Headless.Pump();
-        root.UpdateLayout();
-        Headless.Pump();
-        return root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException($"No {typeof(T).Name} named {name}.");
-    }
+    private static T Find<T>(Control root, string name) where T : Control => Ui.Find<T>(root, name);
 
-    private static List<Button> Buttons(Control root, string items, string content) =>
-        [.. Find<ItemsControl>(root, items).GetVisualDescendants().OfType<Button>().Where(b => b.Content as string == content)];
+    private static List<Button> Buttons(Control root, string items, string content) => Ui.Buttons(root, items, content);
 
-    private static void Tab(Window window, string header)
-    {
-        var tabs = Find<TabControl>(window, "Tabs");
-        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => (string?)t.Header == header);
-        Headless.Pump();
-    }
-
-    private static async Task Click(Button button)
-    {
-        Assert.True(button.IsEffectivelyVisible && button.IsEffectivelyEnabled, $"{button.Name ?? button.Content?.ToString()} can't be clicked.");
-        button.Command!.Execute(button.CommandParameter);
-        if (button.Command is CommunityToolkit.Mvvm.Input.IAsyncRelayCommand { ExecutionTask: { } running })
-        {
-            await running;
-        }
-
-        Headless.Pump();
-    }
+    private static Task Click(Button button) => Ui.Click(button);
 
     [Fact]
     public Task The_account_shows_its_two_step_state_and_recent_events() => Headless.RunAsync(async () =>
@@ -84,8 +58,8 @@ public sealed class SecurityTests
         Assert.Equal("Two-step verification is on (8 backup codes left).", page.Mfa);
         Assert.Equal(["Signed in", "Password changed"], page.Events.Select(e => e.Description));
         Assert.Equal(["Jon's Mac · 203.0.113.0/24 · 2 hours ago", "3 days ago"], page.Events.Select(e => e.Detail));
-        await Click(Find<Button>(window, "CloseButton"));
-        Assert.IsType<StatusViewModel>(vm.Page);
+        Assert.Equal(2, vm.Shell!.SecurityBadge); // two devices waiting
+        Assert.True(Ui.Shown(window, "AccountTab"));
         window.Close();
         vm.Dispose();
     });
@@ -94,6 +68,9 @@ public sealed class SecurityTests
     public Task The_password_is_changed_only_with_the_current_one_and_matching_new_ones() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, page) = await OpenAsync();
+        Assert.False(Ui.Shown(window, "PasswordDialog"));
+        await Click(Find<Button>(window, "OpenPasswordDialog"));
+        Assert.True(Ui.Shown(window, "PasswordDialog"));
         Find<TextBox>(window, "CurrentPassword").Text = "a good long password";
         Find<TextBox>(window, "NewPassword").Text = "an even better password";
         Find<TextBox>(window, "NewPasswordAgain").Text = "an even better passwork";
@@ -113,6 +90,7 @@ public sealed class SecurityTests
         Assert.False(page.HasError);
         Assert.StartsWith("Password changed. Your other devices were signed out", page.Done, StringComparison.Ordinal);
         Assert.Equal(string.Empty, page.CurrentPassword + page.NewPassword + page.NewPasswordAgain);
+        Assert.False(Ui.Shown(window, "PasswordDialog")); // changed: closed
         window.Close();
         vm.Dispose();
     });
@@ -121,21 +99,25 @@ public sealed class SecurityTests
     public Task A_new_recovery_key_is_shown_once_until_written_down() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, page) = await OpenAsync();
-        Assert.False(Find<Border>(window, "NewRecoveryKeyCard").IsEffectivelyVisible);
-        Find<TextBox>(window, "CurrentPassword").Text = "nope";
+        await Click(Find<Button>(window, "OpenRecoveryDialog"));
+        Assert.True(Ui.Shown(window, "RecoveryDialog"));
+        Assert.False(Ui.Shown(window, "NewRecoveryKeyCard"));
+        Find<TextBox>(window, "RecoveryPassword").Text = "nope";
         await Click(Find<Button>(window, "ReplaceRecoveryKey"));
         Assert.Equal("Your current password isn't right.", page.Error);
         Assert.False(page.HasNewRecoveryKey);
 
-        Find<TextBox>(window, "CurrentPassword").Text = "a good long password";
+        Find<TextBox>(window, "RecoveryPassword").Text = "a good long password";
         await Click(Find<Button>(window, "ReplaceRecoveryKey"));
-        Assert.True(Find<Border>(window, "NewRecoveryKeyCard").IsEffectivelyVisible);
+        Assert.True(Ui.Shown(window, "NewRecoveryKeyCard"));
+        page.CloseDialogCommand.Execute(null); // can't be closed before it's written down
+        Assert.True(Ui.Shown(window, "RecoveryDialog"));
         Assert.Equal(agent.NewRecoveryKey, Find<SelectableTextBlock>(window, "NewRecoveryKey").Text);
         Assert.Equal(string.Empty, page.CurrentPassword);
         Assert.Contains("old one no longer works", page.Done, StringComparison.Ordinal);
 
         await Click(Find<Button>(window, "RecoveryKeyWritten"));
-        Assert.False(Find<Border>(window, "NewRecoveryKeyCard").IsEffectivelyVisible);
+        Assert.False(Ui.Shown(window, "RecoveryDialog"));
         Assert.Equal(string.Empty, page.NewRecoveryKey);
         window.Close();
         vm.Dispose();
@@ -145,8 +127,10 @@ public sealed class SecurityTests
     public Task A_waiting_device_shows_its_phrase_and_is_approved_or_refused() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, page) = await OpenAsync();
-        Tab(window, "New devices");
+        Ui.Tab(window, 1);
+        Assert.True(Ui.Shown(window, "RefreshApprovals"));
         Assert.Equal(["orbit maple seven lantern", "copper river nine falcon"], page.Approvals.Select(a => a.Phrase));
+        Assert.Equal(["orbit", "maple", "seven", "lantern"], page.Approvals[0].Words);
         Assert.Equal(["Linux · asked just now", "Mac · asked 3 minutes ago"], page.Approvals.Select(a => a.Detail));
 
         await Click(Buttons(window, "Approvals", "They match: approve")[0]);
@@ -170,7 +154,7 @@ public sealed class SecurityTests
     public Task Contacts_show_safety_numbers_and_are_marked_once_compared() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, page) = await OpenAsync();
-        Tab(window, "Contacts");
+        Ui.Tab(window, 2);
         Assert.Equal(["ana@example.com", "bo@example.com"], page.Contacts.Select(c => c.Email));
         Assert.Equal("12345 67890 12345 67890", page.Contacts[0].SafetyNumber);
         Assert.Single(Buttons(window, "Contacts", "They match"), b => b.IsEffectivelyVisible); // bo is already compared
@@ -184,15 +168,16 @@ public sealed class SecurityTests
     });
 
     [Fact]
-    public Task The_tray_opens_security() => Headless.RunAsync(async () =>
+    public Task The_tray_says_devices_are_waiting_and_opens_them() => Headless.RunAsync(async () =>
     {
-        var (window, vm, _, _) = await OpenAsync();
-        await Click(Find<Button>(window, "CloseButton"));
+        var (window, vm, _, page) = await OpenAsync();
+        await Ui.Section(window, vm, AppSection.Overview);
         var shown = 0;
         using var tray = new TrayMenu(vm, () => shown++, () => { });
-        var item = tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Security…");
+        var item = tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "2 devices waiting need you…");
         item.Command!.Execute(null);
-        await Headless.UntilAsync(() => vm.Page is SecurityViewModel, "security from the tray");
+        await Headless.UntilAsync(() => vm.Shell?.Section == AppSection.Security, "security from the tray");
+        Assert.Equal(1, page.Tab); // on the devices waiting
         Assert.Equal(1, shown);
         window.Close();
         vm.Dispose();

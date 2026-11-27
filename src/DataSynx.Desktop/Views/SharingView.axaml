@@ -4,164 +4,136 @@
              xmlns:v="using:DataSynx.Desktop.Views"
              x:Class="DataSynx.Desktop.Views.SharingView"
              x:DataType="vm:SharingViewModel">
-  <DockPanel Margin="{StaticResource DsxPagePadding}">
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-      <TextBlock Classes="title" Text="Sharing" />
-      <Button Name="CloseButton" Grid.Column="1" Classes="secondary" Content="Done" Command="{Binding CloseCommand}" />
-    </Grid>
-    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
-      <Border Classes="error" IsVisible="{Binding HasError}">
-        <TextBlock Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" />
+  <!-- Sharing (F-8.20): Shared with me (invitations first), Shared by me, Links; "Share folder" and "New link" dialogs. -->
+  <Grid>
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Classes="header">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Classes="title" Text="Sharing" VerticalAlignment="Center" />
+            <Button Name="OpenShareDialog" Grid.Column="1" Classes="primary" Content="Share folder…" Command="{Binding OpenShareDialogCommand}"
+                    IsVisible="{Binding TabIndex, Converter={x:Static v:Converters.Is}, ConverterParameter=1}" />
+            <Button Name="OpenLinkDialog" Grid.Column="2" Classes="primary" Content="New link…" Command="{Binding OpenLinkDialogCommand}"
+                    IsVisible="{Binding TabIndex, Converter={x:Static v:Converters.Is}, ConverterParameter=2}" />
+          </Grid>
+          <TabStrip Name="Tabs" Classes="strip" SelectedIndex="{Binding TabIndex}">
+            <TabStripItem Content="Shared with me" />
+            <TabStripItem Content="Shared by me" />
+            <TabStripItem Content="Links" />
+          </TabStrip>
+        </StackPanel>
       </Border>
-      <SelectableTextBlock Name="DoneText" Classes="muted" Text="{Binding Done}" TextWrapping="Wrap" IsVisible="{Binding Done, Converter={x:Static v:Converters.NotEmpty}}" />
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
-    </StackPanel>
-    <TabControl Name="Tabs" SelectedIndex="{Binding TabIndex}">
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="28,0,28,16">
+        <Border Classes="error" IsVisible="{Binding HasError}">
+          <TextBlock Name="ErrorText" Text="{Binding Error}" />
+        </Border>
+        <Border Classes="done" IsVisible="{Binding Done, Converter={x:Static v:Converters.NotEmpty}}">
+          <SelectableTextBlock Name="DoneText" Text="{Binding Done}" TextWrapping="Wrap" />
+        </Border>
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+      </StackPanel>
+      <ScrollViewer>
+        <Grid Margin="{StaticResource DsxPagePadding}">
 
-      <TabItem Header="Shared with me">
-        <ScrollViewer>
-          <StackPanel Spacing="8" Margin="0,12,0,0">
-            <TextBlock Classes="label" Text="Invitations" />
-            <TextBlock Classes="muted small" Text="No invitations." IsVisible="{Binding !Invitations.Count}" />
+          <StackPanel Name="WithMeTab" Spacing="6" IsVisible="{Binding TabIndex, Converter={x:Static v:Converters.Is}, ConverterParameter=0}">
+            <TextBlock Classes="label" Text="Invitations" IsVisible="{Binding !!Invitations.Count}" />
             <ItemsControl Name="Invitations" ItemsSource="{Binding Invitations}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ReceivedShareItem">
-                  <Border Classes="card" Margin="0,4">
-                    <StackPanel Spacing="6">
-                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                  <Border Classes="card invite" Margin="0,0,0,8" Padding="18,14">
+                    <StackPanel Spacing="8">
+                      <TextBlock Classes="strong" Text="{Binding Title}" />
+                      <TextBlock Classes="muted small" Text="{Binding Detail}" />
                       <Border Classes="error" IsVisible="{Binding KeysChanged}">
                         <StackPanel Spacing="6">
-                          <TextBlock TextWrapping="Wrap" Text="Their keys changed since this computer last saw them. Compare this safety number with them (in person or on a call) before you trust the new keys." />
-                          <SelectableTextBlock Text="{Binding SafetyNumber}" FontFamily="monospace" />
+                          <TextBlock Text="Their keys changed since this computer last saw them. Compare this safety number with them (in person or on a call) before you trust the new keys." />
+                          <SelectableTextBlock Classes="mono" Text="{Binding SafetyNumber}" />
                           <Button Classes="secondary" Content="They match: trust the new keys" Command="{Binding TrustKeysCommand}" />
                         </StackPanel>
                       </Border>
                       <StackPanel Spacing="2" IsVisible="{Binding !KeysChanged}">
                         <TextBlock Classes="muted small" Text="Safety number (compare it with theirs):" />
-                        <SelectableTextBlock Text="{Binding SafetyNumber}" FontFamily="monospace" />
+                        <SelectableTextBlock Classes="mono" Text="{Binding SafetyNumber}" />
                       </StackPanel>
-                      <TextBox Text="{Binding AcceptName}" PlaceholderText="Name in Shared with me (optional)" />
-                      <WrapPanel ItemSpacing="8">
-                        <Button Classes="primary" Content="Accept" Command="{Binding AcceptCommand}" IsEnabled="{Binding !KeysChanged}" />
-                        <Button Classes="secondary" Content="Decline" Command="{Binding DeclineCommand}" />
-                      </WrapPanel>
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBox Text="{Binding AcceptName}" PlaceholderText="Name in Shared with me (optional)" MaxWidth="300" HorizontalAlignment="Left" />
+                        <Button Grid.Column="1" Classes="secondary" Content="Decline" Command="{Binding DeclineCommand}" Margin="8,0" />
+                        <Button Grid.Column="2" Classes="primary" Content="Accept" Command="{Binding AcceptCommand}" IsEnabled="{Binding !KeysChanged}" />
+                      </Grid>
                     </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Classes="label" Text="Shared with me" Margin="0,8,0,0" />
-            <TextBlock Classes="muted small" Text="Nothing yet." IsVisible="{Binding !SharedWithMe.Count}" />
+            <TextBlock Classes="label" Text="Shared with me" />
+            <TextBlock Classes="muted" Text="Nothing is shared with you yet." IsVisible="{Binding !SharedWithMe.Count}" />
             <ItemsControl Name="SharedWithMe" ItemsSource="{Binding SharedWithMe}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ReceivedShareItem">
-                  <Border Classes="card" Margin="0,4">
+                  <Border Classes="card" Margin="0,0,0,8">
                     <StackPanel Spacing="6">
-                      <TextBlock Text="{Binding MountPath}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Classes="muted small" Text="{Binding Title}" TextWrapping="Wrap" />
-                      <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel Spacing="2">
+                          <TextBlock Classes="strong" Text="{Binding MountPath}" />
+                          <TextBlock Classes="muted small" Text="{Binding Title}" />
+                          <TextBlock Classes="muted small" Text="{Binding Detail}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="secondary" Content="Open" Command="{Binding OpenCommand}" VerticalAlignment="Top" Margin="8,0" />
+                        <Button Grid.Column="2" Classes="secondary" Content="Leave" Command="{Binding LeaveCommand}" VerticalAlignment="Top" />
+                      </Grid>
                       <Border Classes="error" IsVisible="{Binding KeysChanged}">
                         <StackPanel Spacing="6">
-                          <TextBlock TextWrapping="Wrap" Text="Their keys changed. Syncing from them is paused until you compare this safety number with them." />
-                          <SelectableTextBlock Text="{Binding SafetyNumber}" FontFamily="monospace" />
+                          <TextBlock Text="Their keys changed. Syncing from them is paused until you compare this safety number with them." />
+                          <SelectableTextBlock Classes="mono" Text="{Binding SafetyNumber}" />
                           <Button Classes="secondary" Content="They match: trust the new keys" Command="{Binding TrustKeysCommand}" />
                         </StackPanel>
                       </Border>
-                      <WrapPanel ItemSpacing="8">
-                        <Button Classes="secondary" Content="Open" Command="{Binding OpenCommand}" />
-                        <Button Classes="secondary" Content="Leave" Command="{Binding LeaveCommand}" />
-                      </WrapPanel>
                     </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </ScrollViewer>
-      </TabItem>
 
-      <TabItem Header="Shared by me">
-        <ScrollViewer>
-          <StackPanel Spacing="8" Margin="0,12,0,0">
-            <Border Classes="card">
-              <StackPanel Spacing="6">
-                <TextBlock Classes="heading" Text="Share a folder" />
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBox Name="SharePath" Text="{Binding SharePath}" PlaceholderText="Projects/Plans" />
-                  <Button Name="ChooseShareFolder" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Choose…" Command="{Binding ChooseShareFolderCommand}" />
-                </Grid>
-                <TextBox Name="ShareEmail" Text="{Binding ShareEmail}" PlaceholderText="Their email address" />
-                <WrapPanel ItemSpacing="12">
-                  <CheckBox Name="ShareCanEdit" Content="Can edit" IsChecked="{Binding ShareCanEdit}" />
-                  <CheckBox Name="ShareCanReshare" Content="Can share it onward" IsChecked="{Binding ShareCanReshare}" />
-                  <ComboBox Name="ShareExpiry" ItemsSource="{x:Static vm:SharingViewModel.ExpiryChoices}" SelectedIndex="{Binding ShareExpiry}" />
-                </WrapPanel>
-                <TextBlock Classes="muted small" TextWrapping="Wrap" Text="It's encrypted to their keys on this computer. Without an account yet, they get an email invitation." />
-                <Button Name="ShareButton" Classes="primary" Content="Share" Command="{Binding ShareCommand}" />
-              </StackPanel>
-            </Border>
-            <TextBlock Classes="label" Text="Shared by me" Margin="0,8,0,0" />
-            <TextBlock Classes="muted small" Text="Nothing shared." IsVisible="{Binding !SharedByMe.Count}" />
+          <StackPanel Name="ByMeTab" Spacing="6" IsVisible="{Binding TabIndex, Converter={x:Static v:Converters.Is}, ConverterParameter=1}">
+            <TextBlock Classes="muted" Text="You haven't shared anything. Share a folder: it's encrypted to their keys on this computer." IsVisible="{Binding !SharedByMe.Count}" />
             <ItemsControl Name="SharedByMe" ItemsSource="{Binding SharedByMe}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:OwnedShareItem">
-                  <Border Classes="card" Margin="0,4">
+                  <Border Classes="card" Margin="0,0,0,8">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                        <TextBlock Classes="strong" Text="{Binding Path}" />
+                        <TextBlock Classes="muted small" Text="{Binding Detail}" />
                       </StackPanel>
-                      <Button Grid.Column="1" Classes="secondary" Content="Stop sharing" Command="{Binding RevokeCommand}" VerticalAlignment="Top" />
+                      <Button Grid.Column="1" Classes="danger" Content="Stop sharing" Command="{Binding RevokeCommand}" VerticalAlignment="Top" />
                     </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </ScrollViewer>
-      </TabItem>
 
-      <TabItem Header="Links">
-        <ScrollViewer>
-          <StackPanel Spacing="8" Margin="0,12,0,0">
-            <Border Classes="card">
-              <StackPanel Spacing="6">
-                <TextBlock Classes="heading" Text="Make a link" />
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                  <TextBox Name="LinkPath" Text="{Binding LinkPath}" PlaceholderText="Docs/report.pdf" />
-                  <Button Name="ChooseLinkFile" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="File…" Command="{Binding ChooseLinkFileCommand}" />
-                  <Button Name="ChooseLinkFolder" Grid.Column="2" Classes="secondary" Margin="8,0,0,0" Content="Folder…" Command="{Binding ChooseLinkFolderCommand}" />
-                </Grid>
-                <TextBox Name="LinkPassword" Text="{Binding LinkPassword}" PasswordChar="•" PlaceholderText="Password (optional, at least 8 characters)" />
-                <WrapPanel ItemSpacing="12">
-                  <CheckBox Name="LinkDownloadOnly" Content="Download only (no preview)" IsChecked="{Binding LinkDownloadOnly}" />
-                  <ComboBox Name="LinkExpiry" ItemsSource="{x:Static vm:SharingViewModel.ExpiryChoices}" SelectedIndex="{Binding LinkExpiry}" />
-                </WrapPanel>
-                <TextBlock Classes="muted small" TextWrapping="Wrap" Text="The key is in the link itself: the server can't open what it points to. Anyone with the link (and the password, if it has one) can." />
-                <Button Name="CreateLink" Classes="primary" Content="Make link" Command="{Binding CreateLinkCommand}" />
-                <Grid Name="NewLink" ColumnDefinitions="*,Auto" IsVisible="{Binding HasNewLink}">
-                  <SelectableTextBlock Name="NewLinkUrl" Text="{Binding NewLinkUrl}" FontFamily="monospace" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <Button Name="CopyNewLink" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Copy" Command="{Binding CopyNewLinkCommand}" />
-                </Grid>
-              </StackPanel>
-            </Border>
-            <TextBlock Classes="label" Text="Your links" Margin="0,8,0,0" />
-            <TextBlock Classes="muted small" Text="No links." IsVisible="{Binding !Links.Count}" />
+          <StackPanel Name="LinksTab" Spacing="6" IsVisible="{Binding TabIndex, Converter={x:Static v:Converters.Is}, ConverterParameter=2}">
+            <TextBlock Classes="muted" Text="No links. A link opens a file or folder in any browser; the key is in the link itself, so the server can't open what it points to." IsVisible="{Binding !Links.Count}" />
             <ItemsControl Name="Links" ItemsSource="{Binding Links}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:LinkItem">
-                  <Border Classes="card" Margin="0,4">
+                  <Border Classes="card" Margin="0,0,0,8">
                     <StackPanel Spacing="6">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
-                      <TextBlock Classes="muted small" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding HasProblem}" />
-                      <WrapPanel ItemSpacing="8">
-                        <Button Classes="secondary" Content="Copy link" Command="{Binding CopyCommand}" IsVisible="{Binding HasUrl}" />
-                        <Button Classes="secondary" Content="{Binding DownloadOnlyToggle}" Command="{Binding ToggleDownloadOnlyCommand}" />
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2">
+                          <TextBlock Classes="strong" Text="{Binding Name}" />
+                          <TextBlock Classes="muted small" Text="{Binding Detail}" />
+                          <TextBlock Classes="small" Foreground="{DynamicResource DsxAttention}" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding HasProblem}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="secondary" Content="Copy link" Command="{Binding CopyCommand}" IsVisible="{Binding HasUrl}" VerticalAlignment="Top" />
+                      </Grid>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Classes="secondary" Content="Who opened it" Command="{Binding ShowAccessesCommand}" />
-                        <Button Classes="secondary" Content="Revoke" Command="{Binding RevokeCommand}" />
-                      </WrapPanel>
+                        <Button Classes="secondary" Content="{Binding DownloadOnlyToggle}" Command="{Binding ToggleDownloadOnlyCommand}" />
+                        <Button Classes="danger" Content="Revoke" Command="{Binding RevokeCommand}" />
+                      </StackPanel>
                       <ItemsControl ItemsSource="{Binding Accesses}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="x:String">
@@ -175,8 +147,101 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-    </TabControl>
-  </DockPanel>
+        </Grid>
+      </ScrollViewer>
+    </DockPanel>
+
+    <!-- Share folder -->
+    <Border Name="ShareDialog" Classes="scrim" IsVisible="{Binding ShareDialogOpen}">
+      <Border Classes="dialog">
+        <StackPanel>
+          <StackPanel Margin="22,20,22,18" Spacing="12">
+            <TextBlock Classes="heading" FontSize="18" Text="Share a folder" />
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="Folder" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBox Name="SharePath" Text="{Binding SharePath}" PlaceholderText="Projects/Plans" />
+                <Button Name="ChooseShareFolder" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Browse…" Command="{Binding ChooseShareFolderCommand}" />
+              </Grid>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="Their email address" />
+              <TextBox Name="ShareEmail" Text="{Binding ShareEmail}" PlaceholderText="name@example.com" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <TextBlock Classes="label" Text="They can" VerticalAlignment="Center" Margin="2,0,0,0" />
+              <RadioButton Name="ShareView" GroupName="role" Content="View" IsChecked="{Binding !ShareCanEdit}" />
+              <RadioButton Name="ShareCanEdit" GroupName="role" Content="Edit" IsChecked="{Binding ShareCanEdit}" />
+            </StackPanel>
+            <CheckBox Name="ShareCanReshare" Content="Let them share it with others" IsChecked="{Binding ShareCanReshare}" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="label" Text="Expires" VerticalAlignment="Center" Margin="2,0,0,0" />
+              <ComboBox Name="ShareExpiry" ItemsSource="{x:Static vm:SharingViewModel.ExpiryChoices}" SelectedIndex="{Binding ShareExpiry}" MinWidth="160" />
+            </StackPanel>
+            <Border Classes="note">
+              <TextBlock TextWrapping="Wrap" FontSize="13" Text="The folder's key is sealed to their keys on this computer. If they don't have an account yet, they get an email invitation." />
+            </Border>
+            <Border Classes="error" IsVisible="{Binding HasError}">
+              <TextBlock Text="{Binding Error}" />
+            </Border>
+          </StackPanel>
+          <Border Classes="dialogButtons">
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Name="CancelShare" Classes="secondary" Content="Cancel" Command="{Binding CloseDialogCommand}" IsCancel="True" />
+              <Button Name="ShareButton" Classes="primary" Content="Share" Command="{Binding ShareCommand}" IsDefault="True" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- New link -->
+    <Border Name="LinkDialog" Classes="scrim" IsVisible="{Binding LinkDialogOpen}">
+      <Border Classes="dialog">
+        <StackPanel>
+          <StackPanel Margin="22,20,22,18" Spacing="12">
+            <TextBlock Classes="heading" FontSize="18" Text="New link" />
+            <StackPanel Spacing="12" IsVisible="{Binding !HasNewLink}">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="label" Text="File or folder" />
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <TextBox Name="LinkPath" Text="{Binding LinkPath}" PlaceholderText="Docs/report.pdf" />
+                  <Button Name="ChooseLinkFile" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="File…" Command="{Binding ChooseLinkFileCommand}" />
+                  <Button Name="ChooseLinkFolder" Grid.Column="2" Classes="secondary" Margin="8,0,0,0" Content="Folder…" Command="{Binding ChooseLinkFolderCommand}" />
+                </Grid>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="label" Text="Expires" VerticalAlignment="Center" Margin="2,0,0,0" />
+                <ComboBox Name="LinkExpiry" ItemsSource="{x:Static vm:SharingViewModel.ExpiryChoices}" SelectedIndex="{Binding LinkExpiry}" MinWidth="160" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Classes="label" Text="Password (optional, at least 8 characters)" />
+                <TextBox Name="LinkPassword" Text="{Binding LinkPassword}" PasswordChar="•" />
+              </StackPanel>
+              <CheckBox Name="LinkDownloadOnly" Content="Download only (no preview in the browser)" IsChecked="{Binding LinkDownloadOnly}" />
+              <Border Classes="note">
+                <TextBlock TextWrapping="Wrap" FontSize="13" Text="The key is in the link itself. The server can't open what it points to; anyone with the link (and its password) can." />
+              </Border>
+            </StackPanel>
+            <StackPanel Name="NewLink" Spacing="10" IsVisible="{Binding HasNewLink}">
+              <TextBlock Classes="muted" Text="{Binding Done}" />
+              <Grid ColumnDefinitions="*,Auto">
+                <SelectableTextBlock Name="NewLinkUrl" Classes="mono" Text="{Binding NewLinkUrl}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Name="CopyNewLink" Grid.Column="1" Classes="primary" Margin="8,0,0,0" Content="Copy" Command="{Binding CopyNewLinkCommand}" />
+              </Grid>
+            </StackPanel>
+            <Border Classes="error" IsVisible="{Binding HasError}">
+              <TextBlock Text="{Binding Error}" />
+            </Border>
+          </StackPanel>
+          <Border Classes="dialogButtons">
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Name="CancelLink" Classes="secondary" Content="{Binding HasNewLink, Converter={x:Static v:Converters.DoneOrCancel}}" Command="{Binding CloseDialogCommand}" IsCancel="True" />
+              <Button Name="CreateLink" Classes="primary" Content="Create link" Command="{Binding CreateLinkCommand}" IsDefault="True" IsVisible="{Binding !HasNewLink}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
 </UserControl>

@@ -4,38 +4,37 @@
         xmlns:v="using:DataSynx.Desktop.Views"
         x:Class="DataSynx.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="DataSynx" Width="640" Height="620" MinWidth="480" MinHeight="420"
+        Title="DataSynx" Width="1100" Height="740" MinWidth="820" MinHeight="560"
         WindowStartupLocation="CenterScreen">
-  <Grid>
-    <ContentControl Name="Page" Content="{Binding Page}">
-      <ContentControl.DataTemplates>
-        <DataTemplate DataType="vm:OnboardingViewModel">
-          <v:OnboardingView />
-        </DataTemplate>
-        <DataTemplate DataType="vm:StatusViewModel">
-          <v:StatusView />
-        </DataTemplate>
-        <DataTemplate DataType="vm:ProblemsViewModel">
-          <v:ProblemsView />
-        </DataTemplate>
-        <DataTemplate DataType="vm:SharingViewModel">
-          <v:SharingView />
-        </DataTemplate>
-        <DataTemplate DataType="vm:SecurityViewModel">
-          <v:SecurityView />
-        </DataTemplate>
-        <DataTemplate DataType="vm:PreferencesViewModel">
-          <v:PreferencesView />
-        </DataTemplate>
-      </ContentControl.DataTemplates>
-    </ContentControl>
-    <StackPanel Name="Connecting" IsVisible="{Binding Connecting}" Margin="{StaticResource DsxPagePadding}" Spacing="{StaticResource DsxGap}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
-      <TextBlock Classes="heading" Text="Starting DataSynx…" HorizontalAlignment="Center" IsVisible="{Binding Busy}" />
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
-      <Border Classes="error" IsVisible="{Binding HasError}">
-        <TextBlock Name="ConnectError" Text="{Binding Error}" />
-      </Border>
-      <Button Classes="secondary" Content="Try again" HorizontalAlignment="Center" IsVisible="{Binding HasError}" Command="{Binding StartCommand}" />
-    </StackPanel>
-  </Grid>
+  <!-- F-8.20: onboarding until syncing has started, then the sidebar and its sections (the approved Linux & Windows
+       layout, D-66). On Windows the app draws its title row (the caption buttons stay the system's); on Linux the
+       desktop's own title bar is kept. -->
+  <DockPanel>
+    <Border Name="TitleBar" DockPanel.Dock="Top" Height="40" Classes="sidebar" BorderThickness="0,0,0,1" IsVisible="{x:Static v:MainWindow.DrawsTitleBar}" IsHitTestVisible="False">
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="14,0" VerticalAlignment="Center">
+        <Image Source="avares://DataSynx.Desktop/Assets/app.png" Width="18" Height="18" />
+        <TextBlock Text="DataSynx" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+    <Grid>
+      <ContentControl Name="Page" Content="{Binding Page}">
+        <ContentControl.DataTemplates>
+          <DataTemplate DataType="vm:OnboardingViewModel">
+            <v:OnboardingView />
+          </DataTemplate>
+          <DataTemplate DataType="vm:ShellViewModel">
+            <v:ShellView />
+          </DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
+      <StackPanel Name="Connecting" IsVisible="{Binding Connecting}" Margin="{StaticResource DsxPagePadding}" Spacing="{StaticResource DsxGap}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440">
+        <TextBlock Classes="heading" Text="Starting DataSynx…" HorizontalAlignment="Center" IsVisible="{Binding Busy}" />
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+        <Border Classes="error" IsVisible="{Binding HasError}">
+          <TextBlock Name="ConnectError" Text="{Binding Error}" />
+        </Border>
+        <Button Classes="secondary" Content="Try again" HorizontalAlignment="Center" IsVisible="{Binding HasError}" Command="{Binding StartCommand}" />
+      </StackPanel>
+    </Grid>
+  </DockPanel>
 </Window>

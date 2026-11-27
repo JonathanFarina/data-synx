@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DataSynx.Desktop.ViewModels"
+             xmlns:v="using:DataSynx.Desktop.Views"
+             x:Class="DataSynx.Desktop.Views.HistoryView"
+             x:DataType="vm:ProblemsViewModel">
+  <!-- History & trash (F-8.20): Version history, Deleted files, Removed from this computer. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="header">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="title" Text="History &amp; trash" VerticalAlignment="Center" />
+          <Button Name="ChooseFile" Grid.Column="1" Classes="secondary" Content="Choose file…" Command="{Binding ChooseFileCommand}"
+                  IsVisible="{Binding HistoryTab, Converter={x:Static v:Converters.Is}, ConverterParameter=0}" />
+        </Grid>
+        <TabStrip Name="Tabs" Classes="strip" SelectedIndex="{Binding HistoryTab}">
+          <TabStripItem Content="Version history" />
+          <TabStripItem Content="Deleted files" />
+          <TabStripItem Content="Removed from this computer" />
+        </TabStrip>
+      </StackPanel>
+    </Border>
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="28,0,28,16">
+      <Border Classes="error" IsVisible="{Binding HasError}">
+        <TextBlock Name="ErrorText" Text="{Binding Error}" />
+      </Border>
+      <Border Classes="done" IsVisible="{Binding Done, Converter={x:Static v:Converters.NotEmpty}}">
+        <TextBlock Name="DoneText" Text="{Binding Done}" TextWrapping="Wrap" />
+      </Border>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+    </StackPanel>
+    <ScrollViewer>
+      <Grid Margin="{StaticResource DsxPagePadding}">
+        <StackPanel Name="VersionsTab" Spacing="10" IsVisible="{Binding HistoryTab, Converter={x:Static v:Converters.Is}, ConverterParameter=0}">
+          <TextBlock Classes="muted" Text="See a file's earlier versions and bring one back. Choose a file, or type its path in your DataSynx folder." />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Name="HistoryPath" Text="{Binding HistoryPath}" PlaceholderText="Docs/report.docx" />
+            <Button Name="ShowHistory" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Show" Command="{Binding ShowHistoryCommand}" IsDefault="True" />
+          </Grid>
+          <Border Classes="card" Padding="0" IsVisible="{Binding !!Versions.Count}">
+            <ItemsControl Name="Versions" ItemsSource="{Binding Versions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VersionItem">
+                  <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding Older}">
+                        <Button Classes="secondary" Content="Restore as copy" Command="{Binding RestoreCopyCommand}" />
+                        <Button Classes="primary" Content="Restore" Command="{Binding RestoreCommand}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Classes="muted" Text="Current version" IsVisible="{Binding Current}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+
+        <StackPanel Name="DeletedTab" Spacing="8" IsVisible="{Binding HistoryTab, Converter={x:Static v:Converters.Is}, ConverterParameter=1}">
+          <TextBlock Classes="muted" Text="Deleted from your account on any device. Restorable until they're cleared from the trash." />
+          <TextBlock Classes="muted" FontWeight="SemiBold" Text="Your account's trash is empty." IsVisible="{Binding !ServerTrash.Count}" Margin="0,8,0,0" />
+          <ItemsControl Name="ServerTrash" ItemsSource="{Binding ServerTrash}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ServerTrashEntry">
+                <Border Classes="card" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="strong" Text="{Binding Path}" />
+                      <TextBlock Classes="muted small" Text="{Binding Summary}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                      <Button Classes="secondary" Content="Restore" Command="{Binding RestoreCommand}" />
+                      <Button Classes="danger" Content="{Binding PurgeLabel}" Command="{Binding PurgeCommand}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Name="RemovedTab" Spacing="8" IsVisible="{Binding HistoryTab, Converter={x:Static v:Converters.Is}, ConverterParameter=2}">
+          <TextBlock Classes="muted" Text="Deleted on another device, so removed here too. DataSynx keeps its own copy on this computer for 7 days." />
+          <TextBlock Classes="muted" FontWeight="SemiBold" Text="Nothing was removed from this computer." IsVisible="{Binding !LocalTrash.Count}" Margin="0,8,0,0" />
+          <ItemsControl Name="LocalTrash" ItemsSource="{Binding LocalTrash}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:LocalTrashEntry">
+                <Border Classes="card" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="strong" Text="{Binding Path}" />
+                      <TextBlock Classes="muted small" Text="{Binding Summary}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="secondary" Content="Put back" Command="{Binding RestoreCommand}" VerticalAlignment="Top" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

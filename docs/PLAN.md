@@ -515,6 +515,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Status (Session 48):* built, not ticked (waits for the stage's checks, as F-8.18). Checked here: `make-app.sh osx-arm64` built a bundle that passed `check-app.sh`, and the bundle started its own agent. Not yet run: the Intel build, a signed build and notarisation. Those come with F-8.12's `release-local.sh` run, which now builds the native app.
 - [ ] **F-8.20 Avalonia app restyled to the shared layout (Linux, Windows)** · deps: F-8.18
   - Added with D-66. The same structure as the macOS app: a sidebar with the same sections and the same tabs inside them, a separate tabbed Settings window whose changes apply at once, and onboarding in its own window. Neutral styling that sits well on GNOME/KDE and Windows 11. The tray menu follows the macOS popover's contents. The headless view tests are updated to the new structure.
+  - *Status (Session 48):* built, not ticked; it waits for the stage's checks, as F-8.18 does. Jon approved the Linux & Windows mockup.
+    - **Built:** the sidebar shell with badges; the five sections with tab strips; Share, Link, Password and Recovery-key dialogs; the Settings window applying changes as they're made (MB/s limits; refused changes put back); the tray menu with the Mac panel's contents; onboarding centred with progress dots; the theme; a title row drawn on Windows.
+    - **Tests:** 74 desktop tests pass. They cover the new structure (the sidebar, one section at a time, badges, Settings, dialogs, the tray's "needs you" item). Mutation-checked: 8 of 8. Every screen was rendered to PNG headless (`SnapshotTests`) and checked against the mockup.
+    - **Differences from the mockup:** onboarding stays inside the main window rather than a window of its own; the tray is a native menu, not a panel (the platforms' tray hosts only take menus); Linux keeps the desktop's own title bar.
 - [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
 - [x] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
   - *Status (Session 44):* built and tested (ticked 2026-11-24 on batch run 45472896439, ce5aec1). D-63:

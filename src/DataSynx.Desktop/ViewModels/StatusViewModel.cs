@@ -26,7 +26,7 @@ public sealed partial class StatusViewModel : ViewModelBase
 
     /// <summary>The last status.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Headline), nameof(Detail), nameof(IsPaused), nameof(Kind), nameof(Transfers))]
+    [NotifyPropertyChangedFor(nameof(Headline), nameof(Detail), nameof(IsPaused), nameof(Kind), nameof(Transfers), nameof(IsSyncing), nameof(PendingText), nameof(SizeText), nameof(UploadText), nameof(DownloadText), nameof(PauseLabel))]
     public partial AgentStatus Status { get; set; } = new();
 
     /// <summary>Notices from the agent (shares, problems).</summary>
@@ -71,6 +71,24 @@ public sealed partial class StatusViewModel : ViewModelBase
             return string.Join(" · ", parts);
         }
     }
+
+    /// <summary>Whether files are moving (the Overview shows the transfer figures).</summary>
+    public bool IsSyncing => Status.State == SyncState.Syncing;
+
+    /// <summary>"3 files" still to sync.</summary>
+    public string PendingText => Status.FilesPending == 1 ? "1 file" : $"{Status.FilesPending:N0} files";
+
+    /// <summary>Their size, or a dash.</summary>
+    public string SizeText => Status.BytesPending > 0 ? Size(Status.BytesPending) : "—";
+
+    /// <summary>The upload speed, or a dash.</summary>
+    public string UploadText => Status.UploadBytesPerSecond > 0 ? $"{Size(Status.UploadBytesPerSecond)}/s" : "—";
+
+    /// <summary>The download speed, or a dash.</summary>
+    public string DownloadText => Status.DownloadBytesPerSecond > 0 ? $"{Size(Status.DownloadBytesPerSecond)}/s" : "—";
+
+    /// <summary>"Pause" or "Resume".</summary>
+    public string PauseLabel => IsPaused ? "Resume" : "Pause";
 
     /// <summary>A size in words: "1.5 MB".</summary>
     public static string Size(ulong bytes) => bytes switch
@@ -258,34 +276,6 @@ public sealed partial class StatusViewModel : ViewModelBase
     /// <summary>Opens a folder in the file manager (the app's: Finder, the desktop's file manager; tests: recorded).</summary>
     public Action<string> OpenPath { get; init; } = PlatformOpen;
 
-    /// <summary>Opens problems, history and trash (set by the window).</summary>
-    public Func<Task>? ShowProblems { get; set; }
-
-    /// <summary>Opens problems, history and trash.</summary>
-    [RelayCommand]
-    private Task OpenProblemsAsync() => ShowProblems?.Invoke() ?? Task.CompletedTask;
-
-    /// <summary>Opens sharing (set by the window).</summary>
-    public Func<Task>? ShowSharing { get; set; }
-
-    /// <summary>Opens sharing.</summary>
-    [RelayCommand]
-    private Task OpenSharingAsync() => ShowSharing?.Invoke() ?? Task.CompletedTask;
-
-    /// <summary>Opens security (set by the window).</summary>
-    public Func<Task>? ShowSecurity { get; set; }
-
-    /// <summary>Opens security.</summary>
-    [RelayCommand]
-    private Task OpenSecurityAsync() => ShowSecurity?.Invoke() ?? Task.CompletedTask;
-
-    /// <summary>Opens preferences (set by the window).</summary>
-    public Func<Task>? ShowPreferences { get; set; }
-
-    /// <summary>Opens preferences.</summary>
-    [RelayCommand]
-    private Task OpenPreferencesAsync() => ShowPreferences?.Invoke() ?? Task.CompletedTask;
-
     /// <summary>Opens the sync folder.</summary>
     [RelayCommand]
     private void OpenFolder()
@@ -309,17 +299,6 @@ public sealed partial class StatusViewModel : ViewModelBase
         catch (System.ComponentModel.Win32Exception)
         {
             // no file manager to open it with
-        }
-    }
-
-    /// <summary>Signs this device out (the files stay in the folder).</summary>
-    [RelayCommand]
-    private async Task SignOutAsync()
-    {
-        if (await RunAsync(async () => await _agent.SignOutAsync(new SignOutRequest())))
-        {
-            Status = new AgentStatus { State = SyncState.SignedOut };
-            SignedOut?.Invoke(this, EventArgs.Empty);
         }
     }
 }

@@ -5,15 +5,31 @@
              x:Class="DataSynx.Desktop.Views.OnboardingView"
              x:DataType="vm:OnboardingViewModel">
   <ScrollViewer>
-    <StackPanel Margin="{StaticResource DsxPagePadding}" Spacing="{StaticResource DsxGap}" MaxWidth="520" HorizontalAlignment="Left">
+    <StackPanel Margin="40,24,40,40" Spacing="{StaticResource DsxGap}" Width="460" HorizontalAlignment="Center">
+      <!-- How far along (F-8.20): welcome, account, recovery key, folder, done. -->
+      <StackPanel Name="ProgressDots" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Margin="0,0,0,24">
+        <Border Width="26" Height="4" CornerRadius="2" Background="{DynamicResource DsxAccent}" />
+        <Border Width="26" Height="4" CornerRadius="2" Background="{DynamicResource DsxBorder}">
+          <Border Background="{DynamicResource DsxAccent}" CornerRadius="2" IsVisible="{Binding Progress, Converter={x:Static v:Converters.AtLeast}, ConverterParameter=1}" />
+        </Border>
+        <Border Width="26" Height="4" CornerRadius="2" Background="{DynamicResource DsxBorder}">
+          <Border Background="{DynamicResource DsxAccent}" CornerRadius="2" IsVisible="{Binding Progress, Converter={x:Static v:Converters.AtLeast}, ConverterParameter=2}" />
+        </Border>
+        <Border Width="26" Height="4" CornerRadius="2" Background="{DynamicResource DsxBorder}">
+          <Border Background="{DynamicResource DsxAccent}" CornerRadius="2" IsVisible="{Binding Progress, Converter={x:Static v:Converters.AtLeast}, ConverterParameter=3}" />
+        </Border>
+        <Border Width="26" Height="4" CornerRadius="2" Background="{DynamicResource DsxBorder}">
+          <Border Background="{DynamicResource DsxAccent}" CornerRadius="2" IsVisible="{Binding Progress, Converter={x:Static v:Converters.AtLeast}, ConverterParameter=4}" />
+        </Border>
+      </StackPanel>
 
       <!-- Welcome -->
       <StackPanel Name="Welcome" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=Welcome}">
         <TextBlock Classes="title" Text="Welcome to DataSynx" />
-        <TextBlock Classes="muted" Text="Your files, encrypted on this computer before they go anywhere. Only your devices, and the people you share with, can read them." />
+        <TextBlock Classes="muted" Text="Your files are encrypted on this computer before they go anywhere. Only your devices, and the people you share with, can read them." />
         <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,8,0,0">
+          <Button Name="GoSignUp" Classes="secondary" Content="Create account" Command="{Binding ShowSignUpCommand}" />
           <Button Name="GoSignIn" Classes="primary" Content="Sign in" Command="{Binding ShowSignInCommand}" />
-          <Button Name="GoSignUp" Classes="secondary" Content="Create an account" Command="{Binding ShowSignUpCommand}" />
         </StackPanel>
       </StackPanel>
 

@@ -22,8 +22,6 @@ public sealed partial class SecurityViewModel : ViewModelBase
         _agent = agent;
     }
 
-    /// <summary>Raised when the user closes the page.</summary>
-    public event EventHandler? Closed;
 
     /// <summary>The clock ("2 hours ago").</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
@@ -110,6 +108,50 @@ public sealed partial class SecurityViewModel : ViewModelBase
     private Task<bool> RefreshApprovalsAsync() => RunAsync(LoadApprovalsAsync);
 
     /// <summary>Changes the password.</summary>
+    /// <summary>The tab shown (0 password and recovery, 1 new devices, 2 contacts).</summary>
+    [ObservableProperty]
+    public partial int Tab { get; set; }
+
+    /// <summary>The "Change password" dialog is open.</summary>
+    [ObservableProperty]
+    public partial bool PasswordDialogOpen { get; set; }
+
+    /// <summary>The "New recovery key" dialog is open.</summary>
+    [ObservableProperty]
+    public partial bool RecoveryDialogOpen { get; set; }
+
+    /// <summary>Opens the "Change password" dialog.</summary>
+    [RelayCommand]
+    private void OpenPasswordDialog()
+    {
+        Error = Done = string.Empty;
+        CurrentPassword = NewPassword = NewPasswordAgain = string.Empty;
+        PasswordDialogOpen = true;
+    }
+
+    /// <summary>Opens the "New recovery key" dialog (it asks for the password first).</summary>
+    [RelayCommand]
+    private void OpenRecoveryDialog()
+    {
+        Error = Done = string.Empty;
+        CurrentPassword = string.Empty;
+        RecoveryDialogOpen = true;
+    }
+
+    /// <summary>Closes the open dialog, forgetting what was typed (not while a new key is shown: it must be written down).</summary>
+    [RelayCommand]
+    private void CloseDialog()
+    {
+        if (HasNewRecoveryKey)
+        {
+            return;
+        }
+
+        CurrentPassword = NewPassword = NewPasswordAgain = string.Empty;
+        PasswordDialogOpen = RecoveryDialogOpen = false;
+        Error = string.Empty;
+    }
+
     [RelayCommand]
     private async Task ChangePasswordAsync()
     {
@@ -123,6 +165,7 @@ public sealed partial class SecurityViewModel : ViewModelBase
         if (await RunAsync(async () => await _agent.ChangePasswordAsync(new ChangePasswordRequest { CurrentPassword = CurrentPassword, NewPassword = NewPassword })))
         {
             CurrentPassword = NewPassword = NewPasswordAgain = string.Empty;
+            PasswordDialogOpen = false;
             Done = "Password changed. Your other devices were signed out: sign in there with the new password.";
         }
     }
@@ -145,6 +188,7 @@ public sealed partial class SecurityViewModel : ViewModelBase
     private void RecoveryKeyWritten()
     {
         NewRecoveryKey = string.Empty;
+        RecoveryDialogOpen = false;
         Done = "Recovery key replaced.";
     }
 
@@ -175,9 +219,6 @@ public sealed partial class SecurityViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Back to the status.</summary>
-    [RelayCommand]
-    private void Close() => Closed?.Invoke(this, EventArgs.Empty);
 }
 
 /// <summary>A security event.</summary>
@@ -208,6 +249,9 @@ public sealed partial class ApprovalItem
 
     /// <summary>The phrase to compare with the one on the new device.</summary>
     public string Phrase { get; }
+
+    /// <summary>The phrase's words, one per box.</summary>
+    public IReadOnlyList<string> Words => Phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>"Mac · asked just now".</summary>
     public string Detail { get; }

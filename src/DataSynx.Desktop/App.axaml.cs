@@ -52,6 +52,39 @@ public sealed class App : Application
             var window = new MainWindow { Icon = LoadIcon("app.png") };
             var vm = new MainWindowViewModel(connection.Client, window, ct => AgentLauncher.EnsureRunningAsync(connection, ct)) { IconPath = IconFile(), RegisterWithDesktop = OperatingSystem.IsLinux() };
             window.DataContext = vm;
+
+            // Settings in a window of their own (F-8.20): one at a time, brought forward if already open.
+            SettingsWindow? settingsWindow = null;
+            vm.SettingsOpened += (_, _) =>
+            {
+                if (settingsWindow is not null)
+                {
+                    settingsWindow.Activate();
+                    return;
+                }
+
+                settingsWindow = new SettingsWindow { DataContext = vm.Settings, Icon = window.Icon };
+                settingsWindow.Closed += (_, _) =>
+                {
+                    settingsWindow = null;
+                    vm.SettingsClosed();
+                };
+                if (window.IsVisible)
+                {
+                    settingsWindow.Show(window);
+                }
+                else
+                {
+                    settingsWindow.Show();
+                }
+            };
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainWindowViewModel.Settings) && vm.Settings is null)
+                {
+                    settingsWindow?.Close(); // signed out
+                }
+            };
             if (!startup.Background)
             {
                 desktop.MainWindow = window; // shown at start; at login (--background) only the tray icon is

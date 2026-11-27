@@ -152,7 +152,8 @@ public sealed class OnboardingTests
 
         await Click(window, "StartSyncButton");
         Assert.True(agent.SelectionDone);
-        Assert.IsType<StatusViewModel>(vm.Page);
+        Assert.IsType<ShellViewModel>(vm.Page);
+        Assert.Equal(AppSection.Overview, vm.Shell!.Section);
         await Headless.UntilAsync(() => Shown(window, "Headline") && Find<TextBlock>(window, "Headline").Text == "Syncing 2 files…", "the status");
         Assert.Contains(Chosen, Find<TextBlock>(window, "Detail").Text, StringComparison.Ordinal);
         window.Close();
@@ -220,12 +221,16 @@ public sealed class OnboardingTests
 
         await Click(window, "PauseButton");
         await Headless.UntilAsync(() => Find<TextBlock>(window, "Headline").Text == "Paused", "paused");
-        Assert.Equal("Resume syncing", Find<Button>(window, "PauseButton").Content);
+        Assert.Equal("Resume", Find<Button>(window, "PauseButton").Content);
         Assert.Contains("paused", Find<Avalonia.Controls.Shapes.Ellipse>(window, "StateDot").Classes);
         await Click(window, "PauseButton");
         await Headless.UntilAsync(() => Find<TextBlock>(window, "Headline").Text == "Up to date", "resumed");
 
-        await Click(window, "SignOutButton");
+        // Signing out (Settings, Account; asked twice) goes back to the start.
+        var settings = await vm.OpenSettingsAsync();
+        await settings!.SignOutCommand.ExecuteAsync(null);
+        Assert.True(agent.SignedIn);
+        await settings.SignOutCommand.ExecuteAsync(null);
         await Headless.UntilAsync(() => Shown(window, "Welcome"), "back to the start");
         Assert.False(agent.SignedIn);
         await Headless.UntilAsync(() => agent.Watchers == 0, "the status watch to stop");
@@ -255,7 +260,7 @@ public sealed class OnboardingTests
         vm.PropertyChanged += (_, e) => onboardings += e.PropertyName == nameof(vm.Page) && vm.Page is OnboardingViewModel ? 1 : 0;
         await vm.StartAsync();
         await Headless.UntilAsync(() => Shown(window, "Headline") && Find<TextBlock>(window, "Headline").Text == "Starting…", "starting");
-        Assert.IsType<StatusViewModel>(vm.Page);
+        Assert.IsType<ShellViewModel>(vm.Page);
 
         agent.Publish(new AgentStatus { State = SyncState.Offline });
         await Headless.UntilAsync(() => (Find<TextBlock>(window, "Headline").Text ?? string.Empty).StartsWith("Offline", StringComparison.Ordinal), "offline");

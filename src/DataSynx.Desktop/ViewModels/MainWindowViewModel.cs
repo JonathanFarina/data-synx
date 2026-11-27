@@ -5,8 +5,9 @@ using DataSynx.Protocol.Agent.V1;
 namespace DataSynx.Desktop.ViewModels;
 
 /// <summary>
-/// The app's window: connecting to the background agent, then onboarding until syncing has started, then the status.
-/// Signing out (here or elsewhere) goes back to onboarding.
+/// The app's window: connecting to the background agent, then onboarding until syncing has started, then the sections
+/// (<see cref="ShellViewModel"/>, F-8.20). Settings open in a window of their own. Signing out (anywhere) goes back to
+/// onboarding.
 /// </summary>
 public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
@@ -32,13 +33,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         _positions = positions;
     }
 
-    /// <summary>The clock the status page uses ("5 minutes ago").</summary>
+    /// <summary>The clock the pages use ("5 minutes ago").</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <summary>Opens a folder in the file manager.</summary>
     public Action<string> OpenPath { get; init; } = StatusViewModel.PlatformOpen;
 
-    /// <summary>What the window shows: null while connecting, then an <see cref="OnboardingViewModel"/> or a <see cref="StatusViewModel"/>.</summary>
+    /// <summary>What the window shows: null while connecting, then an <see cref="OnboardingViewModel"/> or the <see cref="ShellViewModel"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Connecting))]
     public partial ViewModelBase? Page { get; set; }
@@ -92,38 +93,44 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
         catch (Grpc.Core.RpcException)
         {
+            // not registered; the app still works
         }
     }
 
     private async Task ShowOnboardingAsync()
     {
         StopWatching();
-        StatusPage = null;
+        Shell = null;
+        Settings = null;
         var onboarding = new OnboardingViewModel(_agent, _picker, _positions);
-        onboarding.Completed += (_, _) => ShowStatus();
+        onboarding.Completed += (_, _) => ShowShell();
         Page = onboarding;
         await onboarding.LoadAsync();
     }
 
-    private void ShowStatus()
+    private void ShowShell()
     {
         StopWatching();
+        var files = FilePicker ?? _picker as IFilePicker ?? NoFilePicker.Instance;
         var status = new StatusViewModel(_agent) { Time = Clock, OpenPath = OpenPath };
-        status.ShowPreferences = OpenPreferencesAsync;
-        status.ShowProblems = OpenProblemsAsync;
-        status.ShowSecurity = OpenSecurityAsync;
-        status.ShowSharing = () => OpenSharingAsync();
+        var shell = new ShellViewModel(
+            status,
+            new SharingViewModel(_agent, _picker, files, Copier ?? _picker as ITextCopier) { Time = Clock, OpenPath = OpenPath },
+            new ProblemsViewModel(_agent, files) { Time = Clock, OpenPath = OpenPath },
+            new SecurityViewModel(_agent) { Time = Clock });
+        shell.SettingsRequested += (_, _) => _ = OpenSettingsAsync();
         status.SignedOut += async (_, _) =>
         {
-            if (StatusPage == status && Page is not OnboardingViewModel)
+            if (Shell == shell && Page is not OnboardingViewModel)
             {
                 await ShowOnboardingAsync();
             }
         };
-        StatusPage = status;
-        Page = status;
+        Shell = shell;
+        Page = shell;
         _watch = new CancellationTokenSource();
         Watching = status.WatchAsync(_watch.Token);
+        Badges = shell.RefreshBadgesAsync();
         if (_pendingLink is { } pending)
         {
             _pendingLink = null;
@@ -131,119 +138,88 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>The first load of the badges (tests wait on it).</summary>
+    public Task Badges { get; private set; } = Task.CompletedTask;
+
     /// <summary>This app's executable (started at login with the agent).</summary>
     public string? AppPath { get; init; } = Environment.ProcessPath;
 
-    /// <summary>The status while signed in and syncing (also while preferences are open); null otherwise.</summary>
+    /// <summary>The sections, once set up; null during onboarding.</summary>
     [ObservableProperty]
-    public partial StatusViewModel? StatusPage { get; private set; }
+    [NotifyPropertyChangedFor(nameof(StatusPage))]
+    public partial ShellViewModel? Shell { get; private set; }
 
-    /// <summary>Opens preferences (from the status page or the tray).</summary>
-    [RelayCommand]
-    public async Task OpenPreferencesAsync()
+    /// <summary>The status while set up (the tray follows it); null otherwise.</summary>
+    public StatusViewModel? StatusPage => Shell?.Status;
+
+    /// <summary>Settings, while open (the app shows them in a window of their own).</summary>
+    [ObservableProperty]
+    public partial PreferencesViewModel? Settings { get; private set; }
+
+    /// <summary>Raised when Settings open: the app shows a window for <see cref="Settings"/>.</summary>
+    public event EventHandler? SettingsOpened;
+
+    /// <summary>Opens Settings (from the sidebar or the tray). Only once set up.</summary>
+    public async Task<PreferencesViewModel?> OpenSettingsAsync()
     {
-        if (Page is PreferencesViewModel or OnboardingViewModel or null)
-        {
-            return;
-        }
-
-        var preferences = new PreferencesViewModel(_agent, _picker, AppPath) { Time = Clock };
-        preferences.Closed += (_, _) =>
-        {
-            if (Page == preferences)
-            {
-                Page = StatusPage;
-            }
-        };
-        preferences.SignedOut += async (_, _) => await ShowOnboardingAsync();
-        Page = preferences;
-        await preferences.LoadAsync();
-    }
-
-    /// <summary>Picks a file (for its history). Default: the folder picker, if it picks files too.</summary>
-    public IFilePicker? FilePicker { get; init; }
-
-    /// <summary>Opens problems, history and trash (from the status page or the tray).</summary>
-    [RelayCommand]
-    public async Task OpenProblemsAsync()
-    {
-        if (Page is ProblemsViewModel or OnboardingViewModel or null)
-        {
-            return;
-        }
-
-        var problems = new ProblemsViewModel(_agent, FilePicker ?? _picker as IFilePicker ?? throw new InvalidOperationException("No file picker.")) { Time = Clock };
-        problems.Closed += (_, _) =>
-        {
-            if (Page == problems)
-            {
-                Page = StatusPage;
-            }
-        };
-        Page = problems;
-        await problems.LoadAsync();
-    }
-
-    /// <summary>Opens security: password, recovery key, new devices and contacts (from the status page or the tray).</summary>
-    [RelayCommand]
-    public async Task OpenSecurityAsync()
-    {
-        if (Page is SecurityViewModel or OnboardingViewModel or null)
-        {
-            return;
-        }
-
-        var security = new SecurityViewModel(_agent) { Time = Clock };
-        security.Closed += (_, _) =>
-        {
-            if (Page == security)
-            {
-                Page = StatusPage;
-            }
-        };
-        Page = security;
-        await security.LoadAsync();
-    }
-
-    /// <summary>Copies to the clipboard. Default: the folder picker, if it copies too (the window).</summary>
-    public ITextCopier? Copier { get; init; }
-
-    /// <summary>Opens sharing (from the status page, the tray or a link), on <paramref name="tab"/>.</summary>
-    public async Task<SharingViewModel?> OpenSharingAsync(SharingTab tab = SharingTab.WithMe)
-    {
-        if (Page is OnboardingViewModel or null)
+        if (Shell is null)
         {
             return null;
         }
 
-        if (Page is SharingViewModel open)
+        if (Settings is { } open)
         {
-            open.Tab = tab;
+            SettingsOpened?.Invoke(this, EventArgs.Empty);
             return open;
         }
 
-        var sharing = new SharingViewModel(_agent, _picker, FilePicker ?? _picker as IFilePicker, Copier ?? _picker as ITextCopier) { Time = Clock, OpenPath = OpenPath, Tab = tab };
-        sharing.Closed += (_, _) =>
+        var settings = new PreferencesViewModel(_agent, _picker, AppPath) { Time = Clock };
+        settings.SignedOut += async (_, _) =>
         {
-            if (Page == sharing)
-            {
-                Page = StatusPage;
-            }
+            Settings = null;
+            await ShowOnboardingAsync();
         };
-        Page = sharing;
-        await sharing.LoadAsync();
-        return sharing;
+        Settings = settings;
+        SettingsOpened?.Invoke(this, EventArgs.Empty);
+        await settings.LoadAsync();
+        return settings;
     }
 
-    /// <summary>The handling of a link that waited for the status page (tests wait for it).</summary>
+    /// <summary>Settings' window closed.</summary>
+    public void SettingsClosed() => Settings = null;
+
+    /// <summary>Picks a file (for its history). Default: the folder picker, if it picks files too.</summary>
+    public IFilePicker? FilePicker { get; init; }
+
+    /// <summary>Copies to the clipboard. Default: the folder picker, if it copies too (the window).</summary>
+    public ITextCopier? Copier { get; init; }
+
+    /// <summary>Shows a section (from the tray or a link), once set up.</summary>
+    public async Task<ShellViewModel?> ShowSectionAsync(AppSection section)
+    {
+        if (Shell is not { } shell)
+        {
+            return null;
+        }
+
+        if (section == AppSection.Security && shell.SecurityBadge > 0)
+        {
+            shell.Security.Tab = 1; // the devices waiting
+        }
+
+        await shell.ShowAsync(section);
+        return shell;
+    }
+
+    /// <summary>The handling of a link that waited for setup (tests wait for it).</summary>
     public Task PendingLinkHandled { get; private set; } = Task.CompletedTask;
 
-    /// <summary>A link that arrived before the status page was up (handled once it is).</summary>
+    /// <summary>A link that arrived before setup was finished (handled once it is).</summary>
     private string? _pendingLink;
 
     /// <summary>
-    /// Handles a link given to the app (its command line, or the OS on a click): <c>datasynx:</c> links open the page they
-    /// name; a public link opens in the web viewer, which decrypts it there. Returns whether it was one of ours.
+    /// Handles a link given to the app (its command line, or the OS on a click): <c>datasynx:</c> links open the section
+    /// they name; a public link opens in the web viewer, which decrypts it there. Returns whether it was one of ours.
     /// </summary>
     public async Task<bool> OpenLinkAsync(string link)
     {
@@ -257,7 +233,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
                 return true;
         }
 
-        if (Page is OnboardingViewModel or null || StatusPage is null)
+        if (Shell is not { } shell)
         {
             _pendingLink = link; // after setup or start-up
             return true;
@@ -266,21 +242,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         switch (parsed.Kind)
         {
             case AppLinkKind.Shares:
-                await OpenSharingAsync(SharingTab.WithMe);
+                shell.Sharing.Tab = SharingTab.WithMe;
+                await shell.ShowAsync(AppSection.Sharing);
                 break;
             case AppLinkKind.Share:
-                (await OpenSharingAsync(SharingTab.ByMe))?.PrepareShare(parsed.Value);
+                await shell.ShowAsync(AppSection.Sharing);
+                shell.Sharing.PrepareShare(parsed.Value);
                 break;
             case AppLinkKind.Link:
-                (await OpenSharingAsync(SharingTab.Links))?.PrepareLink(parsed.Value);
+                await shell.ShowAsync(AppSection.Sharing);
+                shell.Sharing.PrepareLink(parsed.Value);
                 break;
             case AppLinkKind.History:
-                await OpenProblemsAsync();
-                if (Page is ProblemsViewModel problems)
-                {
-                    await problems.ShowHistoryOfAsync(parsed.Value);
-                }
-
+                await shell.ShowAsync(AppSection.History);
+                await shell.Problems.ShowHistoryOfAsync(parsed.Value);
                 break;
         }
 
@@ -296,4 +271,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
     /// <inheritdoc />
     public void Dispose() => StopWatching();
+
+    /// <summary>For a window that can't pick files: choosing one picks nothing.</summary>
+    private sealed class NoFilePicker : IFilePicker
+    {
+        public static NoFilePicker Instance { get; } = new();
+
+        public Task<string?> PickFileAsync(string? start) => Task.FromResult<string?>(null);
+    }
 }

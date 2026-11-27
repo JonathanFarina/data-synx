@@ -33,8 +33,6 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
         _appPath = appPath;
     }
 
-    /// <summary>Raised when the user closes preferences.</summary>
-    public event EventHandler? Closed;
 
     /// <summary>Raised after signing out here.</summary>
     public event EventHandler? SignedOut;
@@ -110,6 +108,22 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
     [ObservableProperty]
     public partial string AccountEmail { get; set; } = string.Empty;
 
+    /// <summary>The server this device uses.</summary>
+    [ObservableProperty]
+    public partial string Server { get; set; } = string.Empty;
+
+    /// <summary>The tab shown (0 general, 1 account, 2 devices, 3 sync, 4 network).</summary>
+    [ObservableProperty]
+    public partial int Tab { get; set; }
+
+    /// <summary>Asked to sign out once: the next press does it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SignOutLabel))]
+    public partial bool ConfirmingSignOut { get; set; }
+
+    /// <summary>The sign-out button's label.</summary>
+    public string SignOutLabel => ConfirmingSignOut ? "Sign out: your files stay here" : "Sign out…";
+
     /// <summary>The account's devices.</summary>
     public ObservableCollection<DeviceItem> Devices { get; } = [];
 
@@ -129,12 +143,30 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
             var setup = await _agent.GetSetupAsync(new GetSetupRequest());
             Folder = setup.Folder;
             AccountEmail = setup.AccountEmail;
+            Server = setup.Server;
         });
         await LoadDevicesAsync();
         await LoadFoldersAsync();
     }
 
+    private bool _showing;
+    private bool _shown;
+
     private void Show(Preferences p)
+    {
+        _showing = true;
+        try
+        {
+            ShowValues(p);
+        }
+        finally
+        {
+            _showing = false;
+            _shown = true;
+        }
+    }
+
+    private void ShowValues(Preferences p)
     {
         _loaded = p;
         StartAtLogin = p.StartAtLogin;
@@ -143,16 +175,61 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
         ShareDiagnostics = p.ShareDiagnostics;
         BatterySupported = p.BatterySupported;
         MeteredSupported = p.MeteredSupported;
-        UploadLimit = Kb(p.UploadLimitBytesPerSecond);
-        DownloadLimit = Kb(p.DownloadLimitBytesPerSecond);
+        UploadLimit = Mb(p.UploadLimitBytesPerSecond);
+        DownloadLimit = Mb(p.DownloadLimitBytesPerSecond);
         ProxySystem = p.ProxyMode is ProxyMode.System or ProxyMode.Unspecified;
         ProxyNone = p.ProxyMode == ProxyMode.None;
         ProxyManual = p.ProxyMode == ProxyMode.Manual;
         ProxyUrl = p.ProxyUrl;
         IgnorePatterns = string.Join('\n', p.IgnorePatterns);
 
-        static string Kb(ulong bytes) => bytes == 0 ? string.Empty : (bytes / 1000).ToString(CultureInfo.CurrentCulture);
+        static string Mb(ulong bytes) => bytes == 0 ? string.Empty : (bytes / 1e6).ToString("0.##", CultureInfo.CurrentCulture);
     }
+
+    // Changes apply as they're made (D-66, F-8.20): a switch or a choice at once; a text box when it's left (the view
+    // runs SaveCommand then).
+    partial void OnStartAtLoginChanged(bool value) => Apply();
+
+    partial void OnPauseOnBatteryChanged(bool value) => Apply();
+
+    partial void OnPauseOnMeteredChanged(bool value) => Apply();
+
+    partial void OnShareDiagnosticsChanged(bool value) => Apply();
+
+    partial void OnProxySystemChanged(bool value)
+    {
+        if (value)
+        {
+            Apply();
+        }
+    }
+
+    partial void OnProxyNoneChanged(bool value)
+    {
+        if (value)
+        {
+            Apply();
+        }
+    }
+
+    partial void OnProxyManualChanged(bool value)
+    {
+        if (value && ProxyUrl.Trim().Length > 0)
+        {
+            Apply(); // without an address yet, it applies once one is entered
+        }
+    }
+
+    private void Apply()
+    {
+        if (!_showing && _shown)
+        {
+            Applying = SaveAsync();
+        }
+    }
+
+    /// <summary>The last change being applied (tests wait on it).</summary>
+    public Task Applying { get; private set; } = Task.CompletedTask;
 
     private async Task LoadDevicesAsync()
     {
@@ -192,15 +269,20 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
     public async Task<IReadOnlyList<RemoteFolder>> ListWhenReadyAsync(ByteString parent) =>
         (await _agent.ListRemoteFoldersAsync(new ListRemoteFoldersRequest { ParentId = parent })).Folders;
 
-    /// <summary>Saves the general, sync and network settings.</summary>
+    /// <summary>Applies the general, sync and network settings (the whole set). Refused, the controls go back to what the agent has.</summary>
     [RelayCommand]
     private async Task SaveAsync()
     {
         Saved = string.Empty;
         if (!TryLimit(UploadLimit, out var up) || !TryLimit(DownloadLimit, out var down))
         {
-            Error = "Bandwidth limits are whole numbers of KB/s (leave empty for no limit).";
+            Error = "Speed limits are numbers of MB/s above 0 (leave empty for no limit).";
             return;
+        }
+
+        if (ProxyManual && ProxyUrl.Trim().Length == 0)
+        {
+            return; // applied once an address is entered
         }
 
         var request = new Preferences
@@ -209,8 +291,8 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
             PauseOnBattery = PauseOnBattery,
             PauseOnMetered = PauseOnMetered,
             ShareDiagnostics = ShareDiagnostics,
-            UploadLimitBytesPerSecond = up * 1000,
-            DownloadLimitBytesPerSecond = down * 1000,
+            UploadLimitBytesPerSecond = up,
+            DownloadLimitBytesPerSecond = down,
             ProxyMode = ProxyManual ? ProxyMode.Manual : ProxyNone ? ProxyMode.None : ProxyMode.System,
             ProxyUrl = ProxyManual ? ProxyUrl.Trim() : string.Empty,
             AppPath = _appPath ?? _loaded.AppPath,
@@ -220,12 +302,30 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
         {
             Saved = "Saved.";
         }
+        else
+        {
+            var error = Error;
+            Show(_loaded); // put the controls back as the agent has them
+            Error = error;
+        }
     }
 
-    private static bool TryLimit(string text, out ulong kb)
+    /// <summary>A speed limit in MB/s (empty: none) as bytes per second.</summary>
+    private static bool TryLimit(string text, out ulong bytes)
     {
-        kb = 0;
-        return string.IsNullOrWhiteSpace(text) || (ulong.TryParse(text.Trim(), NumberStyles.None, CultureInfo.CurrentCulture, out kb) && kb <= ulong.MaxValue / 1000);
+        bytes = 0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (!decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.CurrentCulture, out var mb) || mb <= 0 || mb > 1_000_000)
+        {
+            return false;
+        }
+
+        bytes = (ulong)Math.Round(mb * 1_000_000m);
+        return true;
     }
 
     /// <summary>Moves the sync folder to a place the user picks (with the folder's name kept).</summary>
@@ -250,15 +350,19 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
     [RelayCommand]
     private async Task SignOutAsync()
     {
+        if (!ConfirmingSignOut)
+        {
+            ConfirmingSignOut = true;
+            return;
+        }
+
+        ConfirmingSignOut = false;
         if (await RunAsync(async () => await _agent.SignOutAsync(new SignOutRequest())))
         {
             SignedOut?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    /// <summary>Back to the status.</summary>
-    [RelayCommand]
-    private void Close() => Closed?.Invoke(this, EventArgs.Empty);
 
     internal async Task RenameAsync(DeviceItem device, string name)
     {

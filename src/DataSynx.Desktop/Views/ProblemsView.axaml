@@ -4,136 +4,87 @@
              xmlns:v="using:DataSynx.Desktop.Views"
              x:Class="DataSynx.Desktop.Views.ProblemsView"
              x:DataType="vm:ProblemsViewModel">
-  <DockPanel Margin="{StaticResource DsxPagePadding}">
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-      <TextBlock Classes="title" Text="History and problems" />
-      <Button Name="CloseButton" Grid.Column="1" Classes="secondary" Content="Done" Command="{Binding CloseCommand}" />
-    </Grid>
-    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
+  <!-- Problems (F-8.20): Conflicts, Can't sync, Waiting for you. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="header">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="title" Text="Problems" VerticalAlignment="Center" />
+          <Button Name="Refresh" Grid.Column="1" Classes="secondary" Content="Refresh" Command="{Binding LoadCommand}" />
+        </Grid>
+        <TabStrip Name="Tabs" Classes="strip" SelectedIndex="{Binding ProblemsTab}">
+          <TabStripItem Content="Conflicts" />
+          <TabStripItem Content="Can't sync" />
+          <TabStripItem Content="Waiting for you" />
+        </TabStrip>
+      </StackPanel>
+    </Border>
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="28,0,28,16">
       <Border Classes="error" IsVisible="{Binding HasError}">
         <TextBlock Name="ErrorText" Text="{Binding Error}" />
       </Border>
-      <TextBlock Name="DoneText" Classes="muted" Text="{Binding Done}" TextWrapping="Wrap" IsVisible="{Binding Done, Converter={x:Static v:Converters.NotEmpty}}" />
+      <Border Classes="done" IsVisible="{Binding Done, Converter={x:Static v:Converters.NotEmpty}}">
+        <TextBlock Name="DoneText" Text="{Binding Done}" TextWrapping="Wrap" />
+      </Border>
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
     </StackPanel>
-    <TabControl Name="Tabs" SelectedIndex="{Binding TabIndex}">
-      <TabItem Header="Problems">
-        <ScrollViewer>
-          <StackPanel Spacing="8" Margin="0,12,0,0">
-            <Border Name="MassDelete" Classes="card" IsVisible="{Binding MassDeleteWaiting}">
-              <StackPanel Spacing="8">
-                <TextBlock Classes="heading" Text="Waiting for you" />
-                <TextBlock Text="{Binding MassDelete}" TextWrapping="Wrap" />
-                <WrapPanel ItemSpacing="8">
-                  <Button Name="KeepFiles" Classes="primary" Content="Keep the files" Command="{Binding KeepFilesCommand}" />
-                  <Button Name="DeleteEverywhere" Classes="secondary" Content="Delete them everywhere" Command="{Binding DeleteEverywhereCommand}" />
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-            <TextBlock Classes="label" Text="Conflicts" />
-            <TextBlock Classes="muted small" Text="No conflicts." IsVisible="{Binding !Conflicts.Count}" />
-            <ItemsControl Name="Conflicts" ItemsSource="{Binding Conflicts}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ConflictItem">
-                  <Border Classes="card" Margin="0,4">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Classes="muted small" Text="{Binding Explanation}" />
-                        <TextBlock Classes="muted small" Text="{Binding When}" />
-                      </StackPanel>
-                      <Button Grid.Column="1" Classes="secondary" Content="Dismiss" Command="{Binding DismissCommand}" VerticalAlignment="Top" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Classes="label" Text="Can't sync on this computer" />
-            <TextBlock Classes="muted small" Text="Everything here can sync." IsVisible="{Binding !Unsyncable.Count}" />
-            <ItemsControl Name="Unsyncable" ItemsSource="{Binding Unsyncable}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:UnsyncableItem">
-                  <Border Classes="card" Margin="0,4">
+    <ScrollViewer>
+      <Grid Margin="{StaticResource DsxPagePadding}">
+        <StackPanel Name="ConflictsTab" Spacing="8" IsVisible="{Binding ProblemsTab, Converter={x:Static v:Converters.Is}, ConverterParameter=0}">
+          <TextBlock Classes="muted" Text="When a file changes in two places at once, DataSynx keeps both. Compare them, keep what you want, then dismiss." />
+          <TextBlock Classes="muted" Text="No conflicts." FontWeight="SemiBold" IsVisible="{Binding !Conflicts.Count}" Margin="0,8,0,0" />
+          <ItemsControl Name="Conflicts" ItemsSource="{Binding Conflicts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConflictItem">
+                <Border Classes="card" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
                     <StackPanel Spacing="2">
-                      <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Classes="strong" Text="{Binding Path}" />
+                      <TextBlock Classes="muted small" Text="{Binding Explanation}" />
+                      <TextBlock Classes="muted small" Text="{Binding When}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="secondary" Content="Show in folder" Command="{Binding ShowInFolderCommand}" VerticalAlignment="Top" Margin="8,0" />
+                    <Button Grid.Column="2" Classes="secondary" Content="Dismiss" Command="{Binding DismissCommand}" VerticalAlignment="Top" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Name="CantSyncTab" Spacing="8" IsVisible="{Binding ProblemsTab, Converter={x:Static v:Converters.Is}, ConverterParameter=1}">
+          <TextBlock Classes="muted" Text="Everything here can sync." FontWeight="SemiBold" IsVisible="{Binding !Unsyncable.Count}" />
+          <ItemsControl Name="Unsyncable" ItemsSource="{Binding Unsyncable}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:UnsyncableItem">
+                <Border Classes="card" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="strong" Text="{Binding Path}" />
                       <TextBlock Classes="muted small" Text="{Binding Explanation}" />
                     </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-      <TabItem Header="Version history">
-        <ScrollViewer>
-          <StackPanel Spacing="8" Margin="0,12,0,0">
-            <Grid ColumnDefinitions="*,Auto,Auto">
-              <TextBox Name="HistoryPath" Text="{Binding HistoryPath}" Watermark="Docs/report.docx" />
-              <Button Name="ShowHistory" Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Show" Command="{Binding ShowHistoryCommand}" IsDefault="True" />
-              <Button Name="ChooseFile" Grid.Column="2" Classes="secondary" Margin="8,0,0,0" Content="Choose…" Command="{Binding ChooseFileCommand}" />
-            </Grid>
-            <ItemsControl Name="Versions" ItemsSource="{Binding Versions}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:VersionItem">
-                  <Border Classes="card" Margin="0,4">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                      <WrapPanel Grid.Column="1" ItemSpacing="8" IsVisible="{Binding Older}">
-                        <Button Classes="secondary" Content="Restore" Command="{Binding RestoreCommand}" />
-                        <Button Classes="secondary" Content="Restore as a copy" Command="{Binding RestoreCopyCommand}" />
-                      </WrapPanel>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-      <TabItem Header="Deleted files">
-        <ScrollViewer>
-          <StackPanel Spacing="8" Margin="0,12,0,0">
-            <TextBlock Classes="label" Text="Deleted from your account" />
-            <TextBlock Classes="muted small" Text="Restorable until they're cleared from the trash." />
-            <TextBlock Classes="muted small" Text="Nothing here." IsVisible="{Binding !ServerTrash.Count}" />
-            <ItemsControl Name="ServerTrash" ItemsSource="{Binding ServerTrash}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ServerTrashEntry">
-                  <Border Classes="card" Margin="0,4">
-                    <StackPanel Spacing="6">
-                      <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Classes="muted small" Text="{Binding Summary}" />
-                      <WrapPanel ItemSpacing="8">
-                        <Button Classes="secondary" Content="Restore" Command="{Binding RestoreCommand}" />
-                        <Button Classes="secondary" Content="{Binding PurgeLabel}" Command="{Binding PurgeCommand}" />
-                      </WrapPanel>
-                    </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Classes="label" Text="Removed from this computer" Margin="0,8,0,0" />
-            <TextBlock Classes="muted small" Text="Deleted on another device, so removed here too. Kept for 7 days." />
-            <TextBlock Classes="muted small" Text="Nothing here." IsVisible="{Binding !LocalTrash.Count}" />
-            <ItemsControl Name="LocalTrash" ItemsSource="{Binding LocalTrash}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:LocalTrashEntry">
-                  <Border Classes="card" Margin="0,4">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Classes="muted small" Text="{Binding Summary}" />
-                      </StackPanel>
-                      <Button Grid.Column="1" Classes="secondary" Content="Put back" Command="{Binding RestoreCommand}" VerticalAlignment="Top" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-    </TabControl>
+                    <Button Grid.Column="1" Classes="secondary" Content="Show in folder" Command="{Binding ShowInFolderCommand}" VerticalAlignment="Top" Margin="8,0,0,0" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Name="WaitingTab" Spacing="8" MaxWidth="720" HorizontalAlignment="Left" IsVisible="{Binding ProblemsTab, Converter={x:Static v:Converters.Is}, ConverterParameter=2}">
+          <TextBlock Classes="muted" FontWeight="SemiBold" Text="Nothing is waiting for you. If many files are deleted at once, DataSynx pauses and asks here first." IsVisible="{Binding !MassDeleteWaiting}" />
+          <Border Name="MassDelete" Classes="card attention" Padding="20,18" IsVisible="{Binding MassDeleteWaiting}">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="heading" Text="Many files were deleted at once" />
+              <TextBlock Text="{Binding MassDelete}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Name="KeepFiles" Classes="primary" Content="Keep the files" Command="{Binding KeepFilesCommand}" />
+                <Button Name="DeleteEverywhere" Classes="danger" Content="Delete them everywhere" Command="{Binding DeleteEverywhereCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
   </DockPanel>
 </UserControl>

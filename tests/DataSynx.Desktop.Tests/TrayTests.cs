@@ -4,7 +4,7 @@ using DataSynx.Protocol.Agent.V1;
 
 namespace DataSynx.Desktop.Tests;
 
-/// <summary>The menu-bar / tray menu and the status page's activity and transfers (F-8.3).</summary>
+/// <summary>The tray menu (F-8.3, F-8.20: the macOS panel's contents) and the status's activity and transfers.</summary>
 public sealed class TrayTests
 {
     private sealed class NoPicker : IFolderPicker
@@ -47,19 +47,19 @@ public sealed class TrayTests
         Assert.Equal("attention", tray.IconKind);
 
         await vm.StartAsync();
-        var status = Assert.IsType<StatusViewModel>(vm.Page);
+        var status = Assert.IsType<ShellViewModel>(vm.Page).Status;
         await Headless.UntilAsync(() => status.Activity.Count == 2 && tray.IconKind == "ok", "the status and activity");
-        Assert.Equal(["Up to date", "—", "Recent activity", "Open DataSynx folder", "Pause syncing", "Open DataSynx…", "History and deleted files…", "Sharing…", "Security…", "Preferences…", "—", "Quit DataSynx"], Headers(tray.Menu));
+        Assert.Equal(["Up to date", "—", "Recent", "—", "Open folder", "Pause syncing", "Open DataSynx", "Settings…", "—", "Quit DataSynx"], Headers(tray.Menu));
         Assert.Equal("DataSynx — Up to date", tray.ToolTip);
         Assert.False(ItemOf(tray.Menu, "Up to date").IsEnabled);
-        var recent = ItemOf(tray.Menu, "Recent activity").Menu!;
+        var recent = ItemOf(tray.Menu, "Recent").Menu!;
         Assert.Equal(["plan.md — uploaded 5 minutes ago", "photo.jpg — downloaded just now"], Headers(recent));
         Assert.Equal("Uploaded · Docs · 5 minutes ago", status.Activity[0].Summary);
         Assert.Equal("Downloaded · just now", status.Activity[1].Summary);
 
         // Clicking a recent file opens its folder; the folder item opens the sync folder.
         Click((NativeMenuItem)recent.Items[0]);
-        Click(ItemOf(tray.Menu, "Open DataSynx folder"));
+        Click(ItemOf(tray.Menu, "Open folder"));
         Assert.Equal([In("Docs"), Root], opened);
 
         // Pause from the tray.
@@ -81,7 +81,7 @@ public sealed class TrayTests
         Assert.Equal("The sync folder is missing.", Headers(tray.Menu)[1]);
         Assert.Equal("attention", tray.IconKind);
 
-        Click(ItemOf(tray.Menu, "Open DataSynx…"));
+        Click(ItemOf(tray.Menu, "Open DataSynx"));
         Click(ItemOf(tray.Menu, "Quit DataSynx"));
         Assert.Equal((1, 1), (shown, quit));
     });

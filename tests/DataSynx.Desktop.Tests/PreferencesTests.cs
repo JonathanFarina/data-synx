@@ -7,7 +7,7 @@ using Google.Protobuf;
 
 namespace DataSynx.Desktop.Tests;
 
-/// <summary>Preferences in the app (F-8.4), through the real views against a fake agent.</summary>
+/// <summary>Settings in the app (F-8.4, F-8.20): their own window, changes applied as they're made; through the real views against a fake agent.</summary>
 public sealed class PreferencesTests
 {
     private sealed class Picker(string? answer) : IFolderPicker
@@ -19,7 +19,7 @@ public sealed class PreferencesTests
     private static readonly string NewParent = OperatingSystem.IsWindows() ? @"D:\Sync" : "/mnt/data";
     private const string AppPath = "/Applications/DataSynx.app/Contents/MacOS/DataSynx";
 
-    private static async Task<(MainWindow Window, MainWindowViewModel Vm, FakeAgent Agent, PreferencesViewModel Prefs)> OpenAsync()
+    private static async Task<(SettingsWindow Window, MainWindowViewModel Vm, FakeAgent Agent, PreferencesViewModel Prefs)> OpenAsync()
     {
         var agent = new FakeAgent { Email = "me@example.com", SignedIn = true, Folder = Root, Attached = true, SelectionDone = true };
         agent.Excluded.Add("Photos");
@@ -34,35 +34,34 @@ public sealed class PreferencesTests
         window.DataContext = vm;
         window.Show();
         await vm.StartAsync();
-        await Headless.UntilAsync(() => vm.Page is StatusViewModel, "the status");
-        await Click(window, "PreferencesButton");
-        var prefs = Assert.IsType<PreferencesViewModel>(vm.Page);
-        await Headless.UntilAsync(() => prefs.Devices.Count == 2 && prefs.RemoteFolders.Count == 2, "preferences loaded");
-        return (window, vm, agent, prefs);
+        await Headless.UntilAsync(() => vm.Page is ShellViewModel, "the sections");
+        var opened = 0;
+        vm.SettingsOpened += (_, _) => opened++;
+        await Ui.Click(Ui.Find<Button>(window, "SettingsButton"));
+        await Headless.UntilAsync(() => vm.Settings is not null, "settings");
+        var prefs = vm.Settings!;
+        Assert.Equal(1, opened); // the app shows a window for them
+        Assert.IsType<ShellViewModel>(vm.Page); // the main window stays as it was
+        var settings = new SettingsWindow { DataContext = prefs };
+        settings.Show();
+        await Headless.UntilAsync(() => prefs.Devices.Count == 2 && prefs.RemoteFolders.Count == 2, "settings loaded");
+        window.Close();
+        return (settings, vm, agent, prefs);
     }
 
-    private static T Find<T>(Window window, string name) where T : Control
-    {
-        Headless.Pump();
-        window.UpdateLayout();
-        Headless.Pump();
-        return window.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException($"No {typeof(T).Name} named {name}.");
-    }
+    private static T Find<T>(Window window, string name) where T : Control => Ui.Find<T>(window, name);
 
-    private static void Tab(Window window, string header)
+    private static async Task Click(Window window, string name) => await Ui.Click(Find<Button>(window, name));
+
+    private static Task Run(Button button) => Ui.Click(button);
+
+    /// <summary>Leaves a text box (it applies), and waits for the change to be applied.</summary>
+    private static async Task Leave(Window window, string name, PreferencesViewModel prefs)
     {
-        var tabs = Find<TabControl>(window, "Tabs");
-        tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => (string?)t.Header == header);
+        var box = Find<TextBox>(window, name);
+        box.RaiseEvent(new Avalonia.Input.FocusChangedEventArgs(Avalonia.Input.InputElement.LostFocusEvent) { Source = box });
         Headless.Pump();
-    }
-
-    private static async Task Click(Window window, string name) => await Run(Find<Button>(window, name));
-
-    private static async Task Run(Button button)
-    {
-        Assert.True(button.IsEffectivelyVisible && button.IsEffectivelyEnabled, $"{button.Name ?? button.Content?.ToString()} can't be clicked.");
-        button.Command!.Execute(button.CommandParameter);
-        if (button.Command is CommunityToolkit.Mvvm.Input.IAsyncRelayCommand { ExecutionTask: { } running })
+        if (prefs.SaveCommand.ExecutionTask is { } running)
         {
             await running;
         }
@@ -70,14 +69,23 @@ public sealed class PreferencesTests
         Headless.Pump();
     }
 
+    /// <summary>Waits for the change a switch or choice started.</summary>
+    private static async Task Applied(PreferencesViewModel prefs)
+    {
+        Headless.Pump();
+        await prefs.Applying;
+        Headless.Pump();
+    }
+
     [Fact]
     public Task Sending_diagnostics_is_off_until_the_user_turns_it_on() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, prefs) = await OpenAsync();
-        var box = Find<CheckBox>(window, "ShareDiagnostics");
+        var box = Find<ToggleSwitch>(window, "ShareDiagnostics");
         Assert.False(box.IsChecked);
+        Assert.DoesNotContain(agent.Calls, c => c.StartsWith("SetPreferences", StringComparison.Ordinal)); // showing applies nothing
         box.IsChecked = true;
-        await Click(window, "SaveGeneral");
+        await Applied(prefs); // at once: no Save button
         Assert.True(agent.Prefs.ShareDiagnostics);
         Assert.True(prefs.ShareDiagnostics);
         window.Close();
@@ -124,38 +132,48 @@ public sealed class PreferencesTests
     }
 
     [Fact]
-    public Task General_and_network_settings_are_shown_edited_and_saved_whole() => Headless.RunAsync(async () =>
+    public Task General_and_network_settings_apply_as_they_are_made_whole() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, prefs) = await OpenAsync();
-        Assert.True(Find<CheckBox>(window, "PauseOnBattery").IsEnabled);
-        Assert.False(Find<CheckBox>(window, "PauseOnMetered").IsEnabled); // this device can't tell
+        Assert.True(Find<ToggleSwitch>(window, "PauseOnBattery").IsEnabled);
+        Assert.False(Find<ToggleSwitch>(window, "PauseOnMetered").IsEnabled); // this device can't tell
 
-        Find<CheckBox>(window, "StartAtLogin").IsChecked = true;
-        Find<CheckBox>(window, "PauseOnBattery").IsChecked = true;
-        Tab(window, "Network");
-        Assert.Equal("250", Find<TextBox>(window, "UploadLimit").Text);
+        Find<ToggleSwitch>(window, "StartAtLogin").IsChecked = true;
+        await Applied(prefs);
+        Assert.Contains("login=True", agent.Calls.Last(), StringComparison.Ordinal);
+        Find<ToggleSwitch>(window, "PauseOnBattery").IsChecked = true;
+        await Applied(prefs);
+        Assert.Equal("Saved.", Find<TextBlock>(window, "SavedText").Text);
+
+        Ui.Tab(window, 4);
+        Assert.True(Ui.Shown(window, "NetworkTab"));
+        Assert.Equal("0.25", Find<TextBox>(window, "UploadLimit").Text); // MB/s
+        var calls = agent.Calls.Count(c => c.StartsWith("SetPreferences", StringComparison.Ordinal));
         Find<TextBox>(window, "DownloadLimit").Text = "lots";
-        await Click(window, "SaveNetwork");
-        Assert.Contains("whole numbers", prefs.Error, StringComparison.Ordinal);
-        Assert.DoesNotContain(agent.Calls, c => c.StartsWith("SetPreferences", StringComparison.Ordinal));
+        await Leave(window, "DownloadLimit", prefs);
+        Assert.Contains("numbers of MB/s", prefs.Error, StringComparison.Ordinal);
+        Assert.Equal(calls, agent.Calls.Count(c => c.StartsWith("SetPreferences", StringComparison.Ordinal)));
 
-        Find<TextBox>(window, "DownloadLimit").Text = " 1500 ";
+        Find<TextBox>(window, "DownloadLimit").Text = " 1.5 ";
+        await Leave(window, "DownloadLimit", prefs);
+        Assert.Contains("down=1500000", agent.Calls.Last(), StringComparison.Ordinal);
+
+        // "This proxy:" without an address applies nothing yet; a refused address puts the choice back.
+        calls = agent.Calls.Count;
         Find<RadioButton>(window, "ProxyManual").IsChecked = true;
-        Headless.Pump();
+        await Applied(prefs);
+        Assert.Equal(calls, agent.Calls.Count);
         Assert.True(Find<TextBox>(window, "ProxyUrl").IsEnabled);
         Find<TextBox>(window, "ProxyUrl").Text = "socks://nope";
-        await Click(window, "SaveNetwork");
+        await Leave(window, "ProxyUrl", prefs);
         Assert.Contains("proxy address", prefs.Error, StringComparison.Ordinal);
+        Assert.True(prefs.ProxySystem); // as the agent has it
 
         Find<TextBox>(window, "ProxyUrl").Text = "http://proxy.example.com:8080";
-        await Click(window, "SaveNetwork");
-        Assert.Equal("Saved.", Find<TextBlock>(window, "SavedText").Text);
+        Find<RadioButton>(window, "ProxyManual").IsChecked = true;
+        await Applied(prefs);
         Assert.Equal($"SetPreferences up=250000 down=1500000 login=True battery=True proxy=Manual:http://proxy.example.com:8080 ignore=*.log app={AppPath}",
             agent.Calls.Last(c => c.StartsWith("SetPreferences", StringComparison.Ordinal)));
-
-        // Done: back to the status, still watching.
-        await Click(window, "CloseButton");
-        Assert.IsType<StatusViewModel>(vm.Page);
         window.Close();
         vm.Dispose();
     });
@@ -164,7 +182,7 @@ public sealed class PreferencesTests
     public Task Sync_settings_move_the_folder_change_what_syncs_and_what_is_never_synced() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, prefs) = await OpenAsync();
-        Tab(window, "Sync");
+        Ui.Tab(window, 3);
         Assert.Equal(Root, Find<TextBlock>(window, "FolderPath").Text);
         Assert.Equal([true, false], prefs.RemoteFolders.Select(f => f.Included)); // Docs syncs, Photos doesn't
         Assert.Equal(["Old"], prefs.RemoteFolders[0].Children.Select(f => f.Name));
@@ -182,7 +200,7 @@ public sealed class PreferencesTests
         Assert.StartsWith("Moved.", prefs.Saved, StringComparison.Ordinal);
 
         Find<TextBox>(window, "IgnorePatterns").Text = "*.log\n\n  node_modules  \n*.tmp2";
-        await Click(window, "SaveSync");
+        await Leave(window, "IgnorePatterns", prefs);
         Assert.Contains("ignore=*.log,node_modules,*.tmp2", agent.Calls.Last(), StringComparison.Ordinal);
         window.Close();
         vm.Dispose();
@@ -192,7 +210,7 @@ public sealed class PreferencesTests
     public Task Devices_are_renamed_and_another_is_revoked_only_after_confirming() => Headless.RunAsync(async () =>
     {
         var (window, vm, agent, prefs) = await OpenAsync();
-        Tab(window, "Account");
+        Ui.Tab(window, 2);
         var cards = Find<ItemsControl>(window, "Devices").GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("card")).ToList();
         Assert.Equal(2, cards.Count);
         Assert.Equal(["This device", "Last seen 3 days ago"], prefs.Devices.Select(d => d.Seen));
@@ -211,15 +229,21 @@ public sealed class PreferencesTests
         Assert.Contains("Revoke", agent.Calls);
         await Headless.UntilAsync(() => prefs.Devices.Count == 1, "the device gone");
 
-        // Signing out from here goes back to the start.
+        // Signing out from here (asked twice) goes back to the start, and the window goes.
+        Ui.Tab(window, 1);
+        Assert.Equal("me@example.com", Find<TextBlock>(window, "AccountEmail").Text);
+        await Click(window, "PrefsSignOut");
+        Assert.DoesNotContain("SignOut", agent.Calls);
+        Assert.Equal("Sign out: your files stay here", Find<Button>(window, "PrefsSignOut").Content);
         await Click(window, "PrefsSignOut");
         await Headless.UntilAsync(() => vm.Page is OnboardingViewModel, "onboarding");
+        Assert.Null(vm.Settings);
         window.Close();
         vm.Dispose();
     });
 
     [Fact]
-    public Task The_tray_opens_preferences_and_keeps_following_the_status_meanwhile() => Headless.RunAsync(async () =>
+    public Task The_tray_opens_settings_and_keeps_following_the_status_meanwhile() => Headless.RunAsync(async () =>
     {
         var agent = new FakeAgent { Email = "me@example.com", SignedIn = true, Folder = Root, Attached = true, SelectionDone = true };
         agent.Publish(new AgentStatus { State = SyncState.UpToDate, SyncRoot = Root });
@@ -229,10 +253,10 @@ public sealed class PreferencesTests
         using var tray = new TrayMenu(vm, () => shown++, () => { });
         await vm.StartAsync();
         await Headless.UntilAsync(() => tray.IconKind == "ok", "the status");
-        var item = tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Preferences…");
+        var item = tray.Menu.Items.OfType<NativeMenuItem>().Single(i => i.Header == "Settings…");
         item.Command!.Execute(null);
-        await Headless.UntilAsync(() => vm.Page is PreferencesViewModel, "preferences");
-        Assert.Equal(1, shown);
+        await Headless.UntilAsync(() => vm.Settings is not null, "settings");
+        Assert.Equal(0, shown); // a window of their own; the main one isn't needed
 
         agent.Publish(new AgentStatus { State = SyncState.Paused, PausedReason = "Paused while on battery power", SyncRoot = Root });
         await Headless.UntilAsync(() => tray.IconKind == "paused", "the tray still following");

@@ -1,0 +1,176 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DataSynx.Desktop.ViewModels"
+        xmlns:v="using:DataSynx.Desktop.Views"
+        x:Class="DataSynx.Desktop.Views.SettingsWindow"
+        x:DataType="vm:PreferencesViewModel"
+        Title="DataSynx settings" Width="760" Height="600" MinWidth="620" MinHeight="460"
+        WindowStartupLocation="CenterOwner">
+  <!-- Settings (F-8.20, D-66): General, Account, Devices, Sync, Network, in a window of their own. Changes apply as
+       they're made: switches and choices at once, text boxes when they're left. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="header" Padding="28,8,28,0">
+      <TabStrip Name="Tabs" Classes="strip" SelectedIndex="{Binding Tab}" Margin="0">
+        <TabStripItem Content="General" />
+        <TabStripItem Content="Account" />
+        <TabStripItem Content="Devices" />
+        <TabStripItem Content="Sync" />
+        <TabStripItem Content="Network" />
+      </TabStrip>
+    </Border>
+    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="28,0,28,16">
+      <Border Classes="error" IsVisible="{Binding HasError}">
+        <TextBlock Name="ErrorText" Text="{Binding Error}" />
+      </Border>
+      <Border Classes="done" IsVisible="{Binding Saved, Converter={x:Static v:Converters.NotEmpty}}">
+        <TextBlock Name="SavedText" Text="{Binding Saved}" />
+      </Border>
+    </StackPanel>
+    <ScrollViewer>
+      <Grid Margin="{StaticResource DsxPagePadding}">
+        <StackPanel Name="GeneralTab" Spacing="18" IsVisible="{Binding Tab, Converter={x:Static v:Converters.Is}, ConverterParameter=0}">
+          <Border Classes="card" Padding="0">
+            <StackPanel>
+              <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Start DataSynx when I sign in to this computer" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <ToggleSwitch Name="StartAtLogin" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Start DataSynx when I sign in to this computer" IsChecked="{Binding StartAtLogin}" />
+                </Grid>
+              </Border>
+              <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Pause syncing on battery power" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <ToggleSwitch Name="PauseOnBattery" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Pause syncing on battery power" IsChecked="{Binding PauseOnBattery}" IsEnabled="{Binding BatterySupported}" />
+                </Grid>
+              </Border>
+              <StackPanel Margin="16,12" Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Pause syncing on a metered connection" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <ToggleSwitch Name="PauseOnMetered" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Pause syncing on a metered connection" IsChecked="{Binding PauseOnMetered}" IsEnabled="{Binding MeteredSupported}" />
+                </Grid>
+                <TextBlock Classes="muted small" Text="This computer can't tell when its connection is metered yet." IsVisible="{Binding !MeteredSupported}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <StackPanel Spacing="8">
+            <Border Classes="card">
+              <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Send crash reports and usage counts" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <ToggleSwitch Name="ShareDiagnostics" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Send crash reports and usage counts" IsChecked="{Binding ShareDiagnostics}" />
+                </Grid>
+            </Border>
+            <TextBlock Classes="muted small" Text="Off unless you turn it on. Only the app's version, your system's version, how many files synced, and where in DataSynx's code a crash happened. Never file names, folder names, contents or your account." />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Name="AccountTab" Spacing="18" IsVisible="{Binding Tab, Converter={x:Static v:Converters.Is}, ConverterParameter=1}">
+          <Border Classes="card" Padding="0">
+            <StackPanel>
+              <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Email" /><TextBlock Name="AccountEmail" Grid.Column="1" Classes="muted" Text="{Binding AccountEmail}" /></Grid>
+              </Border>
+              <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Server" /><TextBlock Grid.Column="1" Classes="muted" Text="{Binding Server}" /></Grid>
+              </Border>
+              <Grid ColumnDefinitions="*,Auto" Margin="16,12"><TextBlock Text="Password and recovery key" /><TextBlock Grid.Column="1" Classes="muted" Text="In the main window, under Security" /></Grid>
+            </StackPanel>
+          </Border>
+          <StackPanel Spacing="8">
+            <Border Classes="card">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Sign out of this computer" VerticalAlignment="Center" />
+                <Button Name="PrefsSignOut" Grid.Column="1" Classes="danger" Content="{Binding SignOutLabel}" Command="{Binding SignOutCommand}" />
+              </Grid>
+            </Border>
+            <TextBlock Classes="muted small" Text="Your files stay in your DataSynx folder. They stop syncing until you sign in again." />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Name="DevicesTab" Spacing="8" IsVisible="{Binding Tab, Converter={x:Static v:Converters.Is}, ConverterParameter=2}">
+          <ItemsControl Name="Devices" ItemsSource="{Binding Devices}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DeviceItem">
+                <Border Classes="card" Margin="0,0,0,8">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox Text="{Binding NewName}" />
+                      <Button Grid.Column="1" Classes="secondary" Margin="8,0,0,0" Content="Rename" Command="{Binding RenameCommand}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="muted small" Text="{Binding Seen}" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="danger" Content="{Binding RevokeLabel}" Command="{Binding RevokeCommand}" IsVisible="{Binding Other}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="muted small" Text="Revoking a device stops it syncing at once; it needs approving again to come back. Device names are encrypted: the server can't read them." />
+        </StackPanel>
+
+        <StackPanel Name="SyncTab" Spacing="14" IsVisible="{Binding Tab, Converter={x:Static v:Converters.Is}, ConverterParameter=3}">
+          <Border Classes="card">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="DataSynx folder" VerticalAlignment="Center" />
+              <TextBlock Name="FolderPath" Grid.Column="1" Classes="muted" Text="{Binding Folder}" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+              <Button Name="MoveFolder" Grid.Column="2" Classes="secondary" Content="Move…" Command="{Binding MoveFolderCommand}" />
+            </Grid>
+          </Border>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="label" Text="Folders on this computer" />
+            <Border Classes="card" MinHeight="100">
+              <TreeView Name="RemoteFolders" ItemsSource="{Binding RemoteFolders}">
+                <TreeView.Styles>
+                  <Style Selector="TreeViewItem" x:DataType="vm:RemoteFolderItem">
+                    <Setter Property="IsExpanded" Value="{Binding Expanded, Mode=TwoWay}" />
+                  </Style>
+                </TreeView.Styles>
+                <TreeView.ItemTemplate>
+                  <TreeDataTemplate x:DataType="vm:RemoteFolderItem" ItemsSource="{Binding Children}">
+                    <CheckBox Content="{Binding Name}" IsChecked="{Binding Included}" />
+                  </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+              </TreeView>
+            </Border>
+            <TextBlock Classes="muted small" Text="Unticked folders stay in your account but aren't kept on this computer." />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="label" Text="Never sync these names" />
+            <TextBox Name="IgnorePatterns" Classes="apply mono" Text="{Binding IgnorePatterns}" AcceptsReturn="True" MinHeight="72" PlaceholderText="One per line, like *.log or node_modules" />
+            <TextBlock Classes="muted small" Text="Applied when you leave the box." />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Name="NetworkTab" Spacing="14" IsVisible="{Binding Tab, Converter={x:Static v:Converters.Is}, ConverterParameter=4}">
+          <Border Classes="card" Padding="0">
+            <StackPanel>
+              <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <TextBlock Text="Upload speed limit" VerticalAlignment="Center" />
+                  <TextBox Name="UploadLimit" Grid.Column="1" Classes="apply" Text="{Binding UploadLimit}" PlaceholderText="No limit" Width="110" HorizontalContentAlignment="Right" />
+                  <TextBlock Grid.Column="2" Classes="muted" Text="MB/s" Margin="8,0,0,0" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+              <Grid ColumnDefinitions="*,Auto,Auto" Margin="16,10">
+                <TextBlock Text="Download speed limit" VerticalAlignment="Center" />
+                <TextBox Name="DownloadLimit" Grid.Column="1" Classes="apply" Text="{Binding DownloadLimit}" PlaceholderText="No limit" Width="110" HorizontalContentAlignment="Right" />
+                <TextBlock Grid.Column="2" Classes="muted" Text="MB/s" Margin="8,0,0,0" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <RadioButton Name="ProxySystem" GroupName="proxy" Content="Use the system's proxy settings" IsChecked="{Binding ProxySystem}" />
+              <RadioButton Name="ProxyNone" GroupName="proxy" Content="No proxy" IsChecked="{Binding ProxyNone}" />
+              <Grid ColumnDefinitions="Auto,*">
+                <RadioButton Name="ProxyManual" GroupName="proxy" Content="This proxy:" IsChecked="{Binding ProxyManual}" />
+                <TextBox Name="ProxyUrl" Grid.Column="1" Classes="apply" Margin="8,0,0,0" Text="{Binding ProxyUrl}" PlaceholderText="http://proxy.example.com:8080" IsEnabled="{Binding ProxyManual}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+          <TextBlock Classes="muted small" Text="Changes apply as soon as you make them; a speed limit or address when you leave its box." />
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

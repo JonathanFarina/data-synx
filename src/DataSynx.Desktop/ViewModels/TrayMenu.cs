@@ -5,9 +5,10 @@ using DataSynx.Protocol.Agent.V1;
 namespace DataSynx.Desktop.ViewModels;
 
 /// <summary>
-/// The menu-bar / tray menu (F-8.3): the status and transfers at the top, the recent activity, then open the folder,
-/// pause or resume, open the app, quit. It follows the window's view model: onboarding shows only "Set up DataSynx…".
-/// The icon's state (<see cref="IconKind"/>) follows the status.
+/// The tray menu (F-8.3, F-8.20): what the macOS app's menu-bar panel shows, as a menu: the status and transfers, what
+/// needs the user (opening that section), the recent activity, then open the folder, pause or resume, open DataSynx,
+/// Settings, and quit. During onboarding it offers only "Set up DataSynx…". The icon's state (<see cref="IconKind"/>)
+/// follows the status.
 /// </summary>
 public sealed class TrayMenu : IDisposable
 {
@@ -15,6 +16,7 @@ public sealed class TrayMenu : IDisposable
     private readonly Action _showWindow;
     private readonly Action _quit;
     private StatusViewModel? _status;
+    private ShellViewModel? _shell;
 
     /// <summary>A menu following <paramref name="main"/>.</summary>
     /// <param name="main">The window's view model.</param>
@@ -47,15 +49,34 @@ public sealed class TrayMenu : IDisposable
 
     private void OnMainChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainWindowViewModel.Page) or nameof(MainWindowViewModel.StatusPage))
+        if (e.PropertyName is nameof(MainWindowViewModel.Page) or nameof(MainWindowViewModel.StatusPage) or nameof(MainWindowViewModel.Shell))
         {
             Follow(_main.StatusPage);
             Rebuild();
         }
     }
 
+    private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ShellViewModel.ProblemsBadge) or nameof(ShellViewModel.SharingBadge) or nameof(ShellViewModel.SecurityBadge))
+        {
+            Rebuild();
+        }
+    }
+
     private void Follow(StatusViewModel? status)
     {
+        if (_shell is not null)
+        {
+            _shell.PropertyChanged -= OnShellChanged;
+        }
+
+        _shell = status is null ? null : _main.Shell;
+        if (_shell is not null)
+        {
+            _shell.PropertyChanged += OnShellChanged;
+        }
+
         if (_status is not null)
         {
             _status.PropertyChanged -= OnStatusChanged;
@@ -101,6 +122,12 @@ public sealed class TrayMenu : IDisposable
                 Menu.Items.Add(Item(s.Detail, null));
             }
 
+            if (_shell is { } shell && shell.AttentionSummary is { Length: > 0 } attention)
+            {
+                var section = shell.MostUrgent;
+                Menu.Items.Add(Item(attention + "…", () => Show(section)));
+            }
+
             Menu.Items.Add(new NativeMenuItemSeparator());
             var recent = new NativeMenu();
             foreach (var a in s.Activity)
@@ -114,35 +141,23 @@ public sealed class TrayMenu : IDisposable
                 recent.Items.Add(Item("Nothing yet", null));
             }
 
-            Menu.Items.Add(new NativeMenuItem("Recent activity") { Menu = recent });
-            Menu.Items.Add(Item("Open DataSynx folder", s.Status.SyncRoot.Length > 0 ? () => s.OpenFolderCommand.Execute(null) : null));
+            Menu.Items.Add(new NativeMenuItem("Recent") { Menu = recent });
+            Menu.Items.Add(new NativeMenuItemSeparator());
+            Menu.Items.Add(Item("Open folder", s.Status.SyncRoot.Length > 0 ? () => s.OpenFolderCommand.Execute(null) : null));
             Menu.Items.Add(Item(s.IsPaused ? "Resume syncing" : "Pause syncing", () => s.TogglePauseCommand.Execute(null)));
-            Menu.Items.Add(Item("Open DataSynx…", _showWindow));
-            Menu.Items.Add(Item(s.Status.Conflicts + s.Status.Unsyncable > 0 ? $"Problems ({s.Status.Conflicts + s.Status.Unsyncable})…" : "History and deleted files…", () =>
-            {
-                _showWindow();
-                _ = _main.OpenProblemsAsync();
-            }));
-            Menu.Items.Add(Item("Sharing…", () =>
-            {
-                _showWindow();
-                _ = _main.OpenSharingAsync();
-            }));
-            Menu.Items.Add(Item("Security…", () =>
-            {
-                _showWindow();
-                _ = _main.OpenSecurityAsync();
-            }));
-            Menu.Items.Add(Item("Preferences…", () =>
-            {
-                _showWindow();
-                _ = _main.OpenPreferencesAsync();
-            }));
+            Menu.Items.Add(Item("Open DataSynx", _showWindow));
+            Menu.Items.Add(Item("Settings…", () => _ = _main.OpenSettingsAsync()));
         }
 
         Menu.Items.Add(new NativeMenuItemSeparator());
         Menu.Items.Add(Item("Quit DataSynx", _quit));
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Show(AppSection section)
+    {
+        _showWindow();
+        _ = _main.ShowSectionAsync(section);
     }
 
     private static NativeMenuItem Item(string header, Action? click)

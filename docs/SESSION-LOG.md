@@ -961,3 +961,8 @@ Newest entry at the bottom. Template:
 - **Agent fix (2e35128):** `serve` now stops on SIGTERM. Before, launchd at logout or a `kill` left it half-stopped. It has a process-level test, mutation-checked.
 - **Environment:** the dev server from Session 47 (ports 5100/5080) had started timing out on Postgres, while Jon's installed app polled it with an expired token. I left it running and used a second API instance on port 5200 for the end-to-end test, then stopped that instance.
 - **Next:** F-8.20 (the Avalonia restyle). Then close the stage: `scripts/check.sh --full` and a CI run once GitHub billing is sorted. Then F-8.12's signed build of the native app through `release-local.sh`, and Jon's Finder check.
+- **Then F-8.20 (the same session):** Jon approved a Linux & Windows mockup (a second page on the same canvas), and the Avalonia app was restyled to it.
+  - **Layout:** a sidebar shell with badges, tab strips, centred dialogs, Settings in their own window applying changes at once, and a tray menu following the Mac panel.
+  - **Tests:** 74 desktop tests, including a new `ShellTests`, mutation-checked 8 of 8. Headless Skia snapshots of every screen were checked against the mockup.
+  - **Found on the way:** Problems' "Show in folder" wasn't wired to the shell's `OpenPath`. Fixed, with a test.
+  - **Next:** close the stage (F-8.18–F-8.20): `scripts/check.sh --full` and a CI run once GitHub billing is sorted. Then F-8.12's signed build through `release-local.sh`.

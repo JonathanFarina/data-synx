@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DataSynx.Desktop.ViewModels"
+             xmlns:v="using:DataSynx.Desktop.Views"
+             x:Class="DataSynx.Desktop.Views.OverviewView"
+             x:DataType="vm:StatusViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="header" Padding="28,20,28,18">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Classes="title" Text="Overview" VerticalAlignment="Center" />
+        <Button Name="OpenFolderButton" Grid.Column="1" Classes="secondary" Content="Open folder" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0" />
+        <Button Name="PauseButton" Grid.Column="2" Classes="secondary" Content="{Binding PauseLabel}" Command="{Binding TogglePauseCommand}" />
+      </Grid>
+    </Border>
+    <ScrollViewer>
+      <StackPanel Margin="{StaticResource DsxPagePadding}" Spacing="20" MaxWidth="780" HorizontalAlignment="Left">
+        <Border Classes="error" IsVisible="{Binding HasError}">
+          <TextBlock Name="ErrorText" Text="{Binding Error}" />
+        </Border>
+        <Border Classes="card" Padding="20,18">
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Classes="mark"
+                    Classes.paused="{Binding Kind, Converter={x:Static v:Converters.Is}, ConverterParameter=paused}"
+                    Classes.attention="{Binding Kind, Converter={x:Static v:Converters.Is}, ConverterParameter=attention}">
+              <Ellipse Name="StateDot" Classes="dot"
+                       Classes.ok="{Binding Kind, Converter={x:Static v:Converters.Is}, ConverterParameter=ok}"
+                       Classes.busy="{Binding Kind, Converter={x:Static v:Converters.Is}, ConverterParameter=busy}"
+                       Classes.paused="{Binding Kind, Converter={x:Static v:Converters.Is}, ConverterParameter=paused}"
+                       Classes.offline="{Binding Kind, Converter={x:Static v:Converters.Is}, ConverterParameter=offline}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center" Spacing="3">
+              <TextBlock Name="Headline" FontSize="18" FontWeight="Bold" Text="{Binding Headline}" />
+              <TextBlock Name="Detail" Classes="muted" Text="{Binding Detail}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <StackPanel Name="Transfers" Spacing="4" IsVisible="{Binding IsSyncing}">
+          <TextBlock Classes="label" Text="Transfers" />
+          <Border Classes="card" Padding="0">
+            <Grid ColumnDefinitions="*,*,*,*">
+              <StackPanel Margin="16,12">
+                <TextBlock Classes="muted small" Text="To sync" />
+                <TextBlock Name="PendingText" FontSize="18" FontWeight="SemiBold" Text="{Binding PendingText}" />
+              </StackPanel>
+              <Border Grid.Column="1" BorderBrush="{DynamicResource DsxBorder}" BorderThickness="1,0,0,0">
+                <StackPanel Margin="16,12">
+                  <TextBlock Classes="muted small" Text="Size" />
+                  <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding SizeText}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" BorderBrush="{DynamicResource DsxBorder}" BorderThickness="1,0,0,0">
+                <StackPanel Margin="16,12">
+                  <TextBlock Classes="muted small" Text="Uploading" />
+                  <TextBlock Name="UploadText" FontSize="18" FontWeight="SemiBold" Text="{Binding UploadText}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="3" BorderBrush="{DynamicResource DsxBorder}" BorderThickness="1,0,0,0">
+                <StackPanel Margin="16,12">
+                  <TextBlock Classes="muted small" Text="Downloading" />
+                  <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding DownloadText}" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+        </StackPanel>
+
+        <ItemsControl Name="Notices" ItemsSource="{Binding Notices}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Border Classes="note" Margin="0,0,0,8">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel Spacing="4">
+          <TextBlock Classes="label" Text="Recent activity" />
+          <TextBlock Classes="muted" Text="Nothing has synced yet." IsVisible="{Binding !Activity.Count}" />
+          <Border Classes="card" Padding="0" IsVisible="{Binding !!Activity.Count}">
+            <ItemsControl Name="Activity" ItemsSource="{Binding Activity}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ActivityItem">
+                  <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+                    <Grid ColumnDefinitions="*,140,110">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="muted small" Text="{Binding Folder}" IsVisible="{Binding Folder, Converter={x:Static v:Converters.NotEmpty}}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Verb}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding When}" VerticalAlignment="Center" HorizontalAlignment="Right" TextWrapping="NoWrap" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>
