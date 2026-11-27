@@ -69,6 +69,9 @@ public final class AgentConnection: Sendable {
             config: .defaults { config in
                 // The agent is local: retry a missing socket quickly while it starts.
                 config.backoff = .init(initial: .milliseconds(250), max: .seconds(2), multiplier: 1.6, jitter: 0.2)
+                // Not the socket's path (the default), which the agent's Kestrel refuses as a host: as the Avalonia app's
+                // client does, "localhost".
+                config.http2.authority = "localhost"
             }
         )
         let grpc = GRPCClient(transport: transport, interceptors: [AgentTokenInterceptor(location: location)])
