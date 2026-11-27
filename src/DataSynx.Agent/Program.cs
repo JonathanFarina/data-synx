@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using DataSynx.Agent;
 using DataSynx.Agent.Ipc;
 using DataSynx.Agent.Session;
@@ -48,6 +49,14 @@ internal static class AgentCli
             e.Cancel = true;
             cancel.Cancel();
         };
+
+        // SIGTERM (launchd at logout, systemd, `kill`) stops the agent as Ctrl+C does. Without this, the local API's
+        // Kestrel host took the signal, stopped itself, and left `serve` waiting (found by the macOS app's wire tests).
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+        {
+            context.Cancel = true;
+            cancel.Cancel();
+        });
 
         try
         {
