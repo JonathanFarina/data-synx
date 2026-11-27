@@ -27,6 +27,13 @@ public sealed class AccessTokens(AccountService.AccountServiceClient account, Se
     /// <summary>How long before expiry the token is refreshed.</summary>
     public TimeSpan Margin { get; init; } = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// The longest the loop waits before looking at the clock again, and the longest gap between retries. Timers count
+    /// only time awake on macOS, so one long wait across a sleep would wake long after the token expired by the wall
+    /// clock; short waits notice that within this much time awake.
+    /// </summary>
+    public TimeSpan Recheck { get; init; } = TimeSpan.FromMinutes(1);
+
     /// <summary>The current access token (null before the first refresh).</summary>
     public string? Current
     {
@@ -88,7 +95,12 @@ public sealed class AccessTokens(AccountService.AccountServiceClient account, Se
         }
     }
 
-    /// <summary>Refreshes ahead of each expiry until cancelled; transient failures are retried with backoff.</summary>
+    /// <summary>
+    /// Refreshes ahead of each expiry until cancelled (Session 48 fixes): it looks at the wall clock at least every
+    /// <see cref="Recheck"/>, so a computer waking from sleep refreshes promptly instead of calling with an expired token,
+    /// and any failure other than the session ending (a server error, a network fault) is retried with backoff instead
+    /// of ending the loop, which had left the agent on an expired token, getting 401s, until it restarted.
+    /// </summary>
     /// <exception cref="SessionEndedException">The server refused a refresh.</exception>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -101,10 +113,11 @@ public sealed class AccessTokens(AccountService.AccountServiceClient account, Se
                 expires = _expires;
             }
 
-            var wait = expires - Margin - _time.GetUtcNow();
+            var wait = expires - _time.GetUtcNow() - Margin; // in this order: no token yet is MinValue
             if (wait > TimeSpan.Zero)
             {
-                await Task.Delay(wait, _time, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(wait < Recheck ? wait : Recheck, _time, cancellationToken).ConfigureAwait(false);
+                continue; // look at the clock again: it may have jumped while asleep
             }
 
             try
@@ -112,10 +125,10 @@ public sealed class AccessTokens(AccountService.AccountServiceClient account, Se
                 await RefreshAsync(cancellationToken).ConfigureAwait(false);
                 retry = TimeSpan.FromSeconds(1);
             }
-            catch (RpcException e) when (e.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded or StatusCode.Internal && !cancellationToken.IsCancellationRequested)
+            catch (Exception e) when (e is not SessionEndedException and not OperationCanceledException && !cancellationToken.IsCancellationRequested)
             {
                 await Task.Delay(retry, _time, cancellationToken).ConfigureAwait(false);
-                retry = TimeSpan.FromTicks(Math.Min(retry.Ticks * 2, TimeSpan.FromMinutes(1).Ticks));
+                retry = TimeSpan.FromTicks(Math.Min(retry.Ticks * 2, Recheck.Ticks));
             }
         }
     }
