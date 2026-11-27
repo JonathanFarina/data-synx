@@ -65,7 +65,7 @@ public sealed class PackagingTests
     }
 
     [Fact]
-    public void The_finder_extension_is_built_as_its_plist_says_and_shares_the_agents_group()
+    public void The_finder_extension_is_built_as_its_plist_says_and_reads_only_the_agents_badges()
     {
         var plist = XDocument.Load(Path.Combine(Repo(), "native", "macos", "FinderSync", "Info.plist")).Root!.Element("dict")!.Elements().ToList();
         string Value(string key) => plist[plist.FindIndex(e => e.Name.LocalName == "key" && e.Value == key) + 1].Value;
@@ -77,14 +77,16 @@ public sealed class PackagingTests
         Assert.Contains("type: app-extension", project, StringComparison.Ordinal);
         Assert.Equal("DataSynxFinder", Value("CFBundleExecutable"));
         Assert.Equal("XPC!", Value("CFBundlePackageType"));
-        Assert.Equal("$(DSX_APP_GROUP)", Value("DataSynxAppGroup"));
         Assert.StartsWith("com.datasynx.app.", Value("CFBundleIdentifier"), StringComparison.Ordinal); // inside the app's ID
-        Assert.Contains("> \"$app/Contents/Resources/app-group\"", script, StringComparison.Ordinal); // what the agent reads
-        Assert.Contains("DSX_APP_GROUP=\"$group\"", script, StringComparison.Ordinal); // the same group in the plist and the entitlements
+        Assert.Contains("DataSynxFinder.entitlements\" \"$stage/finder.entitlements\"", script, StringComparison.Ordinal); // signed with them
 
         var entitlements = File.ReadAllText(Path.Combine(Repo(), "native", "macos", "FinderSync", "DataSynxFinder.entitlements"));
         Assert.Contains("com.apple.security.app-sandbox", entitlements, StringComparison.Ordinal);
-        Assert.Contains("$(DSX_APP_GROUP)", entitlements, StringComparison.Ordinal);
+        // One folder, read-only (D-67): the app group's container is refused to the agent on macOS 15+.
+        Assert.Contains("<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>", entitlements, StringComparison.Ordinal);
+        Assert.Contains("<string>/Library/Application Support/DataSynx/Finder/</string>", entitlements, StringComparison.Ordinal);
+        Assert.DoesNotContain("read-write", entitlements, StringComparison.Ordinal);
+        Assert.DoesNotContain("application-groups", entitlements, StringComparison.Ordinal);
         Assert.DoesNotContain("com.apple.security.network", entitlements, StringComparison.Ordinal);
         Assert.DoesNotContain("com.apple.security.files", entitlements, StringComparison.Ordinal);
     }

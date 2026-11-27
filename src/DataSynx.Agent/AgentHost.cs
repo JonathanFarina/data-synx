@@ -59,7 +59,7 @@ public sealed record AgentHostOptions(string DataDirectory, string SyncRoot)
     public long DownloadLimit { get; init; }
 
     /// <summary>Where Finder's badges are written (F-8.9): the app group's container on macOS, else null (none).</summary>
-    public string? BadgeFolder { get; init; } = Daemon.FinderBadges.ContainerFolder();
+    public string? BadgeFolder { get; init; } = Daemon.FinderBadges.FolderFor(DataDirectory);
 }
 
 /// <summary>
@@ -182,7 +182,7 @@ public sealed class AgentHost(AgentHostOptions options, ISecretStore secrets, IL
         options.Supervisor?.Attach(control);
         using var badgesStop = new CancellationTokenSource();
         var badges = options.BadgeFolder is { } badgeFolder
-            ? new Daemon.FinderBadges(badgeFolder).FollowAsync(control, TimeSpan.FromMilliseconds(500), badgesStop.Token)
+            ? new Daemon.FinderBadges(badgeFolder, logging?.CreateLogger<Daemon.FinderBadges>()).FollowAsync(control, TimeSpan.FromMilliseconds(500), badgesStop.Token)
             : Task.CompletedTask;
         try
         {

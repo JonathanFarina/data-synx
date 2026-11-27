@@ -1,4 +1,4 @@
-// The Finder Sync extension (F-8.9, D-64): badges from the agent's badges.json in the app group's container, and a menu
+// The Finder Sync extension (F-8.9, D-64, D-67): badges from the agent's Finder/badges.json in its data folder, and a menu
 // whose items open datasynx: links in the app. It talks to nothing else: no network, no access to the files themselves.
 import Cocoa
 import FinderSync
@@ -11,8 +11,11 @@ final class FinderSync: FIFinderSync {
     private var timer: Timer?
 
     override init() {
-        let group = Bundle.main.object(forInfoDictionaryKey: "DataSynxAppGroup") as? String ?? ""
-        badgesURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("badges.json")
+        // The real home folder (in the sandbox, NSHomeDirectory is the extension's container). The entitlements allow
+        // reading only this one folder there (D-67).
+        let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        badgesURL = URL(fileURLWithPath: home, isDirectory: true)
+            .appendingPathComponent("Library/Application Support/DataSynx/Finder/badges.json")
         super.init()
         let controller = FIFinderSyncController.default()
         for badge in Badge.allCases {

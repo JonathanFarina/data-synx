@@ -54,7 +54,6 @@ if ! xcrun notarytool history --keychain-profile "$profile" > /dev/null 2>&1; th
 fi
 
 echo "Signing as: $identity"
-echo "App group:  $team.com.datasynx"
 out="$root/artifacts/release/$version"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -63,7 +62,7 @@ mkdir -p "$out"
 "$root/native/macos/test.sh"
 for rid in osx-arm64 osx-x64; do
   echo "== $rid =="
-  DSX_SIGN_IDENTITY="$identity" DSX_APP_GROUP="$team.com.datasynx" "$root/packaging/macos/make-app.sh" "$rid" "$version" "$work/$rid"
+  DSX_SIGN_IDENTITY="$identity" "$root/packaging/macos/make-app.sh" "$rid" "$version" "$work/$rid"
   "$root/packaging/macos/check-app.sh" "$work/$rid/DataSynx.app"
   DSX_SIGN_IDENTITY="$identity" DSX_NOTARY_PROFILE="$profile" \
     "$root/packaging/macos/make-dmg.sh" "$work/$rid/DataSynx.app" "$out/DataSynx-$version-macos-${rid#osx-}.dmg"

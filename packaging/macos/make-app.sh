@@ -4,9 +4,6 @@
 #
 #   packaging/macos/make-app.sh <osx-arm64|osx-x64> <version> <output folder>
 #
-# DSX_APP_GROUP names the app group the agent and the Finder extension share (F-8.9). A signed release uses
-# "<Team ID>.com.datasynx" (action A3); the default is for development.
-#
 # DSX_SIGN_IDENTITY is the signing identity: unset (or "-") signs ad hoc, enough to run on this Mac. A release (F-8.12)
 # passes the Developer ID Application identity from a keychain; then everything is signed with the hardened runtime and
 # a secure timestamp, ready to notarise (make-dmg.sh).
@@ -21,8 +18,6 @@ case "$rid" in osx-arm64|osx-x64) ;; *) echo "Unknown runtime $rid" >&2; exit 2 
 command -v xcodebuild > /dev/null || { echo "Install Xcode (26 or later) to build the app." >&2; exit 2; }
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-group="${DSX_APP_GROUP:-group.com.datasynx}"
-[[ "$group" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$group" != *..* ]] || { echo "DSX_APP_GROUP isn't an app group ID" >&2; exit 2; }
 case "$rid" in osx-arm64) arch=arm64 ;; osx-x64) arch=x86_64 ;; esac
 app="$out/DataSynx.app"
 stage="$(mktemp -d)"
@@ -34,7 +29,7 @@ dotnet publish "$root/src/DataSynx.Agent" -c Release -r "$rid" --self-contained 
 # The app and its Finder extension, unsigned: everything is signed below, inside out, once the agent is in.
 xcodebuild -project "$root/native/macos/DataSynx.xcodeproj" -scheme DataSynx -configuration Release -arch "$arch" \
   -derivedDataPath "$stage/xcode" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
-  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$version" DSX_APP_GROUP="$group" \
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$version" \
   build -quiet
 
 rm -rf "$app"
@@ -45,16 +40,12 @@ cp -R "$stage/publish/." "$app/Contents/MacOS/"
 mv "$app/Contents/MacOS/DataSynx.Agent" "$app/Contents/MacOS/datasynx-agent"
 plutil -lint "$app/Contents/Info.plist"
 
-# The group the agent writes Finder's badges into (FinderBadges.ContainerFolder reads it).
-printf '%s\n' "$group" > "$app/Contents/Resources/app-group"
-
 appex="$app/Contents/PlugIns/DataSynxFinder.appex"
 plutil -lint "$appex/Contents/Info.plist"
-# The entitlements, with the build's app group (they name it as $(DSX_APP_GROUP), as Xcode does).
-for name in finder agent app; do
-  case "$name" in finder) source="$root/native/macos/FinderSync/DataSynxFinder.entitlements" ;; *) source="$root/packaging/macos/$name.entitlements" ;; esac
-  sed "s/\$(DSX_APP_GROUP)/$group/g" "$source" > "$stage/$name.entitlements"
-done
+# The entitlements each part is signed with.
+cp "$root/native/macos/FinderSync/DataSynxFinder.entitlements" "$stage/finder.entitlements"
+cp "$root/packaging/macos/agent.entitlements" "$stage/agent.entitlements"
+cp "$root/packaging/macos/app.entitlements" "$stage/app.entitlements"
 
 identity="${DSX_SIGN_IDENTITY:--}"
 if [[ "$identity" == "-" ]]; then

@@ -21,9 +21,6 @@
   <string>$(CURRENT_PROJECT_VERSION)</string>
   <key>LSMinimumSystemVersion</key>
   <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-  <!-- Where the agent writes badges.json (the app group's container). -->
-  <key>DataSynxAppGroup</key>
-  <string>$(DSX_APP_GROUP)</string>
   <key>NSExtension</key>
   <dict>
     <key>NSExtensionPointIdentifier</key>

@@ -74,7 +74,6 @@ jobs:
           identity="$(security find-identity -v -p codesigning "$keychain" | grep -o "\"Developer ID Application: [^\"]*($TEAM_ID)\"" | head -1 | tr -d '"')"
           [[ -n "$identity" ]] || { echo "::error::No Developer ID Application identity for team $TEAM_ID in the certificate."; exit 1; }
           echo "DSX_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
-          echo "DSX_APP_GROUP=$TEAM_ID.com.datasynx" >> "$GITHUB_ENV"
           echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 
       - name: The native app's checks (F-8.18)

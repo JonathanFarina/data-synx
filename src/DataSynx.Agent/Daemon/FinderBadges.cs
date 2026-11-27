@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using System.Text.Json.Serialization;
 using DataSynx.Agent.Ipc;
 using DataSynx.Protocol.Agent.V1;
@@ -29,8 +30,10 @@ public sealed record BadgeSnapshot(
 /// sandboxed extension can read: the agent's state, the files still syncing and the ones that need the user. Menu actions
 /// don't come this way: the extension opens <c>datasynx:</c> links, which the app handles (F-8.7).
 /// </summary>
-public sealed class FinderBadges(string folder)
+public sealed partial class FinderBadges(string folder, ILogger? log = null)
 {
+    private string? _lastFailure;
+
     /// <summary>The file's name in the container.</summary>
     public const string FileName = "badges.json";
 
@@ -44,32 +47,13 @@ public sealed class FinderBadges(string folder)
     public string FilePath => Path.Combine(folder, FileName);
 
     /// <summary>
-    /// The app group's container on macOS: <c>~/Library/Group Containers/&lt;group&gt;</c>, with the group from
-    /// <c>DATASYNX_APP_GROUP</c> or the bundle's <c>Contents/Resources/app-group</c> (written by make-app.sh). Null
-    /// elsewhere, or when the agent isn't running from a bundle that has one.
+    /// Where Finder's extension reads the badges on macOS: <c>&lt;data folder&gt;/Finder</c>, which holds nothing but
+    /// <see cref="FileName"/>. The extension is sandboxed with a read-only exception for exactly this folder under the
+    /// default data folder (D-67), so it can't see the agent's other files (the IPC token among them). Not the app group's
+    /// container: macOS refuses an unsandboxed Developer ID agent that container without a provisioning profile, which a
+    /// bare executable can't carry. Null elsewhere.
     /// </summary>
-    public static string? ContainerFolder()
-    {
-        if (!OperatingSystem.IsMacOS())
-        {
-            return null;
-        }
-
-        var group = Environment.GetEnvironmentVariable("DATASYNX_APP_GROUP");
-        if (string.IsNullOrWhiteSpace(group))
-        {
-            var file = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "app-group"));
-            group = File.Exists(file) ? File.ReadAllText(file).Trim() : null;
-        }
-
-        return group is { Length: > 0 } g && IsGroupId(g)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Group Containers", g)
-            : null;
-    }
-
-    /// <summary>An app group ID: <c>TEAMID.com.example.name</c> or <c>group.com.example.name</c>; nothing that could leave the folder.</summary>
-    public static bool IsGroupId(string id) =>
-        id.Length is > 0 and <= 128 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-') && !id.StartsWith('.') && !id.Contains("..", StringComparison.Ordinal);
+    public static string? FolderFor(string dataDirectory) => OperatingSystem.IsMacOS() ? Path.Combine(dataDirectory, "Finder") : null;
 
     /// <summary>What to show now, from the agent's status and the engine's latest plan.</summary>
     public static BadgeSnapshot From(AgentStatus status, IReadOnlyList<string> pending, IReadOnlyList<string> problems)
@@ -158,6 +142,14 @@ public sealed class FinderBadges(string folder)
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
+        catch (Exception e)
+        {
+            // Badges aren't worth stopping syncing for, but they shouldn't vanish without a word either.
+            if (log is not null)
+            {
+                LogFollowFailed(log, e);
+            }
+        }
         finally
         {
             TryWrite(BadgeSnapshot.Stopped(root));
@@ -172,6 +164,17 @@ public sealed class FinderBadges(string folder)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            if (log is not null && e.Message != _lastFailure)
+            {
+                _lastFailure = e.Message; // once per kind of failure, not every half second
+                LogWriteFailed(log, FilePath, e);
+            }
         }
     }
+
+    [LoggerMessage(EventId = 5301, Level = LogLevel.Warning, Message = "Couldn't write Finder's badges to {Path}")]
+    private static partial void LogWriteFailed(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(EventId = 5302, Level = LogLevel.Error, Message = "Finder's badges stopped updating")]
+    private static partial void LogFollowFailed(ILogger logger, Exception exception);
 }

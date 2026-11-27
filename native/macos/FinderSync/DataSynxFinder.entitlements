@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Sandboxed (required for a Finder extension), with only the app group: no network, no user files. -->
+<!--
+  Sandboxed (required for a Finder extension). It may read one folder, read-only: the agent's Finder/ folder, which holds
+  only badges.json (D-67). No network, no user files, nothing else of the agent's (its IPC token stays out of reach).
+-->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.app-sandbox</key>
   <true/>
-  <key>com.apple.security.application-groups</key>
+  <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
   <array>
-    <string>$(DSX_APP_GROUP)</string>
+    <string>/Library/Application Support/DataSynx/Finder/</string>
   </array>
 </dict>
 </plist>

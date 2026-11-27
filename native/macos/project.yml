@@ -13,8 +13,6 @@ settings:
     CURRENT_PROJECT_VERSION: 0.8.0
     MACOSX_DEPLOYMENT_TARGET: "15.0"
     SWIFT_VERSION: "6.0"
-    # The app group the agent and the Finder extension share (D-64). A signed release passes "<Team ID>.com.datasynx".
-    DSX_APP_GROUP: group.com.datasynx
     # Signed ad hoc ("Sign to Run Locally") for running from Xcode. Releases are signed by packaging/macos/make-app.sh.
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
@@ -48,16 +46,15 @@ targets:
         embed: true
         codeSign: false
     postCompileScripts:
-      # Running from Xcode (ad hoc): sign the embedded Finder extension with its sandbox and app-group entitlements, as
-      # make-app.sh does. Xcode won't sign an app group ad hoc itself (it asks for a provisioning profile).
+      # Running from Xcode (ad hoc): sign the embedded Finder extension with its sandbox entitlements, as make-app.sh
+      # does (the extension target itself isn't signed, so Xcode never asks for a provisioning profile).
       - name: Sign the Finder extension (ad hoc)
         basedOnDependencyAnalysis: false
         script: |
           [ "${CODE_SIGNING_ALLOWED}" = "YES" ] && [ "${CODE_SIGN_IDENTITY}" = "-" ] || exit 0
           appex="${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/DataSynxFinder.appex"
           [ -d "$appex" ] || exit 0
-          sed "s/\$(DSX_APP_GROUP)/${DSX_APP_GROUP}/g" "${PROJECT_DIR}/FinderSync/DataSynxFinder.entitlements" > "${DERIVED_FILE_DIR}/finder.entitlements"
-          codesign --force --sign - --entitlements "${DERIVED_FILE_DIR}/finder.entitlements" "$appex"
+          codesign --force --sign - --entitlements "${PROJECT_DIR}/FinderSync/DataSynxFinder.entitlements" "$appex"
   DataSynxFinder:
     type: app-extension
     platform: macOS

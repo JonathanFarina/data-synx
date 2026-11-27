@@ -94,21 +94,21 @@ public sealed class FinderBadgesTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData("ABCDE12345.com.datasynx", true)]
-    [InlineData("group.com.datasynx", true)]
-    [InlineData("../../../.ssh", false)]
-    [InlineData("a/b", false)]
-    [InlineData(".hidden", false)]
-    [InlineData("com..datasynx", false)]
-    [InlineData("", false)]
-    public void Only_an_app_group_id_names_the_folder(string id, bool ok) => Assert.Equal(ok, FinderBadges.IsGroupId(id));
-
     [Fact]
-    public void There_is_no_container_off_macOS()
+    public void On_macOS_the_badges_live_in_their_own_folder_beside_the_agents_data()
     {
-        Assert.SkipWhen(OperatingSystem.IsMacOS(), "On macOS it depends on the bundle.");
-        Assert.Null(FinderBadges.ContainerFolder());
+        var data = Path.Combine(_dir, "data");
+        if (OperatingSystem.IsMacOS())
+        {
+            // The extension's sandbox exception names this folder (D-67); keep the two in step.
+            Assert.Equal(Path.Combine(data, "Finder"), FinderBadges.FolderFor(data));
+            var entitlements = File.ReadAllText(Path.Combine(Repo(), "native", "macos", "FinderSync", "DataSynxFinder.entitlements"));
+            Assert.Contains("<string>/Library/Application Support/DataSynx/Finder/</string>", entitlements, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Null(FinderBadges.FolderFor(data));
+        }
     }
 
     [Fact]
