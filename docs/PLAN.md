@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
-| 8 · Desktop apps | 20 | 10 |
+| 8 · Desktop apps | 20 | 11 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **106** (103 for v1.0) | **79** |
+| **Total** | **106** (103 for v1.0) | **80** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -525,9 +525,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-8.21 DataSynx in Finder's Share sheet** · deps: F-8.18, F-8.9 · ✅ 2026-11-28 · 5e58e8e · local CI (Jon: no GitHub run)
   - Added Session 48 (Jon, 2026-11-28): he looked for DataSynx in Finder's Share sheet first. A Share extension (`native/macos/ShareExtension`, `com.datasynx.app.share`) offered for exactly one file or folder. It shows nothing itself: it opens `datasynx://share?path=…` in the app, as the Finder menu's Share with DataSynx… does (D-64), and closes. The app's share dialog now says when the item isn't in the DataSynx folder, rather than opening blank. Sandboxed with no other entitlement.
   - *Status (Session 48):* built, not ticked. Tests: the extension's link rules (`ShareExtension/test.sh`, in `native/macos/test.sh`); the app's message for an item outside the folder (DataSynxKit, mutation-checked); packaging tests and `check-app.sh` for the plist, sandbox-only entitlements and signing. Jon's check in Finder (2026-11-28, 0.9.4): Share › DataSynx opens the share dialog. Ticked on the 0.9.4 local run (Linux, macOS, release).
-- [ ] **F-8.13 Auto-update on macOS (Sparkle)** · deps: F-8.12
+- [x] **F-8.13 Auto-update on macOS (Sparkle)** · deps: F-8.12 · ✅ 2026-11-28 · b745282 · local CI (Jon: no GitHub run); 0.9.5 → 0.9.6 from the published release
   - Split (Session 48, D-68): macOS uses Sparkle 2; Windows and Linux keep Velopack, now F-8.22. Updates come from the repository's GitHub Releases (Q22), only once Jon publishes a release.
-  - *Status (Session 48):* built, not ticked. It waits for the repository to go public (A15) and the key secret (A16), then one published release that an installed build updates from.
+  - *Status (Session 48):* ticked 2026-11-28. With the repository public (A15) and the key backed up and in GitHub (A16), Jon published 0.9.6; his installed 0.9.5 offered it with its notes, installed it, and the new app restarted the agent (0.9.6 in `/Applications`, agent started after the update).
+    - **Release notes:** the update window shows the version's section of `CHANGELOG.md`, carried in the feed as HTML (`packaging/release-notes.py`), not the whole GitHub page; the same text is the GitHub release's notes, and a release won't build without it.
     - **App:** Sparkle 2.10.1 (pinned), started only when the build has a feed (`SUFeedURL`, set per architecture by `make-app.sh`; Xcode and test builds have none). Updates must carry an EdDSA signature from the key whose public half is in `SUPublicEDKey`, checked before anything is unpacked. Daily checks; the controls Jon approved: Check for Updates… in the menu-bar ⋯ menu, and Settings › General › Updates (check automatically, download and install automatically, last checked, Check for Updates…).
     - **Agent:** after an update in place, the app restarts the older agent it finds running (`Setup.agent_version`, `Shutdown`).
     - **Releases:** `make-appcast.sh` signs each DMG with `sign_update` and writes `appcast-arm64.xml` / `appcast-x64.xml`. `release-local.sh` (keychain key; `DSX_DRAFT=1` makes the draft) and `release.yml` (`SPARKLE_ED_PRIVATE_KEY`) attach them to the draft. `make-app.sh` signs Sparkle inside out and drops its XPC services (for sandboxed apps); `check-app.sh` checks the key, the feed's architecture and Sparkle's signatures.
