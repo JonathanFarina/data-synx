@@ -68,6 +68,7 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
                 ApprovalPending = _approval is not null,
                 ApprovalPhrase = _approval?.Request.Phrase ?? string.Empty,
                 ApprovalError = _approvalError,
+                AgentVersion = Ipc.AgentSupervisor.Version,
             };
         }
     }

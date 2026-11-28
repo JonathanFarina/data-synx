@@ -1391,6 +1391,29 @@ public nonisolated struct Datasynx_Agent_V1_Setup: Sendable {
   /// why the last request ended without a session (denied, expired)
   public var approvalError: String = String()
 
+  /// the agent's version (F-8.13: an app updated in place restarts an older agent)
+  public var agentVersion: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Datasynx_Agent_V1_ShutdownRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Datasynx_Agent_V1_ShutdownResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4416,7 +4439,7 @@ nonisolated extension Datasynx_Agent_V1_GetSetupRequest: SwiftProtobuf.Message, 
 
 nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Setup"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}server\0\u{3}signed_in\0\u{3}account_email\0\u{1}folder\0\u{3}selection_pending\0\u{3}recovery_key_pending\0\u{3}mfa_pending\0\u{3}default_folder\0\u{3}approval_pending\0\u{3}approval_phrase\0\u{3}approval_error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}server\0\u{3}signed_in\0\u{3}account_email\0\u{1}folder\0\u{3}selection_pending\0\u{3}recovery_key_pending\0\u{3}mfa_pending\0\u{3}default_folder\0\u{3}approval_pending\0\u{3}approval_phrase\0\u{3}approval_error\0\u{3}agent_version\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4435,6 +4458,7 @@ nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProto
       case 9: try { try decoder.decodeSingularBoolField(value: &self.approvalPending) }()
       case 10: try { try decoder.decodeSingularStringField(value: &self.approvalPhrase) }()
       case 11: try { try decoder.decodeSingularStringField(value: &self.approvalError) }()
+      case 12: try { try decoder.decodeSingularStringField(value: &self.agentVersion) }()
       default: break
       }
     }
@@ -4474,6 +4498,9 @@ nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProto
     if !self.approvalError.isEmpty {
       try visitor.visitSingularStringField(value: self.approvalError, fieldNumber: 11)
     }
+    if !self.agentVersion.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentVersion, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4489,6 +4516,45 @@ nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProto
     if lhs.approvalPending != rhs.approvalPending {return false}
     if lhs.approvalPhrase != rhs.approvalPhrase {return false}
     if lhs.approvalError != rhs.approvalError {return false}
+    if lhs.agentVersion != rhs.agentVersion {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Datasynx_Agent_V1_ShutdownRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ShutdownRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Datasynx_Agent_V1_ShutdownRequest, rhs: Datasynx_Agent_V1_ShutdownRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Datasynx_Agent_V1_ShutdownResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ShutdownResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Datasynx_Agent_V1_ShutdownResponse, rhs: Datasynx_Agent_V1_ShutdownResponse) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

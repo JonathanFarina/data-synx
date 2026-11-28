@@ -264,6 +264,19 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
     /// <inheritdoc />
     public override Task<Setup> GetSetup(GetSetupRequest request, ServerCallContext context) => Task.FromResult(Setup().Setup());
 
+    /// <summary>Exits cleanly, as on SIGTERM, once this reply is on its way (F-8.13).</summary>
+    public override Task<ShutdownResponse> Shutdown(ShutdownRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var stop = supervisor.Shutdown ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "This agent isn't running as the background service."));
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false); // let the reply reach the app first
+            stop();
+        });
+        return Task.FromResult(new ShutdownResponse());
+    }
+
     /// <inheritdoc />
     public override Task<SignUpResponse> SignUp(SignUpRequest request, ServerCallContext context)
     {

@@ -233,6 +233,39 @@ public sealed partial class SignInTests
     }
 
     [Fact]
+    public async Task The_background_agent_says_its_version_and_exits_cleanly_when_the_app_asks()
+    {
+        // F-8.13: an app updated in place finds an older agent still running, and restarts it from the new files.
+        await using var d = await StartDaemonAsync();
+        var setup = await d.Client.GetSetupAsync(new AgentV1.GetSetupRequest(), cancellationToken: Ct);
+        Assert.Equal(AgentSupervisor.Version, setup.AgentVersion);
+        Assert.Matches(@"^\d+\.\d+\.\d+", setup.AgentVersion);
+        Assert.DoesNotContain("+", setup.AgentVersion, StringComparison.Ordinal); // no build metadata
+
+        await d.Client.ShutdownAsync(new AgentV1.ShutdownRequest(), cancellationToken: Ct); // the reply arrives first
+        await d.Running.WaitAsync(TimeSpan.FromSeconds(15), Ct); // then the daemon stops by itself
+        Assert.False(d.Stop.IsCancellationRequested);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.False(File.Exists(Path.Combine(d.Data, "agent.sock")) && await SocketAnswersAsync(Path.Combine(d.Data, "agent.sock")), "the local API is gone");
+        }
+    }
+
+    private static async Task<bool> SocketAnswersAsync(string path)
+    {
+        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        try
+        {
+            await socket.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(path), Ct);
+            return true;
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            return false;
+        }
+    }
+
+    [Fact]
     public async Task The_background_agent_reports_a_missing_folder_and_recovers_when_it_returns()
     {
         var a = await SyncAccountAsync("desktop-missing@example.com");

@@ -120,6 +120,49 @@ public enum AgentLauncher {
         return FileManager.default.isExecutableFile(atPath: agent.path(percentEncoded: false)) ? agent : nil
     }
 
+    /// Whether a running agent should make way for the app's own (F-8.13): after the app is updated in place, the agent it
+    /// started keeps running from the old files. Only for the bundled agent (a `DATASYNX_AGENT` override is a developer's
+    /// own), and only when the versions differ. An agent too old to say (`""`) differs too.
+    public static func needsRestart(runningVersion: String?, appVersion: String?, overridden: Bool) -> Bool {
+        guard !overridden, let runningVersion, let appVersion, !appVersion.isEmpty else { return false }
+        return runningVersion != appVersion
+    }
+
+    /// The app's version (`CFBundleShortVersionString`).
+    public static func appVersion(bundle: Bundle = .main) -> String? {
+        bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    }
+
+    /// Like `ensureRunning`, but first replaces a running agent of another version with the app's own: it asks the old one
+    /// to stop (`Shutdown`), waits up to `stopTimeout` for it to go, then starts the bundled one. An agent too old to stop
+    /// on request is left running (the next login starts the new one).
+    public static func ensureCurrent(_ connection: AgentConnection,
+                                     appVersion: String? = appVersion(),
+                                     executable: URL? = agentExecutable(),
+                                     overridden: Bool = ProcessInfo.processInfo.environment["DATASYNX_AGENT"]?.isEmpty == false,
+                                     stopTimeout: Duration = .seconds(45),
+                                     timeout: Duration = .seconds(20)) async -> Bool {
+        guard await connection.isRunning() else {
+            return await ensureRunning(connection, executable: executable, timeout: timeout)
+        }
+        let running = try? await connection.client.getSetup(Datasynx_Agent_V1_GetSetupRequest()).agentVersion
+        guard needsRestart(runningVersion: running, appVersion: appVersion, overridden: overridden) else { return true }
+        do {
+            _ = try await connection.client.shutdown(Datasynx_Agent_V1_ShutdownRequest())
+        } catch {
+            return true // can't be stopped on request: keep using it
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now + stopTimeout // a sync session takes a while to wind down
+        while clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(250))
+            if await !connection.isRunning() {
+                return await ensureRunning(connection, executable: executable, timeout: timeout)
+            }
+        }
+        return await connection.isRunning() // it didn't stop: carry on with it
+    }
+
     /// Starts `datasynx-agent serve --data <folder>` if the agent doesn't answer, then waits up to `timeout` for it.
     /// - Returns: whether it answers.
     public static func ensureRunning(_ connection: AgentConnection,

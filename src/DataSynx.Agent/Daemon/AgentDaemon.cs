@@ -183,6 +183,20 @@ public sealed partial class AgentDaemon
     /// <exception cref="AgentAlreadyRunningException">Another background agent has this data folder.</exception>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        // Stopped by the caller (SIGTERM, Ctrl+C) or by the app's Shutdown call (F-8.13), the same way.
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Supervisor.Shutdown = () =>
+        {
+            try
+            {
+                run.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Already stopped.
+            }
+        };
+        cancellationToken = run.Token;
         Directory.CreateDirectory(_options.DataDirectory);
         if (!OperatingSystem.IsWindows())
         {

@@ -58,7 +58,7 @@ public final class AppModel: AgentCalling {
         self.desktop = desktop
         self.appPath = appPath
         self.now = now
-        self.ensureAgent = ensureAgent ?? { [connection] in await AgentLauncher.ensureRunning(connection) }
+        self.ensureAgent = ensureAgent ?? { [connection] in await AgentLauncher.ensureCurrent(connection) }
     }
 
     public var client: AgentClient { connection.client }

@@ -44,6 +44,24 @@ struct WireTests {
         try await body(connection)
     }
 
+    @Test func anUpdatedAppRestartsTheOlderAgentFromItsOwnFiles() async throws {
+        // F-8.13: after an update in place, the running agent is the old one. The app asks it to stop and starts its own.
+        try await withAgent { connection in
+            let before = try await connection.client.getSetup(Datasynx_Agent_V1_GetSetupRequest()).agentVersion
+            #expect(!before.isEmpty)
+            let started = Date()
+            #expect(await AgentLauncher.ensureCurrent(connection, appVersion: before + ".1", executable: agent, overridden: false,
+                                                      timeout: .seconds(60)))
+            #expect(await connection.isRunning())
+            // A new agent: the IPC token file is rewritten at each start.
+            let token = connection.location.tokenPath
+            let written = (try FileManager.default.attributesOfItem(atPath: token)[.modificationDate] as? Date) ?? .distantPast
+            #expect(written >= started.addingTimeInterval(-1))
+            // The same version: nothing to do.
+            #expect(await AgentLauncher.ensureCurrent(connection, appVersion: before, executable: agent, overridden: false))
+        }
+    }
+
     @Test func aSignedOutAgentServesOnboarding() async throws {
         try await withAgent { connection in
             let setup = try await connection.client.getSetup(Datasynx_Agent_V1_GetSetupRequest())

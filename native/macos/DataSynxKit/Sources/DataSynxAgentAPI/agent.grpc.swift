@@ -371,6 +371,19 @@ public enum Datasynx_Agent_V1_AgentService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "Shutdown" metadata.
+        public enum Shutdown: Sendable {
+            /// Request type for "Shutdown".
+            public typealias Input = Datasynx_Agent_V1_ShutdownRequest
+            /// Response type for "Shutdown".
+            public typealias Output = Datasynx_Agent_V1_ShutdownResponse
+            /// Descriptor for "Shutdown".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "datasynx.agent.v1.AgentService"),
+                method: "Shutdown",
+                type: .unary
+            )
+        }
         /// Namespace for "SignUp" metadata.
         public enum SignUp: Sendable {
             /// Request type for "SignUp".
@@ -803,6 +816,7 @@ public enum Datasynx_Agent_V1_AgentService: Sendable {
             RevokeLink.descriptor,
             GetLinkAccessLog.descriptor,
             GetSetup.descriptor,
+            Shutdown.descriptor,
             SignUp.descriptor,
             ConfirmRecoveryKey.descriptor,
             VerifyEmail.descriptor,
@@ -1273,6 +1287,24 @@ extension Datasynx_Agent_V1_AgentService {
             request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_GetSetupRequest>,
             context: GRPCCore.ServerContext
         ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_Setup>
+
+        /// Handle the "Shutdown" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > the agent exits cleanly after replying (F-8.13)
+        ///
+        /// - Parameters:
+        ///   - request: A streaming request of `Datasynx_Agent_V1_ShutdownRequest` messages.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A streaming response of `Datasynx_Agent_V1_ShutdownResponse` messages.
+        func shutdown(
+            request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_ShutdownRequest>,
+            context: GRPCCore.ServerContext
+        ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_ShutdownResponse>
 
         /// Handle the "SignUp" method.
         ///
@@ -2203,6 +2235,24 @@ extension Datasynx_Agent_V1_AgentService {
             context: GRPCCore.ServerContext
         ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_Setup>
 
+        /// Handle the "Shutdown" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > the agent exits cleanly after replying (F-8.13)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_ShutdownRequest` message.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A response containing a single `Datasynx_Agent_V1_ShutdownResponse` message.
+        func shutdown(
+            request: GRPCCore.ServerRequest<Datasynx_Agent_V1_ShutdownRequest>,
+            context: GRPCCore.ServerContext
+        ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_ShutdownResponse>
+
         /// Handle the "SignUp" method.
         ///
         /// - Parameters:
@@ -3131,6 +3181,24 @@ extension Datasynx_Agent_V1_AgentService {
             context: GRPCCore.ServerContext
         ) async throws -> Datasynx_Agent_V1_Setup
 
+        /// Handle the "Shutdown" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > the agent exits cleanly after replying (F-8.13)
+        ///
+        /// - Parameters:
+        ///   - request: A `Datasynx_Agent_V1_ShutdownRequest` message.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A `Datasynx_Agent_V1_ShutdownResponse` to respond with.
+        func shutdown(
+            request: Datasynx_Agent_V1_ShutdownRequest,
+            context: GRPCCore.ServerContext
+        ) async throws -> Datasynx_Agent_V1_ShutdownResponse
+
         /// Handle the "SignUp" method.
         ///
         /// - Parameters:
@@ -3941,6 +4009,17 @@ extension Datasynx_Agent_V1_AgentService.StreamingServiceProtocol {
             }
         )
         router.registerHandler(
+            forMethod: Datasynx_Agent_V1_AgentService.Method.Shutdown.descriptor,
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_ShutdownRequest>(),
+            serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_ShutdownResponse>(),
+            handler: { request, context in
+                try await self.shutdown(
+                    request: request,
+                    context: context
+                )
+            }
+        )
+        router.registerHandler(
             forMethod: Datasynx_Agent_V1_AgentService.Method.SignUp.descriptor,
             deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_SignUpRequest>(),
             serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_SignUpResponse>(),
@@ -4578,6 +4657,17 @@ extension Datasynx_Agent_V1_AgentService.ServiceProtocol {
         context: GRPCCore.ServerContext
     ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_Setup> {
         let response = try await self.getSetup(
+            request: GRPCCore.ServerRequest(stream: request),
+            context: context
+        )
+        return GRPCCore.StreamingServerResponse(single: response)
+    }
+
+    public func shutdown(
+        request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_ShutdownRequest>,
+        context: GRPCCore.ServerContext
+    ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_ShutdownResponse> {
+        let response = try await self.shutdown(
             request: GRPCCore.ServerRequest(stream: request),
             context: context
         )
@@ -5277,6 +5367,19 @@ extension Datasynx_Agent_V1_AgentService.SimpleServiceProtocol {
     ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_Setup> {
         return GRPCCore.ServerResponse<Datasynx_Agent_V1_Setup>(
             message: try await self.getSetup(
+                request: request.message,
+                context: context
+            ),
+            metadata: [:]
+        )
+    }
+
+    public func shutdown(
+        request: GRPCCore.ServerRequest<Datasynx_Agent_V1_ShutdownRequest>,
+        context: GRPCCore.ServerContext
+    ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_ShutdownResponse> {
+        return GRPCCore.ServerResponse<Datasynx_Agent_V1_ShutdownResponse>(
+            message: try await self.shutdown(
                 request: request.message,
                 context: context
             ),
@@ -6244,6 +6347,29 @@ extension Datasynx_Agent_V1_AgentService {
             deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_Setup>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_Setup>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "Shutdown" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > the agent exits cleanly after replying (F-8.13)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_ShutdownRequest` message.
+        ///   - serializer: A serializer for `Datasynx_Agent_V1_ShutdownRequest` messages.
+        ///   - deserializer: A deserializer for `Datasynx_Agent_V1_ShutdownResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func shutdown<Result>(
+            request: GRPCCore.ClientRequest<Datasynx_Agent_V1_ShutdownRequest>,
+            serializer: some GRPCCore.MessageSerializer<Datasynx_Agent_V1_ShutdownRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_ShutdownResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_ShutdownResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "SignUp" method.
@@ -7761,6 +7887,40 @@ extension Datasynx_Agent_V1_AgentService {
             try await self.client.unary(
                 request: request,
                 descriptor: Datasynx_Agent_V1_AgentService.Method.GetSetup.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "Shutdown" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > the agent exits cleanly after replying (F-8.13)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_ShutdownRequest` message.
+        ///   - serializer: A serializer for `Datasynx_Agent_V1_ShutdownRequest` messages.
+        ///   - deserializer: A deserializer for `Datasynx_Agent_V1_ShutdownResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func shutdown<Result>(
+            request: GRPCCore.ClientRequest<Datasynx_Agent_V1_ShutdownRequest>,
+            serializer: some GRPCCore.MessageSerializer<Datasynx_Agent_V1_ShutdownRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_ShutdownResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_ShutdownResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Datasynx_Agent_V1_AgentService.Method.Shutdown.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -9477,6 +9637,35 @@ extension Datasynx_Agent_V1_AgentService.ClientProtocol {
         )
     }
 
+    /// Call the "Shutdown" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > the agent exits cleanly after replying (F-8.13)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Datasynx_Agent_V1_ShutdownRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func shutdown<Result>(
+        request: GRPCCore.ClientRequest<Datasynx_Agent_V1_ShutdownRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_ShutdownResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.shutdown(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_ShutdownRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_ShutdownResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "SignUp" method.
     ///
     /// - Parameters:
@@ -11132,6 +11321,39 @@ extension Datasynx_Agent_V1_AgentService.ClientProtocol {
             metadata: metadata
         )
         return try await self.getSetup(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "Shutdown" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > the agent exits cleanly after replying (F-8.13)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func shutdown<Result>(
+        _ message: Datasynx_Agent_V1_ShutdownRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_ShutdownResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Datasynx_Agent_V1_ShutdownRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.shutdown(
             request: request,
             options: options,
             onResponse: handleResponse

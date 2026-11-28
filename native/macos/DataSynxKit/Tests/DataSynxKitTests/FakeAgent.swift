@@ -157,6 +157,10 @@ final class FakeAgent: Datasynx_Agent_V1_AgentService.SimpleServiceProtocol, @un
         try await handle("GetSetup", request)
     }
 
+    func shutdown(request: Datasynx_Agent_V1_ShutdownRequest, context: ServerContext) async throws -> Datasynx_Agent_V1_ShutdownResponse {
+        try await handle("Shutdown", request)
+    }
+
     func signUp(request: Datasynx_Agent_V1_SignUpRequest, context: ServerContext) async throws -> Datasynx_Agent_V1_SignUpResponse {
         try await handle("SignUp", request)
     }

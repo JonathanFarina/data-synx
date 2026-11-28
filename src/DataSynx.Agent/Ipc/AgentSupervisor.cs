@@ -17,6 +17,15 @@ public sealed class AgentSupervisor
     /// <summary>A supervisor already serving <paramref name="control"/> (the plain <c>run</c> command, tests).</summary>
     public AgentSupervisor(AgentControl? control = null) => _control = control;
 
+    /// <summary>How the daemon stops when the app asks (F-8.13: an updated app restarts an older agent). Null: it can't.</summary>
+    public Action? Shutdown { get; set; }
+
+    /// <summary>This agent's version: the assembly's informational version without its build metadata.</summary>
+    public static string Version { get; } = (typeof(AgentSupervisor).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "0.0.0")
+        .Split('+')[0];
+
     /// <summary>The running session's control, or null while signed out.</summary>
     public AgentControl? Control
     {

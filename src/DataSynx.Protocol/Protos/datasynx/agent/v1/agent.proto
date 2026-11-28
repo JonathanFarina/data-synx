@@ -42,6 +42,7 @@ service AgentService {
   rpc GetLinkAccessLog(GetLinkAccessLogRequest) returns (GetLinkAccessLogResponse);
   // Onboarding and setup (F-8.2, D-61): what the desktop app's first run does, through the agent.
   rpc GetSetup(GetSetupRequest) returns (Setup);
+  rpc Shutdown(ShutdownRequest) returns (ShutdownResponse);   // the agent exits cleanly after replying (F-8.13)
   rpc SignUp(SignUpRequest) returns (SignUpResponse);
   rpc ConfirmRecoveryKey(ConfirmRecoveryKeyRequest) returns (ConfirmRecoveryKeyResponse);
   rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
@@ -423,7 +424,11 @@ message Setup {
   bool approval_pending = 9;         // waiting for another device to approve this one (RequestApproval)
   string approval_phrase = 10;       // the phrase to compare on the approving device
   string approval_error = 11;        // why the last request ended without a session (denied, expired)
+  string agent_version = 12;         // the agent's version (F-8.13: an app updated in place restarts an older agent)
 }
+
+message ShutdownRequest {}
+message ShutdownResponse {}
 
 message SignUpRequest {
   string server = 1;

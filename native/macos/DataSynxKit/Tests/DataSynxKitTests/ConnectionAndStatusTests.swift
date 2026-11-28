@@ -40,6 +40,32 @@ struct ConnectionTests {
         #expect(await !h.connection.isRunning())
     }
 
+    @Test func onlyTheBundledAgentOfAnotherVersionIsRestarted() {
+        #expect(AgentLauncher.needsRestart(runningVersion: "0.9.4", appVersion: "0.9.5", overridden: false))
+        #expect(AgentLauncher.needsRestart(runningVersion: "", appVersion: "0.9.5", overridden: false)) // too old to say
+        #expect(AgentLauncher.needsRestart(runningVersion: "1.0.0", appVersion: "0.9.5", overridden: false)) // any difference
+        #expect(!AgentLauncher.needsRestart(runningVersion: "0.9.5", appVersion: "0.9.5", overridden: false))
+        #expect(!AgentLauncher.needsRestart(runningVersion: "0.9.4", appVersion: "0.9.5", overridden: true)) // a developer's agent
+        #expect(!AgentLauncher.needsRestart(runningVersion: nil, appVersion: "0.9.5", overridden: false)) // didn't answer
+        #expect(!AgentLauncher.needsRestart(runningVersion: "0.9.4", appVersion: nil, overridden: false))
+    }
+
+    @Test func anAgentOfTheSameVersionIsKeptAndOneThatCantStopIsKept() async throws {
+        let h = try await Harness()
+        defer { h.stop() }
+        h.fake.on("GetStatus") { (_: Datasynx_Agent_V1_GetStatusRequest) in Datasynx_Agent_V1_AgentStatus() }
+        h.fake.on("GetSetup") { (_: Datasynx_Agent_V1_GetSetupRequest) in
+            var s = Datasynx_Agent_V1_Setup()
+            s.agentVersion = "0.9.5"
+            return s
+        }
+        #expect(await AgentLauncher.ensureCurrent(h.connection, appVersion: "0.9.5", executable: nil, overridden: false))
+        #expect(h.fake.requests("Shutdown", as: Datasynx_Agent_V1_ShutdownRequest.self).isEmpty)
+        // Another version, but no Shutdown (an agent from before F-8.13): it's kept, not left without an agent.
+        #expect(await AgentLauncher.ensureCurrent(h.connection, appVersion: "0.9.6", executable: nil, overridden: false))
+        #expect(h.fake.requests("Shutdown", as: Datasynx_Agent_V1_ShutdownRequest.self).count == 1)
+    }
+
     @Test func ensureRunningWithoutAnAgentToStartSaysNo() async throws {
         let folder = URL(filePath: NSTemporaryDirectory()).appending(path: "dsx-\(UUID().uuidString.prefix(8))")
         let connection = try AgentConnection(location: AgentLocation(dataDirectory: folder))
