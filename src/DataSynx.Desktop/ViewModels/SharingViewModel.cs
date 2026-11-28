@@ -39,6 +39,9 @@ public sealed partial class SharingViewModel : ViewModelBase
     private readonly IFilePicker? _files;
     private readonly ITextCopier? _copier;
 
+    /// <summary>A received share as the list shows it (tests).</summary>
+    internal ReceivedShareItem ItemFor(ReceivedShare share, DateTimeOffset now) => new(share, now, this);
+
     /// <summary>The page, through <paramref name="agent"/>.</summary>
     public SharingViewModel(AgentService.AgentServiceClient agent, IFolderPicker folders, IFilePicker? files, ITextCopier? copier)
     {
@@ -514,7 +517,18 @@ public sealed partial class ReceivedShareItem : ObservableObject
             SharingViewModel.Expiry(s.ExpiresUnixSeconds, now),
             s.Verified ? "safety number compared" : string.Empty,
         }.Where(p => p.Length > 0));
+        if (s.AccountDeletionUnixSeconds > 0)
+        {
+            var who = s.GranterEmail.Length > 0 ? s.GranterEmail : s.OwnerEmail;
+            Leaving = $"{who} is deleting their account. This {(s.Folder ? "folder" : "file")} is paused, and on {OnboardingViewModel.LongDay(DateTimeOffset.FromUnixTimeSeconds(s.AccountDeletionUnixSeconds))} it stops being shared with you. Copy anything you want to keep into your own folders before then.";
+        }
     }
+
+    /// <summary>The owner (or whoever shared it) is deleting their account (F-3.9): what to tell the user; empty otherwise.</summary>
+    public string Leaving { get; } = string.Empty;
+
+    /// <summary>Whether <see cref="Leaving"/> has anything to say.</summary>
+    public bool IsLeaving => Leaving.Length > 0;
 
     /// <summary>The share.</summary>
     public ByteString ShareId { get; }

@@ -97,12 +97,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task ShowOnboardingAsync()
+    private async Task ShowOnboardingAsync(DateTimeOffset? accountDeletedAt = null)
     {
         StopWatching();
         Shell = null;
         Settings = null;
-        var onboarding = new OnboardingViewModel(_agent, _picker, _positions);
+        var onboarding = new OnboardingViewModel(_agent, _picker, _positions) { Time = Clock };
+        if (accountDeletedAt is { } at)
+        {
+            onboarding.AccountDeletedNotice = DeletedNotice(at);
+        }
+
         onboarding.Completed += (_, _) => ShowShell();
         Page = onboarding;
         await onboarding.LoadAsync();
@@ -179,11 +184,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             Settings = null;
             await ShowOnboardingAsync();
         };
+        settings.AccountDeleted += async (_, at) =>
+        {
+            Settings = null;
+            if (Page is OnboardingViewModel already)
+            {
+                already.AccountDeletedNotice = DeletedNotice(at); // the status watch got there first
+            }
+            else
+            {
+                await ShowOnboardingAsync(at);
+            }
+        };
         Settings = settings;
         SettingsOpened?.Invoke(this, EventArgs.Empty);
         await settings.LoadAsync();
         return settings;
     }
+
+    /// <summary>What the welcome screen says after the account was set to be deleted from here (F-3.9).</summary>
+    public static string DeletedNotice(DateTimeOffset at) =>
+        $"Your account will be deleted on {OnboardingViewModel.LongDay(at)}. DataSynx has signed out on all your devices and emailed you the details. Changed your mind? Sign in before then and choose Keep my account. Your files are still in your DataSynx folder on this computer.";
 
     /// <summary>Settings' window closed.</summary>
     public void SettingsClosed() => Settings = null;

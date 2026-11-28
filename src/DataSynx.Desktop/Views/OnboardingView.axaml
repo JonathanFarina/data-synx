@@ -27,6 +27,9 @@
       <StackPanel Name="Welcome" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=Welcome}">
         <TextBlock Classes="title" Text="Welcome to DataSynx" />
         <TextBlock Classes="muted" Text="Your files are encrypted on this computer before they go anywhere. Only your devices, and the people you share with, can read them." />
+        <Border Name="AccountDeletedNotice" Classes="note" IsVisible="{Binding AccountDeletedNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBlock TextWrapping="Wrap" Text="{Binding AccountDeletedNotice}" />
+        </Border>
         <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}" Margin="0,8,0,0">
           <Button Name="GoSignUp" Classes="secondary" Content="Create account" Command="{Binding ShowSignUpCommand}" />
           <Button Name="GoSignIn" Classes="primary" Content="Sign in" Command="{Binding ShowSignInCommand}" />
@@ -77,6 +80,30 @@
           <Button Name="MfaButton" Classes="primary" Content="Verify" Command="{Binding CompleteSignInCommand}" IsDefault="True" />
           <Button Classes="secondary" Content="Back" Command="{Binding BackCommand}" />
         </StackPanel>
+      </StackPanel>
+
+      <!-- The account is waiting to be deleted (F-3.9) -->
+      <StackPanel Name="KeepAccount" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=KeepAccount}">
+        <TextBlock Classes="title" TextWrapping="Wrap"><Run Text="This account is set to be deleted on " /><Run Text="{Binding DeletionDay}" /></TextBlock>
+        <TextBlock Classes="muted" Text="{Binding DeletionDaysLeft}" />
+        <Border Classes="card" Padding="0">
+          <StackPanel>
+            <Border BorderBrush="{DynamicResource DsxBorder}" BorderThickness="0,0,0,1" Padding="16,12">
+              <TextBlock TextWrapping="Wrap"><Bold>Keep my account</Bold><Run Text=" cancels the deletion. Your files stay, and your shares and links work again." /></TextBlock>
+            </Border>
+            <TextBlock Margin="16,12" TextWrapping="Wrap"><Bold>Continue deleting</Bold><Run Text=" signs you out again. On that day your files are deleted for good." /></TextBlock>
+          </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DsxGap}">
+          <Button Name="KeepAccountButton" Classes="primary" Content="Keep my account" Command="{Binding KeepAccountCommand}" IsDefault="True" />
+          <Button Name="LeaveAccountButton" Classes="secondary" Content="Continue deleting" Command="{Binding LeaveAccountCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Name="LeftToDelete" Spacing="{StaticResource DsxGap}" IsVisible="{Binding Step, Converter={x:Static v:Converters.Is}, ConverterParameter=LeftToDelete}">
+        <TextBlock Classes="title" TextWrapping="Wrap"><Run Text="Your account will be deleted on " /><Run Text="{Binding DeletionDay}" /></TextBlock>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="You're signed out. Your files are still in your DataSynx folder on this computer." />
+        <Button Classes="secondary" Content="Back" Command="{Binding BackCommand}" />
       </StackPanel>
 
       <!-- Sign up -->

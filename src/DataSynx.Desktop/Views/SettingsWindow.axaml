@@ -8,6 +8,7 @@
         WindowStartupLocation="CenterOwner">
   <!-- Settings (F-8.20, D-66): General, Account, Devices, Sync, Network, in a window of their own. Changes apply as
        they're made: switches and choices at once, text boxes when they're left. -->
+  <Grid>
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="header" Padding="28,8,28,0">
       <TabStrip Name="Tabs" Classes="strip" SelectedIndex="{Binding Tab}" Margin="0">
@@ -83,6 +84,15 @@
               </Grid>
             </Border>
             <TextBlock Classes="muted small" Text="Your files stay in your DataSynx folder. They stop syncing until you sign in again." />
+          </StackPanel>
+          <StackPanel Spacing="8">
+            <Border Classes="card">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Delete your DataSynx account" VerticalAlignment="Center" />
+                <Button Name="PrefsDeleteAccount" Grid.Column="1" Classes="danger" Content="Delete account…" Command="{Binding StartDeletionCommand}" />
+              </Grid>
+            </Border>
+            <TextBlock Classes="muted small" TextWrapping="Wrap" Text="Deletes your files from your account and ends your shares and links, after 7 days in which you can change your mind. Files on your computers stay." />
           </StackPanel>
         </StackPanel>
 
@@ -173,4 +183,54 @@
       </Grid>
     </ScrollViewer>
   </DockPanel>
+
+  <!-- Deleting the account (F-3.9): what happens, then the password (and code). -->
+  <Border Name="DeleteDialog" Classes="scrim" IsVisible="{Binding DeletionOpen}">
+    <Border Classes="dialog" MaxWidth="520">
+      <StackPanel>
+        <StackPanel Margin="22,20,22,18" Spacing="12" IsVisible="{Binding DeletionExplaining}">
+          <TextBlock Classes="heading" FontSize="18" Text="Delete your DataSynx account?" />
+          <StackPanel Spacing="4">
+            <TextBlock Classes="strong" TextWrapping="Wrap"><Run Text="On " /><Run Text="{Binding DeletionDay}" /><Run Text=", 7 days from now:" /></TextBlock>
+            <TextBlock TextWrapping="Wrap" Text="• Your files, with their versions and trash, are deleted from your account. They can't be recovered." />
+            <TextBlock TextWrapping="Wrap" Text="{Binding DeletionSharing, StringFormat='• {0}'}" />
+            <TextBlock TextWrapping="Wrap" Text="• Folders other people share with you stay theirs." />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="strong" Text="Straight away:" />
+            <TextBlock TextWrapping="Wrap" Text="{Binding DeletionDevices, StringFormat='• {0}'}" />
+            <TextBlock TextWrapping="Wrap"><Run Text="• Your shares and links are paused. Sign in before " /><Run Text="{Binding DeletionDay}" /><Run Text=" and choose Keep my account to put everything back." /></TextBlock>
+          </StackPanel>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="The files on this computer and your other computers stay where they are." />
+          <Border Classes="note">
+            <CheckBox Name="DeleteUnderstood" IsChecked="{Binding DeletionUnderstood}">
+              <TextBlock TextWrapping="Wrap"><Run Text="I understand my files in DataSynx can't be recovered after " /><Run Text="{Binding DeletionDay}" /><Run Text="." /></TextBlock>
+            </CheckBox>
+          </Border>
+        </StackPanel>
+        <StackPanel Margin="22,20,22,18" Spacing="10" IsVisible="{Binding DeletionConfirming}">
+          <TextBlock Classes="heading" FontSize="18" Text="Confirm it's you" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Deleting your account needs your password, and a code from your authenticator app (or a backup code) if two-step verification is on." />
+          <TextBlock Classes="label" Text="Password" />
+          <TextBox Name="DeletePassword" Text="{Binding DeletionPassword}" PasswordChar="•" />
+          <TextBlock Classes="label" Text="Two-step code" IsVisible="{Binding DeletionTwoStep}" />
+          <TextBox Name="DeleteCode" Text="{Binding DeletionCode}" PlaceholderText="123456" IsVisible="{Binding DeletionTwoStep}" MaxWidth="160" HorizontalAlignment="Left" />
+          <Border Classes="error" IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding Error}" />
+          </Border>
+        </StackPanel>
+        <Border Classes="dialogButtons">
+          <Grid ColumnDefinitions="Auto,*">
+            <Button Classes="secondary" Content="Back" Command="{Binding BackDeletionCommand}" IsVisible="{Binding DeletionConfirming}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Name="CancelDelete" Classes="secondary" Content="Cancel" Command="{Binding CancelDeletionCommand}" IsCancel="True" />
+              <Button Name="ContinueDelete" Classes="primary" Content="Continue…" Command="{Binding ContinueDeletionCommand}" IsEnabled="{Binding DeletionUnderstood}" IsVisible="{Binding DeletionExplaining}" />
+              <Button Name="DeleteAccountButton" Classes="danger" Content="Delete account" Command="{Binding DeleteAccountCommand}" IsVisible="{Binding DeletionConfirming}" IsDefault="True" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </StackPanel>
+    </Border>
+  </Border>
+  </Grid>
 </Window>

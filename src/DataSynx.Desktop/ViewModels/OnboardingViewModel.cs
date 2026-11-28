@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DataSynx.Protocol.Agent.V1;
@@ -17,6 +18,12 @@ public enum OnboardingStep
 
     /// <summary>The second factor.</summary>
     Mfa,
+
+    /// <summary>The account is waiting to be deleted: keep it, or carry on deleting (F-3.9).</summary>
+    KeepAccount,
+
+    /// <summary>Left to be deleted: not signed in.</summary>
+    LeftToDelete,
 
     /// <summary>Waiting for another signed-in device to approve this one.</summary>
     WaitingApproval,
@@ -107,6 +114,9 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
     /// <summary>The wait for approval (tests wait for it).</summary>
     public Task ApprovalWait { get; private set; } = Task.CompletedTask;
 
+    /// <summary>The clock (days left before a deletion).</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
     private int _approvalGeneration;
 
     /// <summary>Where onboarding is.</summary>
@@ -118,7 +128,7 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
     public int Progress => Step switch
     {
         OnboardingStep.Welcome => 0,
-        OnboardingStep.SignIn or OnboardingStep.Mfa or OnboardingStep.WaitingApproval or OnboardingStep.SignUp => 1,
+        OnboardingStep.SignIn or OnboardingStep.Mfa or OnboardingStep.KeepAccount or OnboardingStep.LeftToDelete or OnboardingStep.WaitingApproval or OnboardingStep.SignUp => 1,
         OnboardingStep.RecoveryKey or OnboardingStep.ConfirmRecoveryKey or OnboardingStep.VerifyEmail => 2,
         OnboardingStep.Folder or OnboardingStep.Selection => 3,
         _ => 4,
@@ -127,6 +137,18 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
     /// <summary>The server's address.</summary>
     [ObservableProperty]
     public partial string Server { get; set; } = "https://";
+
+    /// <summary>When the account being signed in to will be deleted (F-3.9), e.g. "Saturday 5 December"; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string DeletionDay { get; set; } = string.Empty;
+
+    /// <summary>How long is left to keep it, in words.</summary>
+    [ObservableProperty]
+    public partial string DeletionDaysLeft { get; set; } = string.Empty;
+
+    /// <summary>Set after deleting the account from Settings: what the welcome screen says (empty otherwise).</summary>
+    [ObservableProperty]
+    public partial string AccountDeletedNotice { get; set; } = string.Empty;
 
     /// <summary>The account's email address.</summary>
     [ObservableProperty]
@@ -194,7 +216,11 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
 
             AccountEmail = setup.AccountEmail;
             Folder = setup.Folder.Length > 0 ? setup.Folder : setup.DefaultFolder;
-            if (setup.MfaPending)
+            if (setup.KeepAccountPendingUnixSeconds > 0)
+            {
+                AskToKeep(setup.KeepAccountPendingUnixSeconds);
+            }
+            else if (setup.MfaPending)
             {
                 Step = OnboardingStep.Mfa;
             }
@@ -268,9 +294,46 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
                 return;
             }
 
+            if (response.DeletionScheduledUnixSeconds > 0)
+            {
+                AskToKeep(response.DeletionScheduledUnixSeconds);
+                return;
+            }
+
             await SignedInAsync(response.AccountEmail);
         });
     }
+
+    private void AskToKeep(long unixSeconds)
+    {
+        var at = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+        DeletionDay = LongDay(at);
+        var days = Math.Max(0, (int)Math.Ceiling((at - Time.GetUtcNow()).TotalDays));
+        DeletionDaysLeft = days == 1 ? "1 day is left to change your mind." : $"{days} days are left to change your mind.";
+        Step = OnboardingStep.KeepAccount;
+    }
+
+    /// <summary>"Saturday 5 December", in local time.</summary>
+    public static string LongDay(DateTimeOffset at) => at.ToLocalTime().ToString("dddd d MMMM", CultureInfo.InvariantCulture);
+
+    /// <summary>Keeps the account (F-3.9): the deletion is cancelled, its shares and links work again, and signing in finishes.</summary>
+    [RelayCommand]
+    private async Task KeepAccountAsync() =>
+        await RunAsync(async () =>
+        {
+            var response = await _agent.KeepAccountAsync(new KeepAccountRequest { Keep = true });
+            AccountDeletedNotice = string.Empty;
+            await SignedInAsync(response.AccountEmail);
+        });
+
+    /// <summary>Leaves the account to be deleted: not signed in.</summary>
+    [RelayCommand]
+    private async Task LeaveAccountAsync() =>
+        await RunAsync(async () =>
+        {
+            await _agent.KeepAccountAsync(new KeepAccountRequest { Keep = false });
+            Step = OnboardingStep.LeftToDelete;
+        });
 
     /// <summary>Sends the second factor.</summary>
     [RelayCommand]
@@ -288,6 +351,12 @@ public sealed partial class OnboardingViewModel : ViewModelBase, IFolderTreeHost
             var request = UseBackupCode ? new CompleteSignInRequest { BackupCode = code } : new CompleteSignInRequest { TotpCode = code };
             var response = await _agent.CompleteSignInAsync(request);
             Code = string.Empty;
+            if (response.DeletionScheduledUnixSeconds > 0)
+            {
+                AskToKeep(response.DeletionScheduledUnixSeconds);
+                return;
+            }
+
             await SignedInAsync(response.AccountEmail);
         });
         if (!ok && Step == OnboardingStep.Mfa)

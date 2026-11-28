@@ -15,6 +15,7 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
     private readonly List<Channel<AgentStatus>> _watchers = [];
     private string[]? _recovery;
     private bool _mfaPending;
+    private bool _keepPending;
     private AgentStatus _status = new() { State = SyncState.SignedOut };
 
     public const string Words = "abandon ability able about above absent absorb abstract absurd abuse access accident account accuse achieve acid acoustic acquire across act action actor actress actual";
@@ -33,6 +34,9 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
     public bool Attached { get; set; }
     public HashSet<string> Excluded { get; } = [];
     public string DefaultFolder { get; set; } = "/home/me/DataSynx";
+
+    /// <summary>The account is waiting to be deleted then (F-3.9); null if not.</summary>
+    public DateTimeOffset? DeletesAt { get; set; }
 
     /// <summary>The account's folders: path → (id, child folder paths).</summary>
     public Dictionary<string, string[]> Tree { get; } = new()
@@ -62,6 +66,7 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
         SelectionPending = SignedIn && Folder is not null && !SelectionDone,
         RecoveryKeyPending = _recovery is not null,
         MfaPending = _mfaPending,
+        KeepAccountPendingUnixSeconds = _keepPending && DeletesAt is { } at ? at.ToUnixTimeSeconds() : 0,
         DefaultFolder = DefaultFolder,
         ApprovalPending = ApprovalPhrase is not null && !SignedIn,
         ApprovalPhrase = SignedIn ? string.Empty : ApprovalPhrase ?? string.Empty,
@@ -132,8 +137,59 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
             return new SignInResponse { MfaRequired = true };
         }
 
+        return Finish();
+    }
+
+    /// <summary>The end of a sign-in: signed in, or (waiting to be deleted) a question to keep it.</summary>
+    private SignInResponse Finish()
+    {
+        if (DeletesAt is { } at)
+        {
+            _keepPending = true;
+            return new SignInResponse { DeletionScheduledUnixSeconds = at.ToUnixTimeSeconds() };
+        }
+
         SignedIn = true;
         return new SignInResponse { SignedIn = true, AccountEmail = Email };
+    }
+
+    public override Task<SignInResponse> KeepAccount(KeepAccountRequest request, ServerCallContext context)
+    {
+        Log($"KeepAccount {request.Keep}");
+        if (!_keepPending)
+        {
+            throw Fail(StatusCode.FailedPrecondition, "There's no sign-in waiting to keep an account.");
+        }
+
+        _keepPending = false;
+        if (!request.Keep)
+        {
+            return Task.FromResult(new SignInResponse());
+        }
+
+        DeletesAt = null;
+        SignedIn = true;
+        return Task.FromResult(new SignInResponse { SignedIn = true, AccountEmail = Email });
+    }
+
+    public override Task<DeleteAccountResponse> DeleteAccount(DeleteAccountRequest request, ServerCallContext context)
+    {
+        Log($"DeleteAccount {request.Code}");
+        RequireSession();
+        if (request.CurrentPassword != Password)
+        {
+            throw Fail(StatusCode.PermissionDenied, "Your password isn't right.");
+        }
+
+        if (Security.MfaEnabled && request.Code != TotpCode)
+        {
+            throw Fail(StatusCode.PermissionDenied, request.Code.Length == 0 ? "Enter a code from your authenticator app, or a backup code." : "That code isn't right.");
+        }
+
+        DeletesAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).AddDays(7);
+        SignedIn = Attached = SelectionDone = false;
+        Publish(new AgentStatus { State = SyncState.SignedOut });
+        return Task.FromResult(new DeleteAccountResponse { DeletesUnixSeconds = DeletesAt.Value.ToUnixTimeSeconds() });
     }
 
     public override Task<SignInResponse> CompleteSignIn(CompleteSignInRequest request, ServerCallContext context)
@@ -150,8 +206,7 @@ public sealed class FakeAgent : AgentService.AgentServiceBase
             throw Fail(StatusCode.Unauthenticated, "That code isn't right.");
         }
 
-        SignedIn = true;
-        return Task.FromResult(new SignInResponse { SignedIn = true, AccountEmail = Email });
+        return Task.FromResult(Finish());
     }
 
     public override Task<ChooseFolderResponse> ChooseFolder(ChooseFolderRequest request, ServerCallContext context)

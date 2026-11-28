@@ -449,6 +449,19 @@ public enum Datasynx_Agent_V1_AgentService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "KeepAccount" metadata.
+        public enum KeepAccount: Sendable {
+            /// Request type for "KeepAccount".
+            public typealias Input = Datasynx_Agent_V1_KeepAccountRequest
+            /// Response type for "KeepAccount".
+            public typealias Output = Datasynx_Agent_V1_SignInResponse
+            /// Descriptor for "KeepAccount".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "datasynx.agent.v1.AgentService"),
+                method: "KeepAccount",
+                type: .unary
+            )
+        }
         /// Namespace for "ChooseFolder" metadata.
         public enum ChooseFolder: Sendable {
             /// Request type for "ChooseFolder".
@@ -696,6 +709,19 @@ public enum Datasynx_Agent_V1_AgentService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "DeleteAccount" metadata.
+        public enum DeleteAccount: Sendable {
+            /// Request type for "DeleteAccount".
+            public typealias Input = Datasynx_Agent_V1_DeleteAccountRequest
+            /// Response type for "DeleteAccount".
+            public typealias Output = Datasynx_Agent_V1_DeleteAccountResponse
+            /// Descriptor for "DeleteAccount".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "datasynx.agent.v1.AgentService"),
+                method: "DeleteAccount",
+                type: .unary
+            )
+        }
         /// Namespace for "ListDeviceApprovals" metadata.
         public enum ListDeviceApprovals: Sendable {
             /// Request type for "ListDeviceApprovals".
@@ -822,6 +848,7 @@ public enum Datasynx_Agent_V1_AgentService: Sendable {
             VerifyEmail.descriptor,
             SignIn.descriptor,
             CompleteSignIn.descriptor,
+            KeepAccount.descriptor,
             ChooseFolder.descriptor,
             ListRemoteFolders.descriptor,
             StartSync.descriptor,
@@ -841,6 +868,7 @@ public enum Datasynx_Agent_V1_AgentService: Sendable {
             GetSecurity.descriptor,
             ChangePassword.descriptor,
             ReplaceRecoveryKey.descriptor,
+            DeleteAccount.descriptor,
             ListDeviceApprovals.descriptor,
             ApproveDevice.descriptor,
             DenyDevice.descriptor,
@@ -1376,6 +1404,24 @@ extension Datasynx_Agent_V1_AgentService {
             context: GRPCCore.ServerContext
         ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_SignInResponse>
 
+        /// Handle the "KeepAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A streaming request of `Datasynx_Agent_V1_KeepAccountRequest` messages.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A streaming response of `Datasynx_Agent_V1_SignInResponse` messages.
+        func keepAccount(
+            request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_KeepAccountRequest>,
+            context: GRPCCore.ServerContext
+        ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_SignInResponse>
+
         /// Handle the "ChooseFolder" method.
         ///
         /// - Parameters:
@@ -1697,6 +1743,24 @@ extension Datasynx_Agent_V1_AgentService {
             request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_ReplaceRecoveryKeyRequest>,
             context: GRPCCore.ServerContext
         ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse>
+
+        /// Handle the "DeleteAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > deleted after 7 days; every device signs out now (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A streaming request of `Datasynx_Agent_V1_DeleteAccountRequest` messages.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A streaming response of `Datasynx_Agent_V1_DeleteAccountResponse` messages.
+        func deleteAccount(
+            request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_DeleteAccountRequest>,
+            context: GRPCCore.ServerContext
+        ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_DeleteAccountResponse>
 
         /// Handle the "ListDeviceApprovals" method.
         ///
@@ -2323,6 +2387,24 @@ extension Datasynx_Agent_V1_AgentService {
             context: GRPCCore.ServerContext
         ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_SignInResponse>
 
+        /// Handle the "KeepAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_KeepAccountRequest` message.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A response containing a single `Datasynx_Agent_V1_SignInResponse` message.
+        func keepAccount(
+            request: GRPCCore.ServerRequest<Datasynx_Agent_V1_KeepAccountRequest>,
+            context: GRPCCore.ServerContext
+        ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_SignInResponse>
+
         /// Handle the "ChooseFolder" method.
         ///
         /// - Parameters:
@@ -2644,6 +2726,24 @@ extension Datasynx_Agent_V1_AgentService {
             request: GRPCCore.ServerRequest<Datasynx_Agent_V1_ReplaceRecoveryKeyRequest>,
             context: GRPCCore.ServerContext
         ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse>
+
+        /// Handle the "DeleteAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > deleted after 7 days; every device signs out now (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_DeleteAccountRequest` message.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A response containing a single `Datasynx_Agent_V1_DeleteAccountResponse` message.
+        func deleteAccount(
+            request: GRPCCore.ServerRequest<Datasynx_Agent_V1_DeleteAccountRequest>,
+            context: GRPCCore.ServerContext
+        ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_DeleteAccountResponse>
 
         /// Handle the "ListDeviceApprovals" method.
         ///
@@ -3269,6 +3369,24 @@ extension Datasynx_Agent_V1_AgentService {
             context: GRPCCore.ServerContext
         ) async throws -> Datasynx_Agent_V1_SignInResponse
 
+        /// Handle the "KeepAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A `Datasynx_Agent_V1_KeepAccountRequest` message.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A `Datasynx_Agent_V1_SignInResponse` to respond with.
+        func keepAccount(
+            request: Datasynx_Agent_V1_KeepAccountRequest,
+            context: GRPCCore.ServerContext
+        ) async throws -> Datasynx_Agent_V1_SignInResponse
+
         /// Handle the "ChooseFolder" method.
         ///
         /// - Parameters:
@@ -3590,6 +3708,24 @@ extension Datasynx_Agent_V1_AgentService {
             request: Datasynx_Agent_V1_ReplaceRecoveryKeyRequest,
             context: GRPCCore.ServerContext
         ) async throws -> Datasynx_Agent_V1_ReplaceRecoveryKeyResponse
+
+        /// Handle the "DeleteAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > deleted after 7 days; every device signs out now (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A `Datasynx_Agent_V1_DeleteAccountRequest` message.
+        ///   - context: Context providing information about the RPC.
+        /// - Throws: Any error which occurred during the processing of the request. Thrown errors
+        ///     of type `RPCError` are mapped to appropriate statuses. All other errors are converted
+        ///     to an internal error.
+        /// - Returns: A `Datasynx_Agent_V1_DeleteAccountResponse` to respond with.
+        func deleteAccount(
+            request: Datasynx_Agent_V1_DeleteAccountRequest,
+            context: GRPCCore.ServerContext
+        ) async throws -> Datasynx_Agent_V1_DeleteAccountResponse
 
         /// Handle the "ListDeviceApprovals" method.
         ///
@@ -4075,6 +4211,17 @@ extension Datasynx_Agent_V1_AgentService.StreamingServiceProtocol {
             }
         )
         router.registerHandler(
+            forMethod: Datasynx_Agent_V1_AgentService.Method.KeepAccount.descriptor,
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_KeepAccountRequest>(),
+            serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_SignInResponse>(),
+            handler: { request, context in
+                try await self.keepAccount(
+                    request: request,
+                    context: context
+                )
+            }
+        )
+        router.registerHandler(
             forMethod: Datasynx_Agent_V1_AgentService.Method.ChooseFolder.descriptor,
             deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_ChooseFolderRequest>(),
             serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_ChooseFolderResponse>(),
@@ -4278,6 +4425,17 @@ extension Datasynx_Agent_V1_AgentService.StreamingServiceProtocol {
             serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse>(),
             handler: { request, context in
                 try await self.replaceRecoveryKey(
+                    request: request,
+                    context: context
+                )
+            }
+        )
+        router.registerHandler(
+            forMethod: Datasynx_Agent_V1_AgentService.Method.DeleteAccount.descriptor,
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_DeleteAccountRequest>(),
+            serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_DeleteAccountResponse>(),
+            handler: { request, context in
+                try await self.deleteAccount(
                     request: request,
                     context: context
                 )
@@ -4729,6 +4887,17 @@ extension Datasynx_Agent_V1_AgentService.ServiceProtocol {
         return GRPCCore.StreamingServerResponse(single: response)
     }
 
+    public func keepAccount(
+        request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_KeepAccountRequest>,
+        context: GRPCCore.ServerContext
+    ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_SignInResponse> {
+        let response = try await self.keepAccount(
+            request: GRPCCore.ServerRequest(stream: request),
+            context: context
+        )
+        return GRPCCore.StreamingServerResponse(single: response)
+    }
+
     public func chooseFolder(
         request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_ChooseFolderRequest>,
         context: GRPCCore.ServerContext
@@ -4932,6 +5101,17 @@ extension Datasynx_Agent_V1_AgentService.ServiceProtocol {
         context: GRPCCore.ServerContext
     ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse> {
         let response = try await self.replaceRecoveryKey(
+            request: GRPCCore.ServerRequest(stream: request),
+            context: context
+        )
+        return GRPCCore.StreamingServerResponse(single: response)
+    }
+
+    public func deleteAccount(
+        request: GRPCCore.StreamingServerRequest<Datasynx_Agent_V1_DeleteAccountRequest>,
+        context: GRPCCore.ServerContext
+    ) async throws -> GRPCCore.StreamingServerResponse<Datasynx_Agent_V1_DeleteAccountResponse> {
+        let response = try await self.deleteAccount(
             request: GRPCCore.ServerRequest(stream: request),
             context: context
         )
@@ -5452,6 +5632,19 @@ extension Datasynx_Agent_V1_AgentService.SimpleServiceProtocol {
         )
     }
 
+    public func keepAccount(
+        request: GRPCCore.ServerRequest<Datasynx_Agent_V1_KeepAccountRequest>,
+        context: GRPCCore.ServerContext
+    ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_SignInResponse> {
+        return GRPCCore.ServerResponse<Datasynx_Agent_V1_SignInResponse>(
+            message: try await self.keepAccount(
+                request: request.message,
+                context: context
+            ),
+            metadata: [:]
+        )
+    }
+
     public func chooseFolder(
         request: GRPCCore.ServerRequest<Datasynx_Agent_V1_ChooseFolderRequest>,
         context: GRPCCore.ServerContext
@@ -5692,6 +5885,19 @@ extension Datasynx_Agent_V1_AgentService.SimpleServiceProtocol {
     ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse> {
         return GRPCCore.ServerResponse<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse>(
             message: try await self.replaceRecoveryKey(
+                request: request.message,
+                context: context
+            ),
+            metadata: [:]
+        )
+    }
+
+    public func deleteAccount(
+        request: GRPCCore.ServerRequest<Datasynx_Agent_V1_DeleteAccountRequest>,
+        context: GRPCCore.ServerContext
+    ) async throws -> GRPCCore.ServerResponse<Datasynx_Agent_V1_DeleteAccountResponse> {
+        return GRPCCore.ServerResponse<Datasynx_Agent_V1_DeleteAccountResponse>(
+            message: try await self.deleteAccount(
                 request: request.message,
                 context: context
             ),
@@ -6467,6 +6673,29 @@ extension Datasynx_Agent_V1_AgentService {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_SignInResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
+        /// Call the "KeepAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_KeepAccountRequest` message.
+        ///   - serializer: A serializer for `Datasynx_Agent_V1_KeepAccountRequest` messages.
+        ///   - deserializer: A deserializer for `Datasynx_Agent_V1_SignInResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func keepAccount<Result>(
+            request: GRPCCore.ClientRequest<Datasynx_Agent_V1_KeepAccountRequest>,
+            serializer: some GRPCCore.MessageSerializer<Datasynx_Agent_V1_KeepAccountRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_SignInResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_SignInResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
         /// Call the "ChooseFolder" method.
         ///
         /// - Parameters:
@@ -6882,6 +7111,29 @@ extension Datasynx_Agent_V1_AgentService {
             deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "DeleteAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > deleted after 7 days; every device signs out now (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_DeleteAccountRequest` message.
+        ///   - serializer: A serializer for `Datasynx_Agent_V1_DeleteAccountRequest` messages.
+        ///   - deserializer: A deserializer for `Datasynx_Agent_V1_DeleteAccountResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func deleteAccount<Result>(
+            request: GRPCCore.ClientRequest<Datasynx_Agent_V1_DeleteAccountRequest>,
+            serializer: some GRPCCore.MessageSerializer<Datasynx_Agent_V1_DeleteAccountRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_DeleteAccountResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_DeleteAccountResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "ListDeviceApprovals" method.
@@ -8078,6 +8330,40 @@ extension Datasynx_Agent_V1_AgentService {
             )
         }
 
+        /// Call the "KeepAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_KeepAccountRequest` message.
+        ///   - serializer: A serializer for `Datasynx_Agent_V1_KeepAccountRequest` messages.
+        ///   - deserializer: A deserializer for `Datasynx_Agent_V1_SignInResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func keepAccount<Result>(
+            request: GRPCCore.ClientRequest<Datasynx_Agent_V1_KeepAccountRequest>,
+            serializer: some GRPCCore.MessageSerializer<Datasynx_Agent_V1_KeepAccountRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_SignInResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_SignInResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Datasynx_Agent_V1_AgentService.Method.KeepAccount.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "ChooseFolder" method.
         ///
         /// - Parameters:
@@ -8697,6 +8983,40 @@ extension Datasynx_Agent_V1_AgentService {
             try await self.client.unary(
                 request: request,
                 descriptor: Datasynx_Agent_V1_AgentService.Method.ReplaceRecoveryKey.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "DeleteAccount" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > deleted after 7 days; every device signs out now (F-3.9)
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Datasynx_Agent_V1_DeleteAccountRequest` message.
+        ///   - serializer: A serializer for `Datasynx_Agent_V1_DeleteAccountRequest` messages.
+        ///   - deserializer: A deserializer for `Datasynx_Agent_V1_DeleteAccountResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func deleteAccount<Result>(
+            request: GRPCCore.ClientRequest<Datasynx_Agent_V1_DeleteAccountRequest>,
+            serializer: some GRPCCore.MessageSerializer<Datasynx_Agent_V1_DeleteAccountRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Datasynx_Agent_V1_DeleteAccountResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_DeleteAccountResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Datasynx_Agent_V1_AgentService.Method.DeleteAccount.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -9791,6 +10111,35 @@ extension Datasynx_Agent_V1_AgentService.ClientProtocol {
         )
     }
 
+    /// Call the "KeepAccount" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Datasynx_Agent_V1_KeepAccountRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func keepAccount<Result>(
+        request: GRPCCore.ClientRequest<Datasynx_Agent_V1_KeepAccountRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_SignInResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.keepAccount(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_KeepAccountRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_SignInResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "ChooseFolder" method.
     ///
     /// - Parameters:
@@ -10317,6 +10666,35 @@ extension Datasynx_Agent_V1_AgentService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_ReplaceRecoveryKeyRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_ReplaceRecoveryKeyResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteAccount" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > deleted after 7 days; every device signs out now (F-3.9)
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Datasynx_Agent_V1_DeleteAccountRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteAccount<Result>(
+        request: GRPCCore.ClientRequest<Datasynx_Agent_V1_DeleteAccountRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_DeleteAccountResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.deleteAccount(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Datasynx_Agent_V1_DeleteAccountRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Datasynx_Agent_V1_DeleteAccountResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -11505,6 +11883,39 @@ extension Datasynx_Agent_V1_AgentService.ClientProtocol {
         )
     }
 
+    /// Call the "KeepAccount" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func keepAccount<Result>(
+        _ message: Datasynx_Agent_V1_KeepAccountRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_SignInResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Datasynx_Agent_V1_KeepAccountRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.keepAccount(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "ChooseFolder" method.
     ///
     /// - Parameters:
@@ -12106,6 +12517,39 @@ extension Datasynx_Agent_V1_AgentService.ClientProtocol {
             metadata: metadata
         )
         return try await self.replaceRecoveryKey(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "DeleteAccount" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > deleted after 7 days; every device signs out now (F-3.9)
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func deleteAccount<Result>(
+        _ message: Datasynx_Agent_V1_DeleteAccountRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Datasynx_Agent_V1_DeleteAccountResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Datasynx_Agent_V1_DeleteAccountRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.deleteAccount(
             request: request,
             options: options,
             onResponse: handleResponse

@@ -104,6 +104,7 @@ private struct UpdatesSection: View {
 private struct AccountTab: View {
     let model: SettingsModel
     @State private var confirmingSignOut = false
+    @State private var deleting = false
 
     var body: some View {
         Form {
@@ -120,10 +121,121 @@ private struct AccountTab: View {
                     Text("Your files stay in your DataSynx folder. They stop syncing until you sign in again.")
                 }
             }
+            Section {
+                LabeledContent {
+                    Button("Delete Account…", role: .destructive) {
+                        deleting = true
+                        Task { await model.prepareDeletion() }
+                    }
+                } label: {
+                    Text("Delete your DataSynx account")
+                    Text("Deletes your files from your account and ends your shares and links, after 7 days in which you can change your mind. Files on your computers stay.")
+                }
+            }
         }
         .formStyle(.grouped)
         .confirmationDialog("Sign out of DataSynx on this Mac?", isPresented: $confirmingSignOut) {
             Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
+        }
+        .sheet(isPresented: $deleting) { DeleteAccountSheet(model: model, isPresented: $deleting) }
+    }
+}
+
+/// Deleting the account (F-3.9), as approved: what happens, a box to tick, then the password (and code).
+private struct DeleteAccountSheet: View {
+    @Bindable var model: SettingsModel
+    @Binding var isPresented: Bool
+    @State private var understood = false
+    @State private var confirming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let preview = model.deletionPreview {
+                if confirming { confirm(preview) } else { explain(preview) }
+            } else if !model.error.isEmpty {
+                Text(model.error).foregroundStyle(.red)
+                HStack { Spacer(); Button("Close") { isPresented = false }.keyboardShortcut(.cancelAction) }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .padding(22)
+        .frame(width: 500)
+    }
+
+    private func explain(_ p: DeletionPreview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Delete your DataSynx account?").font(.title3.weight(.bold))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("On \(Format.longDay(p.deletesOn)), 7 days from now:").fontWeight(.semibold)
+                bullet(Text("Your files, with their versions and trash, are deleted from your account. ") + Text("They can't be recovered.").bold())
+                bullet(Text(sharesAndLinks(p)))
+                bullet(Text("Folders other people share with you stay theirs."))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Straight away:").fontWeight(.semibold)
+                bullet(Text("DataSynx signs out on \(p.devices == 1 ? "this Mac" : "all \(p.devices) of your devices")."))
+                bullet(Text("Your shares and links are paused. Sign in before \(Format.longDay(p.deletesOn)) and choose Keep My Account to put everything back."))
+            }
+            Text("The files on this Mac and your other computers stay where they are.").foregroundStyle(.secondary)
+            Toggle(isOn: $understood) {
+                Text("I understand my files in DataSynx can't be recovered after \(Format.longDay(p.deletesOn)).")
+            }
+            .toggleStyle(.checkbox)
+            .padding(10)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+            HStack {
+                Spacer()
+                Button("Cancel") { isPresented = false }.keyboardShortcut(.cancelAction)
+                Button("Continue…") { model.error = ""; confirming = true }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!understood)
+            }
+        }
+    }
+
+    private func confirm(_ p: DeletionPreview) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Confirm it's you").font(.title3.weight(.bold))
+            Text(p.twoStep
+                 ? "Deleting your account needs your password and a code from your authenticator app (or a backup code)."
+                 : "Deleting your account needs your password.")
+                .foregroundStyle(.secondary)
+            Form {
+                SecureField("Password", text: $model.deletionPassword).textContentType(.password)
+                if p.twoStep {
+                    TextField("Two-step code", text: $model.deletionCode, prompt: Text("123456"))
+                }
+            }
+            if !model.error.isEmpty { Text(model.error).foregroundStyle(.red) }
+            HStack {
+                Button("Back") { confirming = false }
+                Spacer()
+                Button("Cancel") { isPresented = false }.keyboardShortcut(.cancelAction)
+                Button("Delete Account", role: .destructive) {
+                    Task {
+                        if await model.deleteAccount() { isPresented = false }
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.busy || model.deletionPassword.isEmpty)
+            }
+        }
+    }
+
+    private func sharesAndLinks(_ p: DeletionPreview) -> String {
+        switch (p.shares, p.links) {
+        case (0, 0): return "Nothing you share is affected: you don't share anything."
+        case (_, 0): return "The \(Format.count(p.shares, "share", "shares")) you've made end."
+        case (0, _): return "Your \(Format.count(p.links, "link", "links")) stop working."
+        default: return "The \(Format.count(p.shares, "share", "shares")) you've made end, and your \(Format.count(p.links, "link", "links")) stop working."
+        }
+    }
+
+    private func bullet(_ text: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("•").accessibilityHidden(true)
+            text.fixedSize(horizontal: false, vertical: true)
         }
     }
 }

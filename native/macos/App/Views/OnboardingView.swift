@@ -34,7 +34,7 @@ struct OnboardingView: View {
     private var phase: Int {
         switch model.step {
         case .welcome: return 0
-        case .signIn, .mfa, .waitingApproval, .signUp: return 1
+        case .signIn, .mfa, .keepAccount, .leftToDelete, .waitingApproval, .signUp: return 1
         case .recoveryKey, .confirmRecoveryKey, .verifyEmail: return 2
         case .folder, .selection: return 3
         case .finished: return 4
@@ -57,6 +57,8 @@ struct OnboardingView: View {
         case .welcome: welcome
         case .signIn: signIn
         case .mfa: mfa
+        case .keepAccount: keepAccount
+        case .leftToDelete: leftToDelete
         case .waitingApproval: approval
         case .signUp: signUp
         case .recoveryKey: recoveryKey
@@ -78,6 +80,18 @@ struct OnboardingView: View {
             title("Welcome to DataSynx")
             Text("Your files are encrypted on this Mac before they go anywhere. Only your devices, and the people you share with, can read them.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            if let deletesOn = model.accountDeletedOn {
+                // Just deleted from Settings (F-3.9): when, and how to change their mind.
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Your account will be deleted on \(Format.longDay(deletesOn))", systemImage: "calendar").fontWeight(.semibold)
+                    Text("DataSynx has signed out on all your devices and emailed you the details. Changed your mind? Sign in before then and choose Keep My Account. Your files are still in your DataSynx folder on this Mac.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: 440, alignment: .leading)
+                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+            }
             HStack {
                 Button("Create Account") { model.showSignUp() }
                 Button("Sign In") { model.showSignIn() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
@@ -124,6 +138,54 @@ struct OnboardingView: View {
                 Button("Verify") { Task { await model.completeSignIn() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
+    }
+
+    /// Signing in to an account waiting to be deleted (F-3.9): keep it, or carry on deleting.
+    private var keepAccount: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "clock").font(.system(size: 30)).foregroundStyle(.orange).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("This account is set to be deleted on \(model.deletionDate.map(Format.longDay) ?? "")").font(.title2.weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let date = model.deletionDate {
+                        Text(daysLeft(date)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                (Text("Keep My Account").bold() + Text(" cancels the deletion. Your files stay, and your shares and links work again."))
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                Divider()
+                (Text("Continue Deleting").bold() + Text(" signs you out again. On that day your files are deleted for good."))
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+            HStack {
+                Spacer()
+                Button("Continue Deleting") { Task { await model.leaveAccount() } }
+                Button("Keep My Account") { Task { await model.keepAccount() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private func daysLeft(_ date: Date) -> String {
+        let days = max(0, Int(ceil(date.timeIntervalSinceNow / 86_400)))
+        return days == 1 ? "1 day is left to change your mind." : "\(days) days are left to change your mind."
+    }
+
+    private var leftToDelete: some View {
+        VStack(spacing: 12) {
+            Text("Your account will be deleted on \(model.deletionDate.map(Format.longDay) ?? "")").font(.title2.weight(.bold)).multilineTextAlignment(.center)
+            Text("You're signed out. Your files are still in your DataSynx folder on this Mac.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            HStack {
+                Button("Back") { model.back() }
+                Button("Quit DataSynx") { NSApp.terminate(nil) }
+            }
+            .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var approval: some View {

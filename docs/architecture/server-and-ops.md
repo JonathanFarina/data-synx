@@ -335,6 +335,7 @@ The control plane runs **anywhere containers and PostgreSQL run**: any public cl
 |---|---|
 | Retention (F-4.6) | Expire versions past retention and purge old trash, decrementing refcounts |
 | GC (F-4.7) | Collect unreferenced chunks, retire empty packs, delete the objects of retired packs after the 7-day grace period, collect unneeded manifest pages |
+| Account deletion (F-3.9, D-69) | Day 6: the reminder email. Day 7: end the account's shares as a revoke does, queue every object it stores for deletion and delete its rows (one transaction); send the recipients' mounts to their trash; then check nothing is left (rows, the deletion queue, every store's `packs/`, `manifests/` and `exports/` prefixes for the account) before the last email. Needs `App:PublicBaseUrl` for the emails. |
 | Compaction (F-4.7) | Rewrite packs < 50% live into new packs, byte for byte |
 | Scrub | Sample and verify pack existence, size and checksum; alert on any mismatch |
 | Store migration | Admin-triggered copy of an account's packs to another store, then location switch |

@@ -915,6 +915,9 @@ public nonisolated struct Datasynx_Agent_V1_ReceivedShare: Sendable {
   /// safety numbers were compared
   public var verified: Bool = false
 
+  /// the owner (or granter) is deleting their account: paused until then, when it ends (F-3.9)
+  public var accountDeletionUnixSeconds: Int64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1394,6 +1397,9 @@ public nonisolated struct Datasynx_Agent_V1_Setup: Sendable {
   /// the agent's version (F-8.13: an app updated in place restarts an older agent)
   public var agentVersion: String = String()
 
+  /// a SignIn found the account waiting to be deleted then: KeepAccount (F-3.9)
+  public var keepAccountPendingUnixSeconds: Int64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1547,6 +1553,22 @@ public nonisolated struct Datasynx_Agent_V1_SignInResponse: Sendable {
   public var mfaRequired: Bool = false
 
   public var accountEmail: String = String()
+
+  /// The account is waiting to be deleted then (F-3.9): not signed in yet; KeepAccount keeps it (and signs in), or not.
+  public var deletionScheduledUnixSeconds: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Datasynx_Agent_V1_KeepAccountRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// true: cancel the deletion and finish signing in; false: leave it to be deleted (not signed in)
+  public var keep: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2147,6 +2169,34 @@ public nonisolated struct Datasynx_Agent_V1_ChangePasswordResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Datasynx_Agent_V1_DeleteAccountRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var currentPassword: String = String()
+
+  /// an authenticator or backup code, if two-step verification is on
+  public var code: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Datasynx_Agent_V1_DeleteAccountResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// when the account is deleted; until then signing in can keep it
+  public var deletesUnixSeconds: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3370,7 +3420,7 @@ nonisolated extension Datasynx_Agent_V1_ListSharesRequest: SwiftProtobuf.Message
 
 nonisolated extension Datasynx_Agent_V1_ReceivedShare: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReceivedShare"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}share_id\0\u{3}owner_email\0\u{3}granter_email\0\u{3}can_edit\0\u{3}can_reshare\0\u{1}status\0\u{1}folder\0\u{3}expires_unix_seconds\0\u{3}mount_path\0\u{3}safety_number\0\u{3}keys_changed\0\u{1}verified\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}share_id\0\u{3}owner_email\0\u{3}granter_email\0\u{3}can_edit\0\u{3}can_reshare\0\u{1}status\0\u{1}folder\0\u{3}expires_unix_seconds\0\u{3}mount_path\0\u{3}safety_number\0\u{3}keys_changed\0\u{1}verified\0\u{3}account_deletion_unix_seconds\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3390,6 +3440,7 @@ nonisolated extension Datasynx_Agent_V1_ReceivedShare: SwiftProtobuf.Message, Sw
       case 10: try { try decoder.decodeSingularStringField(value: &self.safetyNumber) }()
       case 11: try { try decoder.decodeSingularBoolField(value: &self.keysChanged) }()
       case 12: try { try decoder.decodeSingularBoolField(value: &self.verified) }()
+      case 13: try { try decoder.decodeSingularInt64Field(value: &self.accountDeletionUnixSeconds) }()
       default: break
       }
     }
@@ -3432,6 +3483,9 @@ nonisolated extension Datasynx_Agent_V1_ReceivedShare: SwiftProtobuf.Message, Sw
     if self.verified != false {
       try visitor.visitSingularBoolField(value: self.verified, fieldNumber: 12)
     }
+    if self.accountDeletionUnixSeconds != 0 {
+      try visitor.visitSingularInt64Field(value: self.accountDeletionUnixSeconds, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3448,6 +3502,7 @@ nonisolated extension Datasynx_Agent_V1_ReceivedShare: SwiftProtobuf.Message, Sw
     if lhs.safetyNumber != rhs.safetyNumber {return false}
     if lhs.keysChanged != rhs.keysChanged {return false}
     if lhs.verified != rhs.verified {return false}
+    if lhs.accountDeletionUnixSeconds != rhs.accountDeletionUnixSeconds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4439,7 +4494,7 @@ nonisolated extension Datasynx_Agent_V1_GetSetupRequest: SwiftProtobuf.Message, 
 
 nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Setup"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}server\0\u{3}signed_in\0\u{3}account_email\0\u{1}folder\0\u{3}selection_pending\0\u{3}recovery_key_pending\0\u{3}mfa_pending\0\u{3}default_folder\0\u{3}approval_pending\0\u{3}approval_phrase\0\u{3}approval_error\0\u{3}agent_version\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}server\0\u{3}signed_in\0\u{3}account_email\0\u{1}folder\0\u{3}selection_pending\0\u{3}recovery_key_pending\0\u{3}mfa_pending\0\u{3}default_folder\0\u{3}approval_pending\0\u{3}approval_phrase\0\u{3}approval_error\0\u{3}agent_version\0\u{3}keep_account_pending_unix_seconds\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4459,6 +4514,7 @@ nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProto
       case 10: try { try decoder.decodeSingularStringField(value: &self.approvalPhrase) }()
       case 11: try { try decoder.decodeSingularStringField(value: &self.approvalError) }()
       case 12: try { try decoder.decodeSingularStringField(value: &self.agentVersion) }()
+      case 13: try { try decoder.decodeSingularInt64Field(value: &self.keepAccountPendingUnixSeconds) }()
       default: break
       }
     }
@@ -4501,6 +4557,9 @@ nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProto
     if !self.agentVersion.isEmpty {
       try visitor.visitSingularStringField(value: self.agentVersion, fieldNumber: 12)
     }
+    if self.keepAccountPendingUnixSeconds != 0 {
+      try visitor.visitSingularInt64Field(value: self.keepAccountPendingUnixSeconds, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4517,6 +4576,7 @@ nonisolated extension Datasynx_Agent_V1_Setup: SwiftProtobuf.Message, SwiftProto
     if lhs.approvalPhrase != rhs.approvalPhrase {return false}
     if lhs.approvalError != rhs.approvalError {return false}
     if lhs.agentVersion != rhs.agentVersion {return false}
+    if lhs.keepAccountPendingUnixSeconds != rhs.keepAccountPendingUnixSeconds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4831,7 +4891,7 @@ nonisolated extension Datasynx_Agent_V1_SignInRequest: SwiftProtobuf.Message, Sw
 
 nonisolated extension Datasynx_Agent_V1_SignInResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SignInResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}signed_in\0\u{3}mfa_required\0\u{3}account_email\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}signed_in\0\u{3}mfa_required\0\u{3}account_email\0\u{3}deletion_scheduled_unix_seconds\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4842,6 +4902,7 @@ nonisolated extension Datasynx_Agent_V1_SignInResponse: SwiftProtobuf.Message, S
       case 1: try { try decoder.decodeSingularBoolField(value: &self.signedIn) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.mfaRequired) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.accountEmail) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.deletionScheduledUnixSeconds) }()
       default: break
       }
     }
@@ -4857,6 +4918,9 @@ nonisolated extension Datasynx_Agent_V1_SignInResponse: SwiftProtobuf.Message, S
     if !self.accountEmail.isEmpty {
       try visitor.visitSingularStringField(value: self.accountEmail, fieldNumber: 3)
     }
+    if self.deletionScheduledUnixSeconds != 0 {
+      try visitor.visitSingularInt64Field(value: self.deletionScheduledUnixSeconds, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4864,6 +4928,37 @@ nonisolated extension Datasynx_Agent_V1_SignInResponse: SwiftProtobuf.Message, S
     if lhs.signedIn != rhs.signedIn {return false}
     if lhs.mfaRequired != rhs.mfaRequired {return false}
     if lhs.accountEmail != rhs.accountEmail {return false}
+    if lhs.deletionScheduledUnixSeconds != rhs.deletionScheduledUnixSeconds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Datasynx_Agent_V1_KeepAccountRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".KeepAccountRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}keep\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.keep) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.keep != false {
+      try visitor.visitSingularBoolField(value: self.keep, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Datasynx_Agent_V1_KeepAccountRequest, rhs: Datasynx_Agent_V1_KeepAccountRequest) -> Bool {
+    if lhs.keep != rhs.keep {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6178,6 +6273,71 @@ nonisolated extension Datasynx_Agent_V1_ChangePasswordResponse: SwiftProtobuf.Me
   }
 
   public static func ==(lhs: Datasynx_Agent_V1_ChangePasswordResponse, rhs: Datasynx_Agent_V1_ChangePasswordResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Datasynx_Agent_V1_DeleteAccountRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeleteAccountRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}current_password\0\u{1}code\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.currentPassword) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.code) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.currentPassword.isEmpty {
+      try visitor.visitSingularStringField(value: self.currentPassword, fieldNumber: 1)
+    }
+    if !self.code.isEmpty {
+      try visitor.visitSingularStringField(value: self.code, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Datasynx_Agent_V1_DeleteAccountRequest, rhs: Datasynx_Agent_V1_DeleteAccountRequest) -> Bool {
+    if lhs.currentPassword != rhs.currentPassword {return false}
+    if lhs.code != rhs.code {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Datasynx_Agent_V1_DeleteAccountResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeleteAccountResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}deletes_unix_seconds\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.deletesUnixSeconds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.deletesUnixSeconds != 0 {
+      try visitor.visitSingularInt64Field(value: self.deletesUnixSeconds, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Datasynx_Agent_V1_DeleteAccountResponse, rhs: Datasynx_Agent_V1_DeleteAccountResponse) -> Bool {
+    if lhs.deletesUnixSeconds != rhs.deletesUnixSeconds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -35,6 +35,8 @@ public final class AppModel: AgentCalling {
     public var section: Section = .overview
 
     public private(set) var onboarding: OnboardingModel?
+    /// The account was just set to be deleted from this Mac (F-3.9): when, for the welcome screen.
+    public private(set) var accountDeletedOn: Date?
     public private(set) var status: StatusModel?
     public private(set) var sharing: SharingModel?
     public private(set) var problems: ProblemsModel?
@@ -102,6 +104,7 @@ public final class AppModel: AgentCalling {
         stopWatching()
         clearSections()
         let model = OnboardingModel(client: client)
+        model.accountDeletedOn = accountDeletedOn
         model.onFinished = { [weak self] in self?.showReady() }
         onboarding = model
         phase = .onboarding
@@ -130,6 +133,15 @@ public final class AppModel: AgentCalling {
         let settings = SettingsModel(client: client, appPath: appPath, now: now)
         settings.onSignedOut = { [weak self] in
             Task { await self?.showOnboarding() }
+        }
+        settings.onAccountDeleted = { [weak self] deletesOn in
+            guard let self else { return }
+            self.accountDeletedOn = deletesOn
+            if let onboarding = self.onboarding {
+                onboarding.accountDeletedOn = deletesOn // the status watch got there first
+            } else {
+                Task { await self.showOnboarding() }
+            }
         }
         self.settings = settings
         onboarding = nil

@@ -37,6 +37,9 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
     /// <summary>Raised after signing out here.</summary>
     public event EventHandler? SignedOut;
 
+    /// <summary>Raised once the account is set to be deleted (this device is signed out), with when it will be (F-3.9).</summary>
+    public event EventHandler<DateTimeOffset>? AccountDeleted;
+
     // ---- general ----
 
     /// <summary>Start DataSynx at login.</summary>
@@ -344,6 +347,133 @@ public sealed partial class PreferencesViewModel : ViewModelBase, IFolderTreeHos
             Folder = (await _agent.MoveFolderAsync(new MoveFolderRequest { Path = target })).Path;
             Saved = "Moved. Syncing continues from the new place.";
         });
+    }
+
+    // ---- deleting the account (F-3.9) ----
+
+    /// <summary>How long after asking an account is deleted (the server's grace period).</summary>
+    public static readonly TimeSpan DeletionGrace = TimeSpan.FromDays(7);
+
+    /// <summary>The delete-account dialog is open: 1 what happens, 2 the password (and code); 0 closed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DeletionExplaining), nameof(DeletionConfirming), nameof(DeletionOpen))]
+    public partial int DeletionStep { get; set; }
+
+    /// <summary>The dialog is open.</summary>
+    public bool DeletionOpen => DeletionStep > 0;
+
+    /// <summary>On its first page: what deleting does.</summary>
+    public bool DeletionExplaining => DeletionStep == 1;
+
+    /// <summary>On its second page: the password (and code).</summary>
+    public bool DeletionConfirming => DeletionStep == 2;
+
+    /// <summary>"I understand my files can't be recovered" is ticked.</summary>
+    [ObservableProperty]
+    public partial bool DeletionUnderstood { get; set; }
+
+    /// <summary>The password, to confirm (cleared after each try).</summary>
+    [ObservableProperty]
+    public partial string DeletionPassword { get; set; } = string.Empty;
+
+    /// <summary>An authenticator or backup code, with two-step verification on.</summary>
+    [ObservableProperty]
+    public partial string DeletionCode { get; set; } = string.Empty;
+
+    /// <summary>The account has two-step verification on, so a code is needed too.</summary>
+    [ObservableProperty]
+    public partial bool DeletionTwoStep { get; set; }
+
+    /// <summary>When it would be deleted ("Saturday 5 December").</summary>
+    [ObservableProperty]
+    public partial string DeletionDay { get; set; } = string.Empty;
+
+    /// <summary>What happens to its shares and links, in words.</summary>
+    [ObservableProperty]
+    public partial string DeletionSharing { get; set; } = string.Empty;
+
+    /// <summary>Which devices sign out, in words.</summary>
+    [ObservableProperty]
+    public partial string DeletionDevices { get; set; } = string.Empty;
+
+    /// <summary>Opens the dialog with what deleting would affect.</summary>
+    [RelayCommand]
+    private async Task StartDeletionAsync()
+    {
+        DeletionUnderstood = false;
+        DeletionPassword = DeletionCode = string.Empty;
+        await RunAsync(async () =>
+        {
+            var security = await _agent.GetSecurityAsync(new GetSecurityRequest());
+            var shares = (await _agent.ListOwnedSharesAsync(new ListOwnedSharesRequest())).Shares
+                .Count(s => s.ByMe && s.Status is OwnedShareStatus.Invited or OwnedShareStatus.Pending or OwnedShareStatus.Active);
+            var links = (await _agent.ListLinksAsync(new ListLinksRequest())).Links.Count(l => l.Status == LinkStatus.Active);
+            await LoadDevicesAsync();
+            DeletionTwoStep = security.MfaEnabled;
+            DeletionDay = OnboardingViewModel.LongDay(Time.GetUtcNow() + DeletionGrace);
+            DeletionDevices = Devices.Count == 1 ? "DataSynx signs out on this computer." : $"DataSynx signs out on all {Devices.Count} of your devices.";
+            DeletionSharing = (shares, links) switch
+            {
+                (0, 0) => "Nothing you share is affected: you don't share anything.",
+                (_, 0) => $"The {Count(shares, "share")} you've made end.",
+                (0, _) => $"Your {Count(links, "link")} stop working.",
+                _ => $"The {Count(shares, "share")} you've made end, and your {Count(links, "link")} stop working.",
+            };
+            DeletionStep = 1;
+        });
+
+        static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
+    }
+
+    /// <summary>On to the password, once the box is ticked.</summary>
+    [RelayCommand]
+    private void ContinueDeletion()
+    {
+        if (DeletionUnderstood)
+        {
+            Error = string.Empty;
+            DeletionStep = 2;
+        }
+    }
+
+    /// <summary>Back to what deleting does.</summary>
+    [RelayCommand]
+    private void BackDeletion() => DeletionStep = 1;
+
+    /// <summary>Closes the dialog; nothing changes.</summary>
+    [RelayCommand]
+    private void CancelDeletion()
+    {
+        DeletionStep = 0;
+        DeletionPassword = DeletionCode = string.Empty;
+    }
+
+    /// <summary>Asks to delete the account. Every device is signed out; the files here stay.</summary>
+    [RelayCommand]
+    private async Task DeleteAccountAsync()
+    {
+        if (DeletionPassword.Length == 0)
+        {
+            Error = "Enter your password.";
+            return;
+        }
+
+        var code = DeletionCode.Trim();
+        if (DeletionTwoStep && code.Length == 0)
+        {
+            Error = "Enter a code from your authenticator app, or a backup code.";
+            return;
+        }
+
+        DateTimeOffset? deletesAt = null;
+        var request = new DeleteAccountRequest { CurrentPassword = DeletionPassword, Code = code };
+        var ok = await RunAsync(async () => deletesAt = DateTimeOffset.FromUnixTimeSeconds((await _agent.DeleteAccountAsync(request)).DeletesUnixSeconds));
+        DeletionPassword = DeletionCode = string.Empty;
+        if (ok && deletesAt is { } at)
+        {
+            DeletionStep = 0;
+            AccountDeleted?.Invoke(this, at);
+        }
     }
 
     /// <summary>Signs this device out (the files stay).</summary>

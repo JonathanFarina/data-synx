@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const playwright: any = require(process.env.DSX_PLAYWRIGHT ?? "playwright");
-const [web, token, userEmail, browserName = "chromium"] = process.argv.slice(2);
+const [web, token, userEmail, browserName = "chromium", leavingEmail = ""] = process.argv.slice(2);
 if (!web || !token || !userEmail) {
   console.error("usage: admin-e2e.mjs <web origin> <setup token> <user email> [browser]");
   process.exit(2);
@@ -132,6 +132,24 @@ await step("users: search, details, quota, tier, suspend and unsuspend", async (
   await expectStatus(/Unsuspended/, "unsuspend");
   await page.getByRole("heading", { name: "Usage, last 30 days" }).waitFor();
 });
+
+if (leavingEmail) {
+  await step("users: a user being deleted, and cancelling it at their request (F-3.9)", async () => {
+    await page.getByRole("link", { name: "Users" }).click();
+    await page.getByRole("searchbox").fill(leavingEmail.slice(0, 8));
+    await page.getByRole("button", { name: "Search" }).click();
+    await page.getByRole("cell", { name: /^being deleted: on / }).waitFor();
+    await page.getByRole("link", { name: leavingEmail }).click();
+    await page.getByRole("heading", { name: "Deletion" }).waitFor();
+    await page.getByText(/^The user asked to delete this account on /).waitFor();
+    await page.getByRole("button", { name: "Cancel deletion" }).click();
+    await expectStatus(/Give a reason/, "a reason is required");
+    await page.getByPlaceholder("Reason (required), e.g. ticket #4821").fill("ticket 4821: can't sign in");
+    await page.getByRole("button", { name: "Cancel deletion" }).click();
+    await expectStatus(/Deletion cancelled/, "cancel deletion");
+    await page.getByRole("heading", { name: "Deletion" }).waitFor({ state: "detached" });
+  });
+}
 
 await step("storage: test a store's connection and add a profile", async () => {
   await page.getByRole("link", { name: "Storage" }).click();

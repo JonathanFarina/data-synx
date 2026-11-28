@@ -98,6 +98,14 @@ public enum Format {
         return f.string(from: date)
     }
 
+    /// "Saturday 5 December".
+    public static func longDay(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.dateFormat = "EEEE d MMMM"
+        return f.string(from: date)
+    }
+
     /// "1 file" / "3 files".
     public static func count(_ n: Int, _ one: String, _ many: String) -> String {
         n == 1 ? "1 \(one)" : "\(n.formatted()) \(many)"

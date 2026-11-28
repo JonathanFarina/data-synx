@@ -181,6 +181,10 @@ final class FakeAgent: Datasynx_Agent_V1_AgentService.SimpleServiceProtocol, @un
         try await handle("CompleteSignIn", request)
     }
 
+    func keepAccount(request: Datasynx_Agent_V1_KeepAccountRequest, context: ServerContext) async throws -> Datasynx_Agent_V1_SignInResponse {
+        try await handle("KeepAccount", request)
+    }
+
     func chooseFolder(request: Datasynx_Agent_V1_ChooseFolderRequest, context: ServerContext) async throws -> Datasynx_Agent_V1_ChooseFolderResponse {
         try await handle("ChooseFolder", request)
     }
@@ -255,6 +259,10 @@ final class FakeAgent: Datasynx_Agent_V1_AgentService.SimpleServiceProtocol, @un
 
     func replaceRecoveryKey(request: Datasynx_Agent_V1_ReplaceRecoveryKeyRequest, context: ServerContext) async throws -> Datasynx_Agent_V1_ReplaceRecoveryKeyResponse {
         try await handle("ReplaceRecoveryKey", request)
+    }
+
+    func deleteAccount(request: Datasynx_Agent_V1_DeleteAccountRequest, context: ServerContext) async throws -> Datasynx_Agent_V1_DeleteAccountResponse {
+        try await handle("DeleteAccount", request)
     }
 
     func listDeviceApprovals(request: Datasynx_Agent_V1_ListDeviceApprovalsRequest, context: ServerContext) async throws -> Datasynx_Agent_V1_ListDeviceApprovalsResponse {

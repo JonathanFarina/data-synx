@@ -27,10 +27,11 @@ export const providerName = (p: number): string => ({ 1: "S3", 2: "Azure Blob", 
 
 export interface Session { token: string; expires: number; role: Role }
 export interface AdminInfo { id: Bytes; email: string; displayName: string; role: Role; disabled: boolean; setupComplete: boolean; created: number; lastLogin: number }
-export interface UserSummary { id: Bytes; email: string; verified: boolean; suspended: boolean; tier: string; created: number }
+export interface UserSummary { id: Bytes; email: string; verified: boolean; suspended: boolean; tier: string; created: number; deletesAt: number }
 export interface UserDetails {
   summary: UserSummary; quotaOverride: number | null; quota: number | null; quotaBasis: number; logical: number; physical: number; devices: number;
   mfa: boolean; suspendedAt: number; lastSeen: number; profile: string; profileSource: string; writeStore: string;
+  deletionRequestedAt: number; sharesPaused: number; linksPaused: number;
 }
 export interface UsageDay { day: string; logical: number | null; physical: number | null; upload: number; download: number; link: number }
 export interface Tier { id: string; displayName: string; quota: number | null; quotaBasis: number; maxFile: number | null; retentionDays: number; accounts: number; profile: string }
@@ -48,7 +49,7 @@ export interface Health {
 
 const optUint = (m: Message, f: number): number | null => (m.has(f) ? m.uint(f) : null);
 
-const user = (m: Message): UserSummary => ({ id: m.bytes(1), email: m.string(2), verified: m.bool(3), suspended: m.bool(4), tier: m.string(5), created: m.int(6) });
+const user = (m: Message): UserSummary => ({ id: m.bytes(1), email: m.string(2), verified: m.bool(3), suspended: m.bool(4), tier: m.string(5), created: m.int(6), deletesAt: m.int(7) });
 const admin = (m: Message): AdminInfo => ({
   id: m.bytes(1), email: m.string(2), displayName: m.string(3), role: m.uint(4), disabled: m.bool(5), setupComplete: m.bool(6), created: m.int(7), lastLogin: m.int(8),
 });
@@ -111,6 +112,7 @@ export class AdminApi {
     return {
       summary: user(m.message(1)!), quotaOverride: optUint(m, 2), quota: optUint(m, 3), quotaBasis: m.uint(4), logical: m.uint(5), physical: m.uint(6), devices: m.uint(7),
       mfa: m.bool(8), suspendedAt: m.int(9), lastSeen: m.int(10), profile: m.string(11), profileSource: m.string(12), writeStore: m.string(13),
+      deletionRequestedAt: m.int(14), sharesPaused: m.uint(15), linksPaused: m.uint(16),
     };
   }
 
@@ -125,6 +127,11 @@ export class AdminApi {
 
   async unsuspend(id: Bytes): Promise<void> {
     await this.rpc("UnsuspendUser", new Writer().bytes(1, id));
+  }
+
+  /** Cancels a pending account deletion, at the user's request (F-3.9); the reason goes to the audit trail. */
+  async cancelDeletion(id: Bytes, reason: string): Promise<void> {
+    await this.rpc("CancelUserDeletion", new Writer().bytes(1, id).string(2, reason));
   }
 
   async setQuotaOverride(id: Bytes, bytes: number | null): Promise<void> {

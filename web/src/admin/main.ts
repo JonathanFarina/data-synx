@@ -46,6 +46,11 @@ export function parseBytes(text: string): number | null {
   return Math.round(Number(m[1]) * 1000 ** power);
 }
 
+/** A user's state for lists: suspended, being deleted (and when), or active. */
+function userState(u: { suspended: boolean; deletesAt: number }): string {
+  return u.suspended ? "suspended" : u.deletesAt > 0 ? `being deleted: on ${date(u.deletesAt)}` : "active";
+}
+
 const date = (s: number): string => (s === 0 ? "never" : new Date(s * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC");
 const day = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -324,7 +329,7 @@ class Console {
       const { users, next } = await this.api.searchUsers(q.value.trim(), token);
       results.replaceChildren(
         users.length === 0 ? el("p", { class: "muted" }, "No accounts match.") : table(["Email", "Verified", "Tier", "State", "Since"], users.map((u) => [
-          el("a", { href: `#/users/${guidText(u.id)}` }, u.email), u.verified ? "yes" : "no", u.tier, u.suspended ? "suspended" : "active", date(u.created),
+          el("a", { href: `#/users/${guidText(u.id)}` }, u.email), u.verified ? "yes" : "no", u.tier, userState(u), date(u.created),
         ])),
         ...(next ? [button("More", () => this.act(() => search(next)))] : []));
     };
@@ -354,11 +359,22 @@ class Console {
         ["Stored", `${formatBytes(u.logical)} (${formatBytes(u.physical)} encrypted)`],
         ["Quota", `${formatBytes(u.quota)} (${u.quotaBasis === 2 ? "stored bytes" : "file sizes"})`],
         ["Storage profile", `${u.profile || "none"} (${u.profileSource || "—"}); new data goes to ${u.writeStore || "—"}`],
-        ["State", u.summary.suspended ? `suspended since ${date(u.suspendedAt)}` : "active"],
+        ["State", u.summary.suspended ? `suspended since ${date(u.suspendedAt)}` : userState(u.summary)],
       ];
+      if (u.summary.deletesAt > 0) {
+        facts.push(["Shares and links", `${u.sharesPaused} shares and ${u.linksPaused} links, paused`]);
+      }
+      const cancelReason = input({ placeholder: "Reason (required), e.g. ticket #4821", maxLength: 200 });
       const refresh = async (): Promise<void> => this.userPage(id);
       this.show(u.summary.email,
         el("dl", { class: "facts" }, ...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+        ...(u.summary.deletesAt > 0 ? [
+          el("h2", {}, "Deletion"),
+          el("div", { class: "card" },
+            el("p", {}, `The user asked to delete this account on ${date(u.deletionRequestedAt)}. On ${date(u.summary.deletesAt)} its shares and links end, its records are deleted and its stored data is removed from every store.`),
+            el("p", { class: "muted" }, "Only the user can ask for deletion; their password and two-step code are needed. Cancel only when the user asks you to (for example, they can't sign in to cancel it themselves). It's recorded in the audit log with the reason."),
+            el("div", { class: "inline" }, cancelReason, button("Cancel deletion", () => this.act(async () => { await this.api.cancelDeletion(id, cancelReason.value.trim()); await refresh(); }, "Deletion cancelled. Recorded in the audit log; the user is emailed.")))),
+        ] : []),
         el("h2", {}, "Change"),
         el("div", { class: "card" },
           u.summary.suspended

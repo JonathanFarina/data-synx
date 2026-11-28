@@ -13,6 +13,8 @@ public struct ReceivedShareRow: Identifiable, Equatable, Sendable {
     public let safetyNumber: String
     public let keysChanged: Bool
     public let status: String
+    /// The owner (or whoever shared it) is deleting their account (F-3.9): what to tell the user, else empty.
+    public var leaving: String = ""
 }
 
 /// A share this account gave.
@@ -137,10 +139,16 @@ public final class SharingModel: AgentCalling {
             : "\(s.ownerEmail) shared \(what)"
         let detail = [s.canReshare ? "you can share it onward" : "", Format.expiry(unixSeconds: s.expiresUnixSeconds, now: now),
                       s.verified ? "safety number compared" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
-        let status = s.keysChanged ? "Paused: their keys changed" : (s.folder ? "Syncing" : "Listed (files aren't synced)")
-        return ReceivedShareRow(id: s.shareID, owner: s.ownerEmail, granter: s.granterEmail.isEmpty ? s.ownerEmail : s.granterEmail,
-                                title: title, access: s.canEdit ? "Can edit" : "Can view", detail: detail,
-                                mountPath: s.mountPath, safetyNumber: s.safetyNumber, keysChanged: s.keysChanged, status: status)
+        let leaving = s.accountDeletionUnixSeconds > 0
+        let status = leaving ? "Paused" : s.keysChanged ? "Paused: their keys changed" : (s.folder ? "Syncing" : "Listed (files aren't synced)")
+        var row = ReceivedShareRow(id: s.shareID, owner: s.ownerEmail, granter: s.granterEmail.isEmpty ? s.ownerEmail : s.granterEmail,
+                                   title: title, access: s.canEdit ? "Can edit" : "Can view", detail: detail,
+                                   mountPath: s.mountPath, safetyNumber: s.safetyNumber, keysChanged: s.keysChanged, status: status)
+        if leaving {
+            let on = Format.longDay(Date(timeIntervalSince1970: TimeInterval(s.accountDeletionUnixSeconds)))
+            row.leaving = "\(row.granter) is deleting their account. This \(s.folder ? "folder" : "file") is paused, and on \(on) it stops being shared with you. Copy anything you want to keep into your own folders before then."
+        }
+        return row
     }
 
     private func loadLinks() async throws {

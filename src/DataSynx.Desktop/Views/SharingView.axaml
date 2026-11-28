@@ -81,6 +81,9 @@
                         <Button Grid.Column="1" Classes="secondary" Content="Open" Command="{Binding OpenCommand}" VerticalAlignment="Top" Margin="8,0" />
                         <Button Grid.Column="2" Classes="secondary" Content="Leave" Command="{Binding LeaveCommand}" VerticalAlignment="Top" />
                       </Grid>
+                      <Border Name="LeavingNotice" Background="{DynamicResource DsxAttentionSurface}" CornerRadius="{StaticResource DsxControlRadius}" Padding="12,8" IsVisible="{Binding IsLeaving}">
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource DsxAttention}" Text="{Binding Leaving}" />
+                      </Border>
                       <Border Classes="error" IsVisible="{Binding KeysChanged}">
                         <StackPanel Spacing="6">
                           <TextBlock Text="Their keys changed. Syncing from them is paused until you compare this safety number with them." />

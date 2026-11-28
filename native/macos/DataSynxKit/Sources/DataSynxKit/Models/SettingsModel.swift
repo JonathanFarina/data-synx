@@ -1,6 +1,15 @@
 import DataSynxAgentAPI
 import Foundation
 
+/// What deleting the account will do, shown before asking for the password (F-3.9).
+public struct DeletionPreview: Equatable, Sendable {
+    public let devices: Int
+    public let shares: Int
+    public let links: Int
+    public let twoStep: Bool
+    public let deletesOn: Date
+}
+
 public struct DeviceRow: Identifiable, Equatable, Sendable {
     public let id: Data
     public let name: String
@@ -46,6 +55,13 @@ public final class SettingsModel: AgentCalling, FolderTreeOwner {
     private let now: @Sendable () -> Date
     /// Called after signing out from here (the app goes back to onboarding).
     var onSignedOut: (@MainActor () -> Void)?
+    /// Called once the account is set to be deleted (this Mac is signed out), with when it will be.
+    var onAccountDeleted: (@MainActor (Date) -> Void)?
+
+    /// Deleting the account (F-3.9): what it will do, then the password (and code) to confirm.
+    public private(set) var deletionPreview: DeletionPreview?
+    public var deletionPassword = ""
+    public var deletionCode = ""
 
     public init(client: AgentClient, appPath: String?, now: @escaping @Sendable () -> Date = Date.init) {
         self.client = client
@@ -209,5 +225,50 @@ public final class SettingsModel: AgentCalling, FolderTreeOwner {
         if await run({ _ = try await client.signOut(Datasynx_Agent_V1_SignOutRequest()) }) {
             onSignedOut?()
         }
+    }
+
+    // MARK: Deleting the account (F-3.9)
+
+    /// How long after asking an account is deleted (the server's grace period).
+    public static let deletionGrace: TimeInterval = 7 * 24 * 3600
+
+    /// Gathers what deleting would affect: devices, the shares and links this account made, and whether a code is needed.
+    public func prepareDeletion() async {
+        deletionPreview = nil
+        deletionPassword = ""
+        deletionCode = ""
+        await run {
+            let security = try await client.getSecurity(Datasynx_Agent_V1_GetSecurityRequest())
+            let shares = try await client.listOwnedShares(Datasynx_Agent_V1_ListOwnedSharesRequest()).shares
+                .filter { $0.byMe && [.invited, .pending, .active].contains($0.status) }.count
+            let links = try await client.listLinks(Datasynx_Agent_V1_ListLinksRequest()).links.filter { $0.status == .active }.count
+            try await loadDevices()
+            deletionPreview = DeletionPreview(devices: devices.count, shares: shares, links: links, twoStep: security.mfaEnabled,
+                                              deletesOn: now().addingTimeInterval(Self.deletionGrace))
+        }
+    }
+
+    /// Asks to delete the account with the password (and code). Every device is signed out; the files here stay.
+    @discardableResult
+    public func deleteAccount() async -> Bool {
+        guard let preview = deletionPreview else { return false }
+        guard !deletionPassword.isEmpty else { error = "Enter your password."; return false }
+        let code = deletionCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !preview.twoStep || !code.isEmpty else { error = "Enter a code from your authenticator app, or a backup code."; return false }
+        var request = Datasynx_Agent_V1_DeleteAccountRequest()
+        request.currentPassword = deletionPassword
+        request.code = code
+        var deletesOn: Date?
+        let ok = await run {
+            let response = try await client.deleteAccount(request)
+            deletesOn = Date(timeIntervalSince1970: TimeInterval(response.deletesUnixSeconds))
+        }
+        deletionPassword = ""
+        deletionCode = ""
+        if ok, let deletesOn {
+            deletionPreview = nil
+            onAccountDeleted?(deletesOn)
+        }
+        return ok
     }
 }

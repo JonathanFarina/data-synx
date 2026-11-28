@@ -55,6 +55,8 @@ public sealed partial class SignInTests
         var reported = NewLink(await DataSynx.Testing.TestNamespace.AddFolderAsync(_db.DataSource, user.AccountId, userRoot), folder: true).Request;
         await Links.CreateLinkAsync(reported, userAuth, cancellationToken: Ct);
         await Links.ReportLinkAsync(new DataSynx.Protocol.Sharing.V1.ReportLinkRequest { LinkId = reported.LinkId, Reason = DataSynx.Protocol.Sharing.V1.LinkReportReason.Phishing, Details = "asks for bank logins" }, Anonymous(), cancellationToken: Ct);
+        var (leaving, leavingAuth, _) = await NamespaceUserAsync("console-leaving@example.com");
+        await DeleteAsync(leavingAuth, leaving); // asked to delete their account (F-3.9)
         var created = await AdminProvisioning.CreateAsync(_db.DataSource, "console-owner@example.com", "Console Owner", AdminRole.Owner, null, _time, Ct);
 
         var (apiPort, webPort) = (FreePort(), FreePort());
@@ -70,7 +72,7 @@ public sealed partial class SignInTests
         site.UseKestrel(k => k.Listen(IPAddress.Loopback, webPort));
         site.StartServer();
 
-        using var node = Process.Start(new ProcessStartInfo("node", [script, webUrl, created.Token, "console-user@example.com", "chromium"])
+        using var node = Process.Start(new ProcessStartInfo("node", [script, webUrl, created.Token, "console-user@example.com", "chromium", "console-leaving@example.com"])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -90,7 +92,8 @@ public sealed partial class SignInTests
         Assert.Equal(1L, await Count("SELECT count(*) FROM storage_profiles WHERE id = 'console-profile'"));
         Assert.Equal(1L, await Count("SELECT count(*) FROM admins WHERE email_normalized = 'console-support@example.com'"));
         Assert.Equal(1L, await Count("SELECT count(*) FROM links WHERE link_id = @l AND taken_down_at IS NOT NULL", ("l", new Guid(reported.LinkId.Span, bigEndian: true))));
-        foreach (var action in new[] { "links.reports.takedown", "users.suspend", "users.unsuspend", "users.set_quota", "stores.probe", "admins.create" })
+        Assert.Equal(0L, await Count("SELECT count(*) FROM accounts WHERE id = @a AND deletion_requested_at IS NOT NULL", ("a", leaving.AccountId)));
+        foreach (var action in new[] { "links.reports.takedown", "users.suspend", "users.unsuspend", "users.set_quota", "stores.probe", "admins.create", "users.cancel_deletion" })
         {
             Assert.True(await AuditCount(action) >= 1, $"no {action} in the audit trail");
         }

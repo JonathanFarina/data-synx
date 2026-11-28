@@ -181,7 +181,7 @@ The sealed key is bound to the exact grant, so pairing it with a different grant
 | Forgot password, has recovery key | Unwrap via Recovery KEK, set a new password, re-wrap. |
 | Forgot password, no recovery key, no logged-in device | **Data is unrecoverable** (D-20). Shares *received* are also lost, but the sharer can re-share. |
 | Revoke device | Refresh tokens invalidated immediately. Optional re-key of the account root (§6.3). |
-| Delete account | Shares the account granted are revoked. Metadata deleted. Blobs queued for GC. |
+| Delete account | Asked with the password (and second factor): every session ends, the account's shares and links are paused (D-69). Kept within 7 days: everything is as it was. After 7 days: its shares end as revoked, its metadata is deleted and every object it stored is deleted from every store, then checked gone. |
 
 ## 6. Sharing
 

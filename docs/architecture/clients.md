@@ -84,11 +84,11 @@ flowchart LR
 
 | Area | Features |
 |---|---|
-| Onboarding | Create account, log in (+ MFA), **recovery key display and confirmation** (must re-enter 3 random words), choose sync folder location, selective sync on first run |
+| Onboarding | Create account, log in (+ MFA), **recovery key display and confirmation** (must re-enter 3 random words), choose sync folder location, selective sync on first run; signing in to an account waiting to be deleted offers **Keep My Account** or Continue Deleting (F-3.9) |
 | Tray / menu bar | Status (up to date, syncing *n* files, paused, offline, error), current transfers with speed and ETA, pause/resume, open folder, recent activity |
-| Preferences | Account and devices (rename, revoke), sync folder move, selective sync, bandwidth limits, metered/battery pausing, start at login, ignore patterns, proxy settings |
+| Preferences | Account and devices (rename, revoke), **delete the account** (what happens and a box to tick, then the password and code; 7 days to change your mind, F-3.9), sync folder move, selective sync, bandwidth limits, metered/battery pausing, start at login, ignore patterns, proxy settings |
 | Problems | Conflicts list, "can't sync" items (illegal names, permissions, symlinks) with explanations |
-| Sharing | Share dialog (invite by email, Viewer/Editor, can re-share, expiry), create and manage public links (expiry, password, download-only, access log), incoming invitations, *Shared with me*, contact key fingerprints and key-change warnings, open DataSynx links natively |
+| Sharing | Share dialog (invite by email, Viewer/Editor, can re-share, expiry), create and manage public links (expiry, password, download-only, access log), incoming invitations, *Shared with me* (a folder whose owner is deleting their account shows as paused, with the date it ends), contact key fingerprints and key-change warnings, open DataSynx links natively |
 | History | Per-file version history and restore; Trash browser and restore |
 | Security | Change password, view/regenerate recovery key (requires password), approve new device |
 

@@ -58,7 +58,7 @@ protocol FolderTreeOwner: AgentCalling {
 @Observable
 public final class OnboardingModel: AgentCalling, FolderTreeOwner {
     public enum Step: Equatable, Sendable {
-        case welcome, signIn, mfa, waitingApproval, signUp, recoveryKey, confirmRecoveryKey, verifyEmail, folder, selection, finished
+        case welcome, signIn, mfa, keepAccount, leftToDelete, waitingApproval, signUp, recoveryKey, confirmRecoveryKey, verifyEmail, folder, selection, finished
     }
 
     public var busy = false
@@ -82,6 +82,10 @@ public final class OnboardingModel: AgentCalling, FolderTreeOwner {
     public private(set) var remoteFolders: [RemoteFolderNode] = []
     public private(set) var accountEmail = ""
     public private(set) var approvalPhrase = ""
+    /// The account being signed in to is waiting to be deleted then (F-3.9): keep it, or leave it.
+    public private(set) var deletionDate: Date?
+    /// This Mac's account was just set to be deleted (from Settings): when, for the welcome screen.
+    public var accountDeletedOn: Date?
 
     private let client: AgentClient
     private let positions: (Int, Int) -> [Int]
@@ -111,7 +115,9 @@ public final class OnboardingModel: AgentCalling, FolderTreeOwner {
             if !setup.server.isEmpty { server = setup.server }
             accountEmail = setup.accountEmail
             folder = setup.folder.isEmpty ? setup.defaultFolder : setup.folder
-            if setup.mfaPending {
+            if setup.keepAccountPendingUnixSeconds > 0 {
+                askToKeep(setup.keepAccountPendingUnixSeconds)
+            } else if setup.mfaPending {
                 step = .mfa
             } else if setup.approvalPending {
                 showApprovalWait(setup.approvalPhrase)
@@ -158,6 +164,10 @@ public final class OnboardingModel: AgentCalling, FolderTreeOwner {
                 step = .mfa
                 return
             }
+            if response.deletionScheduledUnixSeconds > 0 {
+                askToKeep(response.deletionScheduledUnixSeconds)
+                return
+            }
             try await signedIn(response.accountEmail)
         }
     }
@@ -173,12 +183,42 @@ public final class OnboardingModel: AgentCalling, FolderTreeOwner {
             if useBackupCode { request.backupCode = entered } else { request.totpCode = entered }
             let response = try await client.completeSignIn(request)
             code = ""
+            if response.deletionScheduledUnixSeconds > 0 {
+                askToKeep(response.deletionScheduledUnixSeconds)
+                return
+            }
             try await signedIn(response.accountEmail)
         }
         if !ok, step == .mfa {
             // A wrong code ends the attempt: start again from the password.
             code = ""
             step = .signIn
+        }
+    }
+
+    private func askToKeep(_ unixSeconds: Int64) {
+        deletionDate = Date(timeIntervalSince1970: TimeInterval(unixSeconds))
+        step = .keepAccount
+    }
+
+    /// Keeps the account (F-3.9): the deletion is cancelled, its shares and links work again, and signing in finishes.
+    public func keepAccount() async {
+        await run {
+            var request = Datasynx_Agent_V1_KeepAccountRequest()
+            request.keep = true
+            let response = try await client.keepAccount(request)
+            accountDeletedOn = nil
+            try await signedIn(response.accountEmail)
+        }
+    }
+
+    /// Leaves the account to be deleted: not signed in.
+    public func leaveAccount() async {
+        await run {
+            var request = Datasynx_Agent_V1_KeepAccountRequest()
+            request.keep = false
+            _ = try await client.keepAccount(request)
+            step = .leftToDelete
         }
     }
 

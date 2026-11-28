@@ -127,11 +127,23 @@ struct SharingView: View {
     }
 
     private func receivedRow(_ share: ReceivedShareRow) -> some View {
-        HStack(spacing: 12) {
+        HStack(alignment: share.leaving.isEmpty ? .center : .top, spacing: 12) {
             Image(systemName: "folder.fill").foregroundStyle(.blue.opacity(0.7))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(share.mountPath.isEmpty ? share.title : share.mountPath).fontWeight(.medium)
-                Text([share.owner, share.access, share.detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(share.mountPath.isEmpty ? share.title : share.mountPath).fontWeight(.medium)
+                    Text([share.owner, share.access, share.detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                }
+                if !share.leaving.isEmpty {
+                    // The owner is deleting their account (F-3.9): paused here, ending on the date.
+                    Label(share.leaving, systemImage: "clock")
+                        .font(.callout)
+                        .foregroundStyle(Color(red: 0.36, green: 0.2, blue: 0))
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .background(Color(red: 1, green: 0.96, blue: 0.9), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(red: 0.95, green: 0.83, blue: 0.65)))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer()
             Text(share.status).foregroundStyle(share.keysChanged ? .orange : .secondary)
