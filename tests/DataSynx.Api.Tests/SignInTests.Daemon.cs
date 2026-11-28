@@ -256,7 +256,12 @@ public sealed partial class SignInTests
         var error = await WaitForAsync(() => again.Daemon.Supervisor.Status is { State: AgentV1.SyncState.Error } s ? s : null);
         Assert.Contains("is missing", error.Error, StringComparison.Ordinal);
         Directory.CreateDirectory(folder);
-        await WaitForAsync(() => again.Daemon.Supervisor.Status.State == AgentV1.SyncState.UpToDate ? "ok" : null, TimeSpan.FromSeconds(30));
+        // Recovering is a new session and a full first round: give a loaded CI machine time (it timed out at 30 s once,
+        // in a full local Linux run, and passed 10 of 10 alone). The message tells slow from stuck if it fails again.
+        await WaitForAsync(
+            () => again.Daemon.Supervisor.Status.State == AgentV1.SyncState.UpToDate ? "ok" : null,
+            TimeSpan.FromSeconds(60),
+            () => $"Last status: {again.Daemon.Supervisor.Status.State} '{again.Daemon.Supervisor.Status.Error}'.");
 
         // The problem was cleared with it: signed out is just signed out.
         await again.Client.SignOutAsync(new AgentV1.SignOutRequest(), cancellationToken: Ct);
