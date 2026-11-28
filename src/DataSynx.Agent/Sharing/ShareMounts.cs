@@ -311,6 +311,7 @@ public sealed partial class ShareMounts : IAsyncDisposable
             var place = places.GetValueOrDefault(shareId);
             var reason = run.Task.IsFaulted ? $"Stopped syncing: {run.Task.Exception!.GetBaseException().Message}"
                 : share is not { Status: ShareStatus.Active } ? "The share has ended."
+                : share.AccountDeletionUnixSeconds > 0 ? Paused(share)
                 : place is null ? null
                 : place.LocalPath != run.Place.LocalPath ? null
                 : (share.Role == Protocol.Sharing.V1.ShareRole.Viewer) != run.ReadOnly ? (run.ReadOnly ? "You can now edit this share." : "This share is now view-only.")
@@ -343,6 +344,19 @@ public sealed partial class ShareMounts : IAsyncDisposable
                 continue;
             }
 
+            if (share.AccountDeletionUnixSeconds > 0)
+            {
+                // Paused (F-3.9): its files stay here, nothing syncs either way; it starts again if they keep their account.
+                var paused = Paused(share);
+                if (_states.GetValueOrDefault(shareId) != paused)
+                {
+                    Notice($"{place.LocalPath}: {paused}");
+                }
+
+                _states[shareId] = paused;
+                continue;
+            }
+
             try
             {
                 await StartAsync(place, share, grant, cancellationToken).ConfigureAwait(false);
@@ -360,6 +374,10 @@ public sealed partial class ShareMounts : IAsyncDisposable
 
         PublishMounts(places.Values, byId);
     }
+
+    /// <summary>What a paused share says: whose account is going, and when the share ends.</summary>
+    internal static string Paused(Share share) =>
+        $"{share.OwnerEmail} is deleting their account. This folder is paused, and stops being shared on {DateTimeOffset.FromUnixTimeSeconds(share.AccountDeletionUnixSeconds).UtcDateTime.ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture)}. Copy anything you want to keep into your own folders.";
 
     private async Task StartAsync(MountPlace place, Share share, SealedGrant grant, CancellationToken cancellationToken)
     {

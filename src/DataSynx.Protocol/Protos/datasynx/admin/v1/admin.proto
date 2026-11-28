@@ -22,6 +22,9 @@ service AdminService {
   // --- Operator+ ---
   rpc SuspendUser(SuspendUserRequest) returns (Empty);                   // ends the user's sessions at once
   rpc UnsuspendUser(UserRequest) returns (Empty);
+  // Cancels a user's pending deletion (F-3.9), only at their request (they can also sign in and keep the account
+  // themselves). Their shares and links work again; they sign in again on their devices. Only users can ask for deletion.
+  rpc CancelUserDeletion(CancelUserDeletionRequest) returns (Empty);
   rpc SetQuotaOverride(SetQuotaOverrideRequest) returns (Empty);
   rpc SetUserTier(SetUserTierRequest) returns (Empty);
   rpc ListTiers(Empty) returns (ListTiersResponse);
@@ -121,6 +124,7 @@ message UserSummary {
   bool suspended = 4;
   string tier_id = 5;
   int64 created_unix_seconds = 6;
+  int64 deletion_unix_seconds = 7;     // waiting to be deleted: when it will be (F-3.9); 0 otherwise
 }
 
 message SearchUsersResponse {
@@ -146,6 +150,9 @@ message UserDetails {
   string storage_profile_id = 11;      // the profile in force; empty if none applies
   string storage_profile_source = 12;  // "account", "tier" or "default"
   string write_store_id = 13;          // where new data goes
+  int64 deletion_requested_unix_seconds = 14;  // when the user asked to delete the account; 0 if not
+  uint32 shares_paused = 15;           // their shares (as owner or re-sharer) paused while it waits
+  uint32 links_paused = 16;            // their links paused while it waits
 }
 
 message UserUsageRequest {
@@ -170,6 +177,11 @@ message UserUsageResponse {
 message SuspendUserRequest {
   bytes account_id = 1;
   string reason = 2;   // recorded in the admin audit trail (1–200 characters)
+}
+
+message CancelUserDeletionRequest {
+  bytes account_id = 1;
+  string reason = 2;   // why, e.g. the support ticket (1–200 characters); recorded in the admin audit trail
 }
 
 message SetQuotaOverrideRequest {

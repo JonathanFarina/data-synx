@@ -30,6 +30,24 @@ public enum EmailKind : short
 
     /// <summary>The recovery key was replaced.</summary>
     RecoveryKeyReplaced = 8,
+
+    /// <summary>The account asked to be deleted (F-3.9).</summary>
+    AccountDeletionRequested = 9,
+
+    /// <summary>Someone who shared with this address is deleting their account.</summary>
+    SharedWithYouGoing = 10,
+
+    /// <summary>The account is deleted tomorrow.</summary>
+    AccountDeletionReminder = 11,
+
+    /// <summary>The account has been deleted.</summary>
+    AccountDeleted = 12,
+
+    /// <summary>The account was kept after all.</summary>
+    AccountKept = 13,
+
+    /// <summary>Someone who shared with this address kept their account.</summary>
+    SharedWithYouStaying = 14,
 }
 
 /// <summary>Queues email in the caller's transaction, so it is sent if and only if the change that caused it commits.</summary>

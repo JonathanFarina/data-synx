@@ -13,6 +13,13 @@ namespace DataSynx.Agent.Session;
 /// <summary>The password was wrong (or there's no such account; the server doesn't say which).</summary>
 public sealed class SignInFailedException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>The account is waiting to be deleted and the user chose not to keep it (F-3.9): not signed in.</summary>
+public sealed class AccountLeftToDeleteException(DateTimeOffset deletesAt) : Exception("This account is set to be deleted.")
+{
+    /// <summary>When it will be deleted.</summary>
+    public DateTimeOffset DeletesAt { get; } = deletesAt;
+}
+
 /// <summary>
 /// Signing this device in (clients.md §1): the KDF parameters for the email, the password stretched on the device (it never
 /// leaves), a fresh device key pair registered with a signed proof, a second factor if the account has one, then the account
@@ -22,6 +29,12 @@ public sealed class SignInFailedException(string message, Exception? inner = nul
 /// </summary>
 public static class AgentSignIn
 {
+    /// <summary>Signs in and saves the session, refusing an account that's waiting to be deleted (see the overload that asks).</summary>
+    public static Task<(AgentSession Session, AccountKeys Account, string AccessToken)> SignInAsync(
+        AccountService.AccountServiceClient channelAccount, DeviceService.DeviceServiceClient devices, Uri server, string email, string password, string deviceName,
+        Func<CancellationToken, Task<SecondFactor>> secondFactor, SessionStore store, TimeProvider? time = null, CancellationToken cancellationToken = default) =>
+        SignInAsync(channelAccount, devices, server, email, password, deviceName, secondFactor, null, store, time, cancellationToken);
+
     /// <summary>Signs in and saves the session. Returns it, with the unlocked account keys (the caller disposes them).</summary>
     /// <param name="channelAccount">The account service.</param>
     /// <param name="devices">The device service.</param>
@@ -33,10 +46,16 @@ public static class AgentSignIn
     /// <param name="store">Where the session goes.</param>
     /// <param name="time">The clock (the device proof is timestamped).</param>
     /// <param name="cancellationToken">Cancels the sign-in.</param>
+    /// <param name="keepAccount">
+    /// Asked, with the date, when the account is waiting to be deleted (F-3.9): true keeps it (the deletion is cancelled
+    /// and the sign-in finishes); false leaves it (<see cref="AccountLeftToDeleteException"/>). Null: refused as failed.
+    /// </param>
     /// <exception cref="SignInFailedException">The email or password is wrong, or the second factor was refused.</exception>
+    /// <exception cref="AccountLeftToDeleteException">The account is waiting to be deleted and wasn't kept.</exception>
     public static async Task<(AgentSession Session, AccountKeys Account, string AccessToken)> SignInAsync(
         AccountService.AccountServiceClient channelAccount, DeviceService.DeviceServiceClient devices, Uri server, string email, string password, string deviceName,
-        Func<CancellationToken, Task<SecondFactor>> secondFactor, SessionStore store, TimeProvider? time = null, CancellationToken cancellationToken = default)
+        Func<CancellationToken, Task<SecondFactor>> secondFactor, Func<DateTimeOffset, CancellationToken, Task<bool>>? keepAccount, SessionStore store, TimeProvider? time = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(channelAccount);
         ArgumentNullException.ThrowIfNull(devices);
@@ -74,6 +93,23 @@ public static class AgentSignIn
                 var factor = await secondFactor(cancellationToken).ConfigureAwait(false);
                 login = await Call(() => channelAccount.CompleteMfaAsync(new CompleteMfaRequest { MfaChallenge = login.MfaChallenge, Factor = factor }, cancellationToken: cancellationToken).ResponseAsync)
                     .ConfigureAwait(false);
+            }
+
+            if (login.KeepAccountToken.Length > 0)
+            {
+                var deletesAt = DateTimeOffset.FromUnixTimeSeconds(login.DeletionScheduledUnixSeconds);
+                if (keepAccount is null)
+                {
+                    throw new SignInFailedException($"This account is set to be deleted on {deletesAt.UtcDateTime.ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture)}.");
+                }
+
+                if (!await keepAccount(deletesAt, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new AccountLeftToDeleteException(deletesAt);
+                }
+
+                var token = login.KeepAccountToken;
+                login = await Call(() => channelAccount.KeepAccountAsync(new KeepAccountRequest { KeepAccountToken = token }, cancellationToken: cancellationToken).ResponseAsync).ConfigureAwait(false);
             }
 
             var material = FromProto(login.Keys);

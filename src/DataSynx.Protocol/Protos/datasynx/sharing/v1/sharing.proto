@@ -105,6 +105,9 @@ message Share {
   int64 expires_unix_seconds = 12;   // 0 = never
   SealedGrant grant = 13;            // empty for invites; the sealed key is only useful to the recipient
   bytes mount_node_id = 14;          // received and accepted: where it is mounted in the caller's tree
+  // The owner, or whoever shared it onward, is deleting their account (F-3.9): the share is paused (nothing can be read
+  // or written through it) until then, when it ends; 0 otherwise. If they keep their account it carries on.
+  int64 account_deletion_unix_seconds = 15;
 }
 
 enum ShareDirection {

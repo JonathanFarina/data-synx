@@ -5,6 +5,10 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The app icon, embedded in HTML email (cid:), so it shows without loading anything remote. -->
+    <EmbeddedResource Include="Resources/datasynx-icon.png" LogicalName="DataSynx.Mail.datasynx-icon.png" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
   </ItemGroup>

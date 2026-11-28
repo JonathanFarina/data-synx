@@ -5,6 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/DataSynx.Api/DataSynx.Api.csproj" />
+    <ProjectReference Include="../../src/DataSynx.Maintenance/DataSynx.Maintenance.csproj" />
     <ProjectReference Include="../DataSynx.Testing/DataSynx.Testing.csproj" />
     <ProjectReference Include="../../src/DataSynx.Transfer/DataSynx.Transfer.csproj" />
     <ProjectReference Include="../../src/DataSynx.Keys/DataSynx.Keys.csproj" />

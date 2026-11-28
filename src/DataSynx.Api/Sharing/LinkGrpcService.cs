@@ -53,7 +53,7 @@ public sealed partial class LinkGrpcService(NpgsqlDataSource db, RateLimiter lim
         {
             // A link through a share needs the share's re-share right, and covers only what the share does.
             var shareId = Ids.Parse(request.Scope.ShareId, "scope.share_id");
-            await using var share = db.CreateCommand("SELECT owner_account_id, node_id FROM shares WHERE share_id = @s AND recipient_account_id = @me AND status = 3 AND can_reshare AND (expires_at IS NULL OR expires_at > @now)");
+            await using var share = db.CreateCommand($"SELECT owner_account_id, node_id FROM shares WHERE share_id = @s AND recipient_account_id = @me AND status = 3 AND can_reshare AND (expires_at IS NULL OR expires_at > @now) AND {ShareScopes.NotPaused}");
             share.Parameters.AddWithValue("s", shareId);
             share.Parameters.AddWithValue("me", caller);
             share.Parameters.AddWithValue("now", now);
@@ -484,11 +484,18 @@ public sealed partial class LinkGrpcService(NpgsqlDataSource db, RateLimiter lim
 
     // ---- Helpers ----
 
-    /// <summary>A link that can be opened: not expired, revoked or taken down, and whose owner isn't suspended or leaving.</summary>
+    /// <summary>
+    /// A link that can be opened: not expired, revoked or taken down, and whose owner isn't suspended or leaving. Links
+    /// are paused, not ended, while their owner or maker (or whoever granted the share a link goes through) waits to be
+    /// deleted (F-3.9): keeping the account brings them back.
+    /// </summary>
     private const string Live = """
         l.revoked_at IS NULL AND l.taken_down_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > @now)
         AND EXISTS (SELECT 1 FROM accounts o WHERE o.id = l.owner_account_id AND o.suspended_at IS NULL AND o.deletion_requested_at IS NULL)
-        AND (l.via_share_id IS NULL OR EXISTS (SELECT 1 FROM shares s WHERE s.share_id = l.via_share_id AND s.status = 3 AND s.can_reshare AND (s.expires_at IS NULL OR s.expires_at > @now)))
+        AND EXISTS (SELECT 1 FROM accounts m WHERE m.id = l.created_by AND m.deletion_requested_at IS NULL)
+        AND (l.via_share_id IS NULL OR EXISTS (SELECT 1 FROM shares s JOIN accounts g ON g.id = s.granter_account_id
+                                               WHERE s.share_id = l.via_share_id AND s.status = 3 AND s.can_reshare AND (s.expires_at IS NULL OR s.expires_at > @now)
+                                                 AND g.deletion_requested_at IS NULL))
         AND l.key_generation = (SELECT n.key_generation FROM nodes n WHERE n.account_id = l.owner_account_id AND n.node_id = l.node_id)
         """;
 

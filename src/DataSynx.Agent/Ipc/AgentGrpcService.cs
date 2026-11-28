@@ -311,6 +311,14 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
     }
 
     /// <inheritdoc />
+    public override Task<SignInResponse> KeepAccount(KeepAccountRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return Setup().KeepAccountAsync(request.Keep, context.CancellationToken);
+    }
+
+    /// <inheritdoc />
     public override Task<ChooseFolderResponse> ChooseFolder(ChooseFolderRequest request, ServerCallContext context) => Task.FromResult(Setup().ChooseFolder(request));
 
     /// <inheritdoc />
@@ -481,6 +489,18 @@ public sealed class AgentGrpcService(AgentSupervisor supervisor) : AgentService.
         ArgumentNullException.ThrowIfNull(context);
         await Security().ChangePasswordAsync(request.CurrentPassword, request.NewPassword, supervisor.Onboarding?.Kdf, context.CancellationToken).ConfigureAwait(false);
         return new ChangePasswordResponse();
+    }
+
+    /// <inheritdoc />
+    public override async Task<DeleteAccountResponse> DeleteAccount(DeleteAccountRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var deletesAt = await Security().DeleteAccountAsync(request.CurrentPassword, request.Code, context.CancellationToken).ConfigureAwait(false);
+
+        // The server has signed every device out; this one stops syncing and forgets the session. Its files stay.
+        await Setup().SignOutAsync(context.CancellationToken).ConfigureAwait(false);
+        return new DeleteAccountResponse { DeletesUnixSeconds = deletesAt.ToUnixTimeSeconds() };
     }
 
     /// <inheritdoc />

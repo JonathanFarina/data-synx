@@ -1,3 +1,4 @@
+using DataSynx.Mail;
 using DataSynx.Secrets;
 using DataSynx.Storage.Registry;
 using Microsoft.Extensions.Configuration;
@@ -59,14 +60,15 @@ public sealed class MaintenanceOptions
 }
 
 /// <summary>What one maintenance pass did.</summary>
-public sealed record MaintenancePass(int Chunks, int PacksRetired, int Compactions, int PacksForgotten, int PlannedPacks, int Sessions, int IdempotencyKeys, int ManifestPages, int ObjectsDeleted, int DeleteFailures, int Scrubbed = 0, int ScrubProblems = 0, int Exports = 0);
+public sealed record MaintenancePass(int Chunks, int PacksRetired, int Compactions, int PacksForgotten, int PlannedPacks, int Sessions, int IdempotencyKeys, int ManifestPages, int ObjectsDeleted, int DeleteFailures, int Scrubbed = 0, int ScrubProblems = 0, int Exports = 0,
+    int AccountsReminded = 0, int AccountsPurged = 0, int AccountsConfirmedGone = 0);
 
 /// <summary>
 /// Runs in the Workers host (F-4.7): garbage collection, compaction and the upload janitor, then deletes the objects
 /// those steps queued, then scrubs a batch of stored packs (F-4.9) and writes due disaster-recovery exports (F-4.10).
 /// Every step is safe on several workers at once.
 /// </summary>
-public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenanceStores stores, ServerSecretProtector protector, MaintenanceOptions options, TimeProvider time, ILogger<MaintenanceService> logger) : BackgroundService
+public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenanceStores stores, ServerSecretProtector protector, MaintenanceOptions options, AccountDeletionEmails deletionEmails, TimeProvider time, ILogger<MaintenanceService> logger) : BackgroundService
 {
     /// <summary>One full pass.</summary>
     public async Task<MaintenancePass> RunOnceAsync(CancellationToken cancellationToken)
@@ -84,6 +86,16 @@ public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenance
             while (n >= batch);
             return total;
         }
+
+        // Deleted accounts first (F-3.9): what a purge queues is deleted by this same pass's object step.
+        var reminded = await Repeat(() => AccountPurger.RemindAsync(db, deletionEmails, time.GetUtcNow(), batch, cancellationToken)).ConfigureAwait(false);
+        var purged = 0;
+        while (purged < batch && await AccountPurger.PurgeNextAsync(db, time.GetUtcNow(), cancellationToken).ConfigureAwait(false) is not null)
+        {
+            purged++;
+        }
+
+        await Repeat(() => AccountPurger.TrashEndedMountsAsync(db, time, batch, cancellationToken)).ConfigureAwait(false);
 
         var chunks = await Repeat(() => StorageCollector.CollectChunksAsync(db, time.GetUtcNow(), batch, cancellationToken)).ConfigureAwait(false);
         var retired = await Repeat(() => StorageCollector.RetireEmptyPacksAsync(db, time.GetUtcNow(), batch, cancellationToken)).ConfigureAwait(false);
@@ -132,14 +144,15 @@ public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenance
             }
         }
 
+        var gone = await AccountPurger.VerifyAsync(db, stores, deletionEmails, time.GetUtcNow(), batch, logger, cancellationToken).ConfigureAwait(false);
         var scrub = options.ScrubBatchSize > 0
             ? await PackScrubber.ScrubAsync(db, stores, time.GetUtcNow(), options.ScrubBatchSize, options.ScrubChecksumInterval, logger, cancellationToken).ConfigureAwait(false)
             : new ScrubResult(0, 0, 0, 0);
         var exports = options.ExportBatchSize > 0
             ? await ExportScheduler.ExportDueAsync(db, protector, stores, options, time.GetUtcNow(), logger, cancellationToken).ConfigureAwait(false)
             : 0;
-        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures, scrub.Checked, scrub.Problems, exports);
-        if (pass with { Scrubbed = 0, Exports = 0 } != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures, scrub.Checked, scrub.Problems, exports, reminded, purged, gone);
+        if (pass with { Scrubbed = 0, Exports = 0, AccountsReminded = 0, AccountsPurged = 0, AccountsConfirmedGone = 0 } != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         {
             LogPass(logger, chunks, compactions, forgotten, planned, pages, deleted, failures);
         }
@@ -193,6 +206,8 @@ public static class MaintenanceServiceCollectionExtensions
             return o;
         });
         services.TryAddSingleton<IMaintenanceStores>(sp => new RegistryMaintenanceStores(sp.GetRequiredService<StoreRegistry>()));
+        // The account deletion emails' links and footer name the server (App:PublicBaseUrl, as the API's).
+        services.TryAddSingleton(sp => new AccountDeletionEmails(Uri.TryCreate(sp.GetRequiredService<IConfiguration>()["App:PublicBaseUrl"], UriKind.Absolute, out var u) ? u : null));
         services.AddSingleton<MaintenanceService>();
         services.AddHostedService(sp => sp.GetRequiredService<MaintenanceService>());
         return services;

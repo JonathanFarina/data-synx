@@ -73,6 +73,8 @@ public sealed class SecurityActions(
         Account.SecurityEventType.AccountSuspended => "The account was suspended",
         Account.SecurityEventType.AccountUnsuspended => "The account was reinstated",
         Account.SecurityEventType.RecoveryKeyReplaced => "Recovery key replaced",
+        Account.SecurityEventType.AccountDeletionRequested => "Asked to delete the account",
+        Account.SecurityEventType.AccountKept => "Kept the account (the deletion was cancelled)",
         _ => "Security event",
     };
 
@@ -126,6 +128,26 @@ public sealed class SecurityActions(
             ExpectedKeyMaterialVersion = version,
         }, auth(), cancellationToken: cancellationToken).ResponseAsync).ConfigureAwait(false);
         Save(session with { KeyMaterial = change.Material });
+    }
+
+    /// <summary>
+    /// Asks to delete the account (F-3.9), with the password and, with two-step verification on, a code. Every device is
+    /// signed out (this one too); the account is deleted at the returned time unless someone signs in and keeps it.
+    /// </summary>
+    public async Task<DateTimeOffset> DeleteAccountAsync(string currentPassword, string? code, CancellationToken cancellationToken)
+    {
+        var session = Session();
+        using var current = Current(session, currentPassword);
+        try
+        {
+            var response = await accounts.DeleteAccountAsync(new Account.DeleteAccountRequest { AuthKey = ByteString.CopyFrom(current.AuthKey.Span), TotpCode = code?.Trim() ?? string.Empty },
+                auth(), cancellationToken: cancellationToken).ConfigureAwait(false);
+            return DateTimeOffset.FromUnixTimeSeconds(response.DataDeletedByUnixSeconds);
+        }
+        catch (RpcException e) when (e.StatusCode is StatusCode.PermissionDenied or StatusCode.FailedPrecondition)
+        {
+            throw new RpcException(new Status(e.StatusCode, e.Status.Detail)); // the server's words: wrong password, wrong or missing code
+        }
     }
 
     /// <summary>Makes a new recovery key (the old one stops working); returns it, for the user to write down.</summary>

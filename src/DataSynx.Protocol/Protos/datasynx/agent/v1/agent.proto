@@ -48,6 +48,7 @@ service AgentService {
   rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
   rpc SignIn(SignInRequest) returns (SignInResponse);
   rpc CompleteSignIn(CompleteSignInRequest) returns (SignInResponse);
+  rpc KeepAccount(KeepAccountRequest) returns (SignInResponse);   // a SignIn to an account waiting to be deleted: keep it, or not (F-3.9)
   rpc ChooseFolder(ChooseFolderRequest) returns (ChooseFolderResponse);
   rpc ListRemoteFolders(ListRemoteFoldersRequest) returns (ListRemoteFoldersResponse);   // for the initial selective sync
   rpc StartSync(StartSyncRequest) returns (StartSyncResponse);                           // after the initial selection
@@ -71,6 +72,7 @@ service AgentService {
   rpc GetSecurity(GetSecurityRequest) returns (SecurityOverview);
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);           // other devices are signed out
   rpc ReplaceRecoveryKey(ReplaceRecoveryKeyRequest) returns (ReplaceRecoveryKeyResponse);   // returns the new key once
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);   // deleted after 7 days; every device signs out now (F-3.9)
   rpc ListDeviceApprovals(ListDeviceApprovalsRequest) returns (ListDeviceApprovalsResponse);   // new devices asking to join
   rpc ApproveDevice(ApproveDeviceRequest) returns (ApproveDeviceResponse);              // after the user compared the phrase
   rpc DenyDevice(DenyDeviceRequest) returns (DenyDeviceResponse);
@@ -253,6 +255,7 @@ message ReceivedShare {
   string safety_number = 10;         // with the granter, to compare out of band
   bool keys_changed = 11;            // the granter's keys differ from the ones this device pinned
   bool verified = 12;                // safety numbers were compared
+  int64 account_deletion_unix_seconds = 13;   // the owner (or granter) is deleting their account: paused until then, when it ends (F-3.9)
 }
 
 message ListSharesResponse {
@@ -425,6 +428,7 @@ message Setup {
   string approval_phrase = 10;       // the phrase to compare on the approving device
   string approval_error = 11;        // why the last request ended without a session (denied, expired)
   string agent_version = 12;         // the agent's version (F-8.13: an app updated in place restarts an older agent)
+  int64 keep_account_pending_unix_seconds = 13;   // a SignIn found the account waiting to be deleted then: KeepAccount (F-3.9)
 }
 
 message ShutdownRequest {}
@@ -472,6 +476,12 @@ message SignInResponse {
   bool signed_in = 1;
   bool mfa_required = 2;     // then CompleteSignIn with a code
   string account_email = 3;
+  // The account is waiting to be deleted then (F-3.9): not signed in yet; KeepAccount keeps it (and signs in), or not.
+  int64 deletion_scheduled_unix_seconds = 4;
+}
+
+message KeepAccountRequest {
+  bool keep = 1;             // true: cancel the deletion and finish signing in; false: leave it to be deleted (not signed in)
 }
 
 message CompleteSignInRequest {
@@ -672,6 +682,15 @@ message ChangePasswordRequest {
 }
 
 message ChangePasswordResponse {}
+
+message DeleteAccountRequest {
+  string current_password = 1;
+  string code = 2;           // an authenticator or backup code, if two-step verification is on
+}
+
+message DeleteAccountResponse {
+  int64 deletes_unix_seconds = 1;   // when the account is deleted; until then signing in can keep it
+}
 
 message ReplaceRecoveryKeyRequest {
   string current_password = 1;

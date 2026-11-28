@@ -1,5 +1,6 @@
 using DataSynx.Core.Accounts;
 using DataSynx.Core.Crypto;
+using DataSynx.Mail;
 using DataSynx.Secrets;
 using Npgsql;
 
@@ -54,6 +55,9 @@ public enum SessionRevokeReason : short
 
     /// <summary>Signed out because an administrator suspended the account.</summary>
     AccountSuspended = 7,
+
+    /// <summary>Signed out because the account asked to be deleted (F-3.9).</summary>
+    AccountDeletionRequested = 8,
 }
 
 /// <summary>A device as presented at login (raw bytes as received).</summary>
@@ -72,9 +76,14 @@ public sealed record AccountKeyMaterialRecord(
 /// A login: either complete (session and keys), or — when the account has two-factor sign-in on — a challenge to
 /// complete with <see cref="SignIn.CompleteMfaAsync"/> (no session, no keys yet).
 /// </summary>
+/// <remarks>
+/// For an account waiting to be deleted (F-3.9), a sign-in whose password (and second factor) are right yields neither
+/// session nor keys: <see cref="DeletionScheduledAt"/> and a <see cref="KeepToken"/> for <see cref="SignIn.KeepAccountAsync"/>.
+/// </remarks>
 public sealed record LoginResult(
     SessionTokens? Session, AccountKeyMaterialRecord? Keys, bool EmailVerified, bool NewDevice, Guid DeviceId,
-    string? MfaChallenge = null, DateTimeOffset? MfaChallengeExpiresAt = null, int? BackupCodesRemaining = null);
+    string? MfaChallenge = null, DateTimeOffset? MfaChallengeExpiresAt = null, int? BackupCodesRemaining = null,
+    DateTimeOffset? DeletionScheduledAt = null, string? KeepToken = null);
 
 /// <summary>The signed-in account.</summary>
 public sealed record AccountSummary(Guid AccountId, string Email, bool EmailVerified, int KeyMaterialVersion);
@@ -83,8 +92,11 @@ public sealed record AccountSummary(Guid AccountId, string Email, bool EmailVeri
 /// Sign-in (F-3.3): PreLogin, split-key login with device registration, device-bound rotating refresh tokens with
 /// reuse detection, sign-out, and the per-request session check behind access tokens.
 /// </summary>
-public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, AccessTokens tokens, Mfa mfa, AuditLog audit, LoginLockout lockout, AuthOptions options, TimeProvider time)
+public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretStore secrets, AccessTokens tokens, Mfa mfa, AuditLog audit, LoginLockout lockout, AuthOptions options, AccountDeletionEmails deletionEmails, TimeProvider time)
 {
+    /// <summary>Tokens for keeping an account that's waiting to be deleted start with this (F-3.9).</summary>
+    public const string KeepTokenPrefix = "dsx_keep_";
+
     /// <summary>Refresh tokens start with this, so secret scanners and people can recognise them.</summary>
     public const string RefreshTokenPrefix = "dsx_rt_";
 
@@ -286,6 +298,61 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
     }
 
     /// <summary>
+    /// Keeps an account that's waiting to be deleted (F-3.9), with the token its sign-in returned: cancels the deletion
+    /// (its shares and links work again; the account and the people it shares with are emailed) and finishes the
+    /// sign-in for the device that signed in.
+    /// </summary>
+    /// <exception cref="SignInRejectedException">The token is unknown, used or expired: sign in again.</exception>
+    public async Task<LoginResult> KeepAccountAsync(string? token, CancellationToken cancellationToken)
+    {
+        if (token is null || !token.StartsWith(KeepTokenPrefix, StringComparison.Ordinal) ||
+            !Base64Url.TryDecode(token[KeepTokenPrefix.Length..], out var raw) || raw.Length != 32)
+        {
+            throw ChallengeOver();
+        }
+
+        await using var connection = await db.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        var hash = HashToken(token);
+        Guid accountId, deviceId;
+        DeviceInput device;
+        int? backupCodes;
+        await using (var find = new NpgsqlCommand("""
+            SELECT t.account_id, t.device_id, t.device_enc_name, t.device_platform, t.device_x25519_pub, t.device_ed25519_pub, t.backup_codes_remaining
+            FROM account_keep_tokens t JOIN accounts a ON a.id = t.account_id
+            WHERE t.token_hash = @h AND t.used_at IS NULL AND t.expires_at > @now
+            FOR UPDATE OF t, a
+            """, connection, tx))
+        {
+            find.Parameters.AddWithValue("h", hash);
+            find.Parameters.AddWithValue("now", now);
+            await using var r = await find.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw ChallengeOver();
+            }
+
+            accountId = r.GetGuid(0);
+            deviceId = r.GetGuid(1);
+            var idBytes = new byte[16];
+            _ = deviceId.TryWriteBytes(idBytes, bigEndian: true, out _);
+            device = new DeviceInput(idBytes, (byte[])r[2], r.GetInt16(3), (byte[])r[4], (byte[])r[5], 0, []);
+            backupCodes = r.IsDBNull(6) ? null : r.GetInt16(6);
+        }
+
+        await Exec(connection, tx, "UPDATE account_keep_tokens SET used_at = @now WHERE token_hash = @h", cancellationToken, ("now", now), ("h", hash)).ConfigureAwait(false);
+        await AccountDeletion.CancelAsync(connection, tx, accountId, deletionEmails, audit, now, cancellationToken).ConfigureAwait(false);
+        var account = await ReadAccountAsync(connection, tx, "id = @k", accountId, cancellationToken).ConfigureAwait(false);
+        if (account is null || account.Suspended)
+        {
+            throw ChallengeOver();
+        }
+
+        return await FinishLoginAsync(connection, tx, account, deviceId, device, now, backupCodes, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Rotates a refresh token. The device's signature is checked before anything else, so someone holding a stolen
     /// token but not the device key can neither use it nor (by tripping reuse detection) sign the user out.
     /// </summary>
@@ -309,7 +376,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         bool dead;
         await using (var find = new NpgsqlCommand("""
             SELECT s.id, s.account_id, s.device_id, s.family_id, s.expires_at, s.replaced_at, s.replaced_by,
-                   s.revoked_at IS NOT NULL OR d.revoked_at IS NOT NULL OR a.suspended_at IS NOT NULL, d.ed25519_pub
+                   s.revoked_at IS NOT NULL OR d.revoked_at IS NOT NULL OR a.suspended_at IS NOT NULL OR a.deletion_requested_at IS NOT NULL, d.ed25519_pub
             FROM sessions s JOIN devices d ON d.id = s.device_id JOIN accounts a ON a.id = s.account_id
             WHERE s.refresh_hash = @h
             FOR UPDATE OF s
@@ -389,7 +456,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
 
     /// <summary>
     /// Whether the session behind an access token is still live: not signed out or revoked, device not revoked, account
-    /// not suspended. Checked on every authenticated call, so sign-out and revocation take effect immediately.
+    /// not suspended or waiting to be deleted. Checked on every authenticated call, so sign-out and revocation take effect immediately.
     /// </summary>
     public async Task<bool> IsSessionActiveAsync(AccessTokenClaims claims, CancellationToken cancellationToken)
     {
@@ -398,7 +465,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
             SELECT EXISTS (
               SELECT 1 FROM sessions s JOIN devices d ON d.id = s.device_id JOIN accounts a ON a.id = s.account_id
               WHERE s.family_id = @f AND s.account_id = @a AND s.device_id = @d AND s.revoked_at IS NULL AND s.expires_at > @now
-                AND d.revoked_at IS NULL AND a.suspended_at IS NULL)
+                AND d.revoked_at IS NULL AND a.suspended_at IS NULL AND a.deletion_requested_at IS NULL)
             """);
         cmd.Parameters.AddWithValue("f", claims.SessionFamilyId);
         cmd.Parameters.AddWithValue("a", claims.AccountId);
@@ -425,7 +492,7 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
     internal async Task<LoginResult> StartApprovedSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid accountId, Guid deviceId, CancellationToken ct)
     {
         var account = await ReadAccountAsync(c, tx, "id = @k", accountId, ct).ConfigureAwait(false);
-        if (account is null || account.Suspended)
+        if (account is null || account.Suspended || account.DeletionRequestedAt is not null)
         {
             throw SignInAgain();
         }
@@ -463,14 +530,14 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
 
     private static byte[] HashToken(string token) => Sha256.Hash(System.Text.Encoding.UTF8.GetBytes(token)).AsSpan().ToArray();
 
-    private sealed record AccountRow(AccountKeyMaterialRecord Keys, byte[] Verifier, bool Suspended, bool EmailVerified, string Email);
+    private sealed record AccountRow(AccountKeyMaterialRecord Keys, byte[] Verifier, bool Suspended, bool EmailVerified, string Email, DateTimeOffset? DeletionRequestedAt);
 
     private static async Task<AccountRow?> ReadAccountAsync(NpgsqlConnection c, NpgsqlTransaction tx, string where, object key, CancellationToken ct)
     {
         await using var find = new NpgsqlCommand($"""
             SELECT id, auth_verifier, suspended_at IS NOT NULL, email_verified_at IS NOT NULL, kdf_memory_kib, kdf_iterations, kdf_salt,
                    wrapped_amk_password, identity_x25519_pub, identity_ed25519_pub, wrapped_identity_x25519, wrapped_identity_ed25519,
-                   root_folder_id, root_folder_generation, wrapped_root_folder_key, key_material_version, email_normalized
+                   root_folder_id, root_folder_generation, wrapped_root_folder_key, key_material_version, email_normalized, deletion_requested_at
             FROM accounts WHERE {where}
             """, c, tx);
         find.Parameters.AddWithValue("k", key);
@@ -483,12 +550,30 @@ public sealed class SignIn(NpgsqlDataSource db, AuthPepper pepper, ServerSecretS
         var keys = new AccountKeyMaterialRecord(
             r.GetGuid(0), r.GetInt32(4), r.GetInt32(5), (byte[])r[6], (byte[])r[7], (byte[])r[8], (byte[])r[9], (byte[])r[10], (byte[])r[11],
             r.GetGuid(12), r.GetInt16(13), (byte[])r[14], r.GetInt32(15));
-        return new AccountRow(keys, (byte[])r[1], r.GetBoolean(2), r.GetBoolean(3), r.GetString(16));
+        return new AccountRow(keys, (byte[])r[1], r.GetBoolean(2), r.GetBoolean(3), r.GetString(16), r.IsDBNull(17) ? null : r.GetFieldValue<DateTimeOffset>(17));
     }
 
     private async Task<LoginResult> FinishLoginAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccountRow account, Guid deviceId, DeviceInput device, DateTimeOffset now, int? backupCodesRemaining, CancellationToken ct)
     {
         var accountId = account.Keys.AccountId;
+        if (account.DeletionRequestedAt is { } requested)
+        {
+            // Waiting to be deleted (F-3.9): the password (and second factor) were right, so say when, and hand out a
+            // token to keep the account with; no device is stored, no session starts and no keys leave yet.
+            await CheckDeviceAsync(c, tx, accountId, deviceId, device, ct).ConfigureAwait(false);
+            var keep = KeepTokenPrefix + Base64Url.Encode(SecureRandom.GetBytes(32));
+            await Exec(c, tx, """
+                INSERT INTO account_keep_tokens (token_hash, account_id, device_id, device_enc_name, device_platform, device_x25519_pub, device_ed25519_pub, backup_codes_remaining, created_at, expires_at)
+                VALUES (@h, @a, @d, @n, @p, @x, @e, @b, @now, @exp)
+                """, ct,
+                ("h", HashToken(keep)), ("a", accountId), ("d", deviceId), ("n", device.EncName), ("p", (short)device.Platform),
+                ("x", device.X25519Public), ("e", device.Ed25519Public), ("b", backupCodesRemaining is { } b ? (object)(short)b : DBNull.Value),
+                ("now", now), ("exp", now + Data.AccountDeletionPolicy.KeepTokenLifetime)).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            await lockout.ResetAsync(account.Email, ct).ConfigureAwait(false);
+            return new LoginResult(null, null, account.EmailVerified, false, deviceId, DeletionScheduledAt: Data.AccountDeletionPolicy.DeletesAt(requested), KeepToken: keep);
+        }
+
         var newDevice = await AttachDeviceAsync(c, tx, accountId, deviceId, device, now, ct).ConfigureAwait(false);
         var family = Guid.CreateVersion7();
         var (refresh, refreshExpires) = await InsertSessionAsync(c, tx, accountId, deviceId, family, now, ct).ConfigureAwait(false);

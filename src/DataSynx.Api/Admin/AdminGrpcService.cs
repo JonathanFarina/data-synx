@@ -1,5 +1,6 @@
 using System.Globalization;
 using DataSynx.Api.Accounts;
+using DataSynx.Data;
 using DataSynx.Data.Admin;
 using DataSynx.Data.Usage;
 using DataSynx.Protocol.Admin.V1;
@@ -17,7 +18,7 @@ namespace DataSynx.Api.Admin;
 /// of user data included; calls refused for lack of role are recorded by <see cref="AdminDenialAuditor"/>.
 /// Admins see account metadata and byte counts only: never content, names or keys.
 /// </summary>
-public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminAudit audit, AdminOptions options, FeatureFlags flags, UsageMeter meter, AuditLog userAudit, StoreAdministration stores, TimeProvider time) : AdminService.AdminServiceBase
+public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminAudit audit, AdminOptions options, FeatureFlags flags, UsageMeter meter, AuditLog userAudit, StoreAdministration stores, DataSynx.Mail.AccountDeletionEmails deletionEmails, TimeProvider time) : AdminService.AdminServiceBase
 {
     private static readonly Empty Done = new();
 
@@ -93,7 +94,7 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
         }
 
         await using var cmd = db.CreateCommand($"""
-            SELECT id, email_normalized, email_verified_at IS NOT NULL, suspended_at IS NOT NULL, tier_id, created_at FROM accounts
+            SELECT id, email_normalized, email_verified_at IS NOT NULL, suspended_at IS NOT NULL, tier_id, created_at, deletion_requested_at FROM accounts
             WHERE {(byId ? "id = @id" : "email_normalized LIKE @prefix ESCAPE '\\'")}
               AND (@ae::text IS NULL OR (email_normalized, id) > (@ae, @ai))
             ORDER BY email_normalized, id LIMIT @n
@@ -108,7 +109,11 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
         {
             while (await r.ReadAsync(context.CancellationToken).ConfigureAwait(false))
             {
-                users.Add(new UserSummary { AccountId = Id(r.GetGuid(0)), Email = r.GetString(1), EmailVerified = r.GetBoolean(2), Suspended = r.GetBoolean(3), TierId = r.GetString(4), CreatedUnixSeconds = r.GetFieldValue<DateTimeOffset>(5).ToUnixTimeSeconds() });
+                users.Add(new UserSummary
+                {
+                    AccountId = Id(r.GetGuid(0)), Email = r.GetString(1), EmailVerified = r.GetBoolean(2), Suspended = r.GetBoolean(3), TierId = r.GetString(4), CreatedUnixSeconds = r.GetFieldValue<DateTimeOffset>(5).ToUnixTimeSeconds(),
+                    DeletionUnixSeconds = r.IsDBNull(6) ? 0 : AccountDeletionPolicy.DeletesAt(r.GetFieldValue<DateTimeOffset>(6)).ToUnixTimeSeconds(),
+                });
             }
         }
 
@@ -136,7 +141,10 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
             SELECT a.email_normalized, a.email_verified_at IS NOT NULL, a.suspended_at, a.tier_id, a.created_at, a.quota_bytes_override,
                    (SELECT count(*) FROM devices d WHERE d.account_id = a.id AND d.revoked_at IS NULL),
                    EXISTS (SELECT 1 FROM mfa_totp m WHERE m.account_id = a.id AND m.confirmed_at IS NOT NULL),
-                   (SELECT max(d.last_seen_at) FROM devices d WHERE d.account_id = a.id)
+                   (SELECT max(d.last_seen_at) FROM devices d WHERE d.account_id = a.id),
+                   a.deletion_requested_at,
+                   (SELECT count(*) FROM shares s WHERE (s.owner_account_id = a.id OR s.granter_account_id = a.id) AND s.status IN (1, 2, 3)),
+                   (SELECT count(*) FROM links l WHERE l.created_by = a.id AND l.revoked_at IS NULL AND l.taken_down_at IS NULL)
             FROM accounts a WHERE a.id = @a
             """);
         cmd.Parameters.AddWithValue("a", accountId);
@@ -149,7 +157,11 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
             await r.ReadAsync(context.CancellationToken).ConfigureAwait(false);
             details = new UserDetails
             {
-                Summary = new UserSummary { AccountId = Id(accountId), Email = r.GetString(0), EmailVerified = r.GetBoolean(1), Suspended = !r.IsDBNull(2), TierId = r.GetString(3), CreatedUnixSeconds = r.GetFieldValue<DateTimeOffset>(4).ToUnixTimeSeconds() },
+                Summary = new UserSummary
+                {
+                    AccountId = Id(accountId), Email = r.GetString(0), EmailVerified = r.GetBoolean(1), Suspended = !r.IsDBNull(2), TierId = r.GetString(3), CreatedUnixSeconds = r.GetFieldValue<DateTimeOffset>(4).ToUnixTimeSeconds(),
+                    DeletionUnixSeconds = r.IsDBNull(9) ? 0 : AccountDeletionPolicy.DeletesAt(r.GetFieldValue<DateTimeOffset>(9)).ToUnixTimeSeconds(),
+                },
                 QuotaBasis = (uint)status.Tier.QuotaBasis,
                 LogicalBytes = (ulong)status.LogicalBytes,
                 PhysicalBytes = (ulong)status.PhysicalBytes,
@@ -157,6 +169,9 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
                 MfaEnabled = r.GetBoolean(7),
                 SuspendedUnixSeconds = r.IsDBNull(2) ? 0 : r.GetFieldValue<DateTimeOffset>(2).ToUnixTimeSeconds(),
                 LastSeenUnixSeconds = r.IsDBNull(8) ? 0 : r.GetFieldValue<DateTimeOffset>(8).ToUnixTimeSeconds(),
+                DeletionRequestedUnixSeconds = r.IsDBNull(9) ? 0 : r.GetFieldValue<DateTimeOffset>(9).ToUnixTimeSeconds(),
+                SharesPaused = r.IsDBNull(9) ? 0 : (uint)r.GetInt64(10),
+                LinksPaused = r.IsDBNull(9) ? 0 : (uint)r.GetInt64(11),
             };
             if (!r.IsDBNull(5))
             {
@@ -402,6 +417,35 @@ public sealed class AdminGrpcService(NpgsqlDataSource db, AdminAuth auth, AdminA
 
         await tx.CommitAsync(context.CancellationToken).ConfigureAwait(false);
         await Audit(context, "users.unsuspend", Target("account", accountId)).ConfigureAwait(false);
+        return Done;
+    }
+
+    /// <inheritdoc />
+    [Authorize(Policy = AdminPolicies.Support)]
+    public override async Task<Empty> CancelUserDeletion(CancelUserDeletionRequest request, ServerCallContext context)
+    {
+        // Only at the user's request (F-3.9): a user who can't sign in to keep their account asks support. Starting a
+        // deletion is never an admin action.
+        ArgumentNullException.ThrowIfNull(request);
+        var accountId = await AccountAsync(context, "users.cancel_deletion", request.AccountId).ConfigureAwait(false);
+        var reason = request.Reason.Trim();
+        if (reason.Length is < 1 or > 200)
+        {
+            await Audit(context, "users.cancel_deletion", Target("account", accountId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw Invalid("Give a reason (1–200 characters).");
+        }
+
+        await using var c = await db.OpenConnectionAsync(context.CancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(context.CancellationToken).ConfigureAwait(false);
+        if (!await AccountDeletion.CancelAsync(c, tx, accountId, deletionEmails, userAudit, time.GetUtcNow(), context.CancellationToken).ConfigureAwait(false))
+        {
+            await tx.RollbackAsync(context.CancellationToken).ConfigureAwait(false);
+            await Audit(context, "users.cancel_deletion", Target("account", accountId), AdminAudit.Outcome.Failed).ConfigureAwait(false);
+            throw new RpcException(new Status(StatusCode.FailedPrecondition, "This account isn't waiting to be deleted."));
+        }
+
+        await tx.CommitAsync(context.CancellationToken).ConfigureAwait(false);
+        await Audit(context, "users.cancel_deletion", Target("account", accountId), details: new { reason }).ConfigureAwait(false);
         return Done;
     }
 

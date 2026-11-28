@@ -29,8 +29,31 @@ public sealed class ShareActions(AccountKeys account, IShareDirectory directory,
         foreach (var s in (await directory.ReceivedAsync(cancellationToken).ConfigureAwait(false)).OrderByDescending(s => s.CreatedUnixSeconds))
         {
             var granter = new Guid(s.GranterAccountId.Span, bigEndian: true);
-            var check = mounts.Pins.Check(await directory.IdentityAsync(granter, cancellationToken).ConfigureAwait(false));
             var folder = s.Grant is { } g && TryDecode(g.Grant.Span) is { } grant ? grant.NodeIsFolder : true;
+            if (s.AccountDeletionUnixSeconds > 0)
+            {
+                // Paused: the owner (or granter) is deleting their account, and the key directory no longer offers it
+                // (F-3.9). Listed from what this device pinned, with when it ends.
+                var pin = mounts.Pins.Get(granter);
+                response.Shares.Add(new AgentV1.ReceivedShare
+                {
+                    ShareId = s.ShareId,
+                    OwnerEmail = s.OwnerEmail,
+                    GranterEmail = pin?.Email ?? s.OwnerEmail,
+                    CanEdit = s.Role == SharingV1.ShareRole.Editor,
+                    CanReshare = s.CanReshare,
+                    Status = s.Status == SharingV1.ShareStatus.Pending ? AgentV1.ReceivedShareStatus.Pending : s.Status == SharingV1.ShareStatus.Active ? AgentV1.ReceivedShareStatus.Active : AgentV1.ReceivedShareStatus.Ended,
+                    Folder = folder,
+                    ExpiresUnixSeconds = s.ExpiresUnixSeconds,
+                    MountPath = places.TryGetValue(new Guid(s.ShareId.Span, bigEndian: true), out var paused) ? paused.LocalPath : string.Empty,
+                    SafetyNumber = pin is null ? string.Empty : IdentityPins.SafetyNumberWith(account.AccountId, own, pin),
+                    Verified = pin?.Verified ?? false,
+                    AccountDeletionUnixSeconds = s.AccountDeletionUnixSeconds,
+                });
+                continue;
+            }
+
+            var check = mounts.Pins.Check(await directory.IdentityAsync(granter, cancellationToken).ConfigureAwait(false));
             response.Shares.Add(new AgentV1.ReceivedShare
             {
                 ShareId = s.ShareId,

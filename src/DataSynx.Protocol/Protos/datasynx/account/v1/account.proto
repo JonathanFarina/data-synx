@@ -68,9 +68,15 @@ service AccountService {
   // recovery events, with the device and a network prefix (IPv4 /24, IPv6 /48; never a full address) (F-3.7).
   rpc ListSecurityEvents(ListSecurityEventsRequest) returns (ListSecurityEventsResponse);
 
-  // Deletes the account (requires an access token, the AuthKey and, with two-factor on, a current code): every session
-  // ends at once, shares the account granted are revoked, and its data is queued for deletion (F-3.9, encryption.md §5).
+  // Asks to delete the account (requires an access token, the AuthKey and, with two-factor on, a current authenticator
+  // or backup code) (F-3.9, D-69). Every session ends at once and the account's shares and links are paused; it's
+  // deleted after a grace period (7 days): shares ended, records deleted, stored data removed from every store. Until
+  // then, signing in returns deletion_scheduled_unix_seconds and a keep_account_token instead of a session.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+
+  // Keeps an account that's waiting to be deleted, with the token a sign-in returned: the deletion is cancelled, its
+  // shares and links work again, and the sign-in finishes with a session for that device.
+  rpc KeepAccount(KeepAccountRequest) returns (LoginResponse);
 }
 
 message KdfParameters {
@@ -176,6 +182,10 @@ message LoginResponse {
   string mfa_challenge = 6;
   int64 mfa_challenge_expires_unix_seconds = 7;
   optional uint32 backup_codes_remaining = 8;  // set after CompleteMfa
+  // The account is waiting to be deleted (F-3.9): password (and second factor) right, but no session or keys. Show when
+  // it will be deleted; KeepAccount with the token cancels the deletion and finishes signing in.
+  int64 deletion_scheduled_unix_seconds = 9;
+  string keep_account_token = 10;                // single use, minutes long
 }
 
 message RefreshRequest {
@@ -324,6 +334,8 @@ enum SecurityEventType {
   SECURITY_EVENT_TYPE_ACCOUNT_SUSPENDED = 19;
   SECURITY_EVENT_TYPE_ACCOUNT_UNSUSPENDED = 20;
   SECURITY_EVENT_TYPE_RECOVERY_KEY_REPLACED = 21;
+  SECURITY_EVENT_TYPE_ACCOUNT_DELETION_REQUESTED = 22;   // F-3.9
+  SECURITY_EVENT_TYPE_ACCOUNT_KEPT = 23;                 // the deletion was cancelled
 }
 
 message SecurityEvent {
@@ -349,5 +361,9 @@ message DeleteAccountRequest {
 }
 
 message DeleteAccountResponse {
-  int64 data_deleted_by_unix_seconds = 1;   // when stored data will be gone from every store
+  int64 data_deleted_by_unix_seconds = 1;   // when the account is deleted (the end of the grace period)
+}
+
+message KeepAccountRequest {
+  string keep_account_token = 1;
 }

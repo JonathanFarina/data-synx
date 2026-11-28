@@ -44,7 +44,7 @@ public static partial class ArchitectureRules
             ["DataSynx.Storage.Gcs"] = Set(Storage, Core),
             ["DataSynx.Storage.FileSystem"] = Set(Storage, Core),
             ["DataSynx.Storage.Registry"] = Set([Core, Data, Secrets, Storage, .. StorageProviders]), // server-only: the admin store registry (F-2.7)
-            ["DataSynx.Maintenance"] = Set(Core, Data, Secrets, Storage, "DataSynx.Storage.Registry"), // server-only: GC, compaction, upload janitor, scrub, DR exports (F-4.7–F-4.10)
+            ["DataSynx.Maintenance"] = Set(Core, Data, Mail, Secrets, Storage, "DataSynx.Storage.Registry"), // server-only: GC, compaction, upload janitor, scrub, DR exports (F-4.7–F-4.10)
             // Client side
             [Sync] = Set(Core, Keys, Protocol),
             [Transfer] = Set(Core, Keys, Protocol),

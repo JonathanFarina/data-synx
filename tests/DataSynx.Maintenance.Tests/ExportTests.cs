@@ -242,7 +242,7 @@ public sealed class ExportTests : IAsyncLifetime
     [Fact]
     public async Task The_maintenance_pass_writes_due_exports()
     {
-        var service = new MaintenanceService(_h.Source, _h, _h.Protector, new MaintenanceOptions { ScrubBatchSize = 0 }, new ManualTime(), NullLogger<MaintenanceService>.Instance);
+        var service = new MaintenanceService(_h.Source, _h, _h.Protector, new MaintenanceOptions { ScrubBatchSize = 0 }, new DataSynx.Mail.AccountDeletionEmails(new Uri("https://datasynx.test")), new ManualTime(), NullLogger<MaintenanceService>.Instance);
         Assert.Equal(1, (await service.RunOnceAsync(Ct)).Exports);
         Assert.Equal(0, (await service.RunOnceAsync(Ct)).Exports);
     }

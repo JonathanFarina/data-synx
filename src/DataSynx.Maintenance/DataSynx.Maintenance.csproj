@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
+    <ProjectReference Include="../DataSynx.Mail/DataSynx.Mail.csproj" />
     <ProjectReference Include="../DataSynx.Secrets/DataSynx.Secrets.csproj" />
     <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
     <ProjectReference Include="../DataSynx.Storage.Registry/DataSynx.Storage.Registry.csproj" />

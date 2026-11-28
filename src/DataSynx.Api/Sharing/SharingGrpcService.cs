@@ -3,6 +3,7 @@ using DataSynx.Api.Accounts;
 using DataSynx.Core.Accounts;
 using DataSynx.Core.Crypto;
 using DataSynx.Core.Formats;
+using DataSynx.Data;
 using DataSynx.Data.Nodes;
 using DataSynx.Mail;
 using DataSynx.Protocol.Sharing.V1;
@@ -303,9 +304,9 @@ public sealed class SharingGrpcService(NpgsqlDataSource db, RateLimiter limits, 
         var caller = AccessTokenAuthenticationHandler.Claims(context).AccountId;
         var shareId = Ids.Parse(request.ShareId, "share_id");
         Guid owner, root;
-        await using (var who = db.CreateCommand("""
+        await using (var who = db.CreateCommand($"""
             SELECT owner_account_id, node_id FROM shares WHERE share_id = @s
-              AND (owner_account_id = @me OR (recipient_account_id = @me AND status = 3 AND (expires_at IS NULL OR expires_at > @now)))
+              AND (owner_account_id = @me OR (recipient_account_id = @me AND status = 3 AND (expires_at IS NULL OR expires_at > @now) AND {ShareScopes.NotPaused}))
             """))
         {
             who.Parameters.AddWithValue("s", shareId);
@@ -372,7 +373,7 @@ public sealed class SharingGrpcService(NpgsqlDataSource db, RateLimiter limits, 
         Guid owner, root;
         GrantRole role;
         DateTimeOffset? until;
-        await using (var cmd = new NpgsqlCommand("SELECT owner_account_id, node_id, role, expires_at FROM shares WHERE share_id = @s AND recipient_account_id = @me AND status = 3 AND can_reshare AND (expires_at IS NULL OR expires_at > @now) FOR SHARE", c, tx))
+        await using (var cmd = new NpgsqlCommand($"SELECT owner_account_id, node_id, role, expires_at FROM shares WHERE share_id = @s AND recipient_account_id = @me AND status = 3 AND can_reshare AND (expires_at IS NULL OR expires_at > @now) AND {ShareScopes.NotPaused} FOR SHARE", c, tx))
         {
             cmd.Parameters.AddWithValue("s", parentId);
             cmd.Parameters.AddWithValue("me", caller);
@@ -616,85 +617,12 @@ public sealed class SharingGrpcService(NpgsqlDataSource db, RateLimiter limits, 
 
     private const string Narrowed = "(c.role > @role OR (CAST(@until AS timestamptz) IS NOT NULL AND (c.expires_at IS NULL OR c.expires_at > @until)))";
 
-    /// <summary>
-    /// Ends a share (if <paramref name="includeSelf"/>) and the live re-shares beneath it: all of them, or only the direct
-    /// re-shares matching <paramref name="childFilter"/> and everything beneath those. Returns the ended shares.
-    /// </summary>
-    private static async Task<List<Guid>> EndCascadeAsync(
+    private static Task<List<Guid>> EndCascadeAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, Guid shareId, bool includeSelf, short status, DateTimeOffset now, CancellationToken ct,
-        string childFilter = AllChildren, GrantRole role = GrantRole.Editor, DateTimeOffset? until = null)
-    {
-        // Re-shares beneath the start; a re-share ends as revoked whatever ended its parent (its recipient didn't decline).
-        await using var cmd = new NpgsqlCommand($"""
-            WITH RECURSIVE tree(share_id, top) AS (
-                SELECT share_id, true FROM shares WHERE share_id = @s AND @self
-                UNION ALL
-                SELECT c.share_id, false FROM shares c WHERE c.via_share_id = @s AND c.status IN (1, 2, 3) AND (@self OR {childFilter})
-                UNION ALL
-                SELECT c.share_id, false FROM shares c JOIN tree t ON c.via_share_id = t.share_id WHERE c.status IN (1, 2, 3) AND c.via_share_id <> @s)
-            UPDATE shares x SET status = CASE WHEN t.top THEN @st ELSE {Revoked} END, mount_node_id = NULL, updated_at = @now
-            FROM (SELECT DISTINCT share_id, top FROM tree) t WHERE x.share_id = t.share_id
-            RETURNING x.share_id
-            """, c, tx);
-        cmd.Parameters.AddWithValue("s", shareId);
-        cmd.Parameters.AddWithValue("self", includeSelf);
-        cmd.Parameters.AddWithValue("st", status);
-        cmd.Parameters.AddWithValue("now", now);
-        cmd.Parameters.AddWithValue("role", (short)role);
-        cmd.Parameters.Add(new NpgsqlParameter<DateTimeOffset?>("until", until) { NpgsqlDbType = NpgsqlDbType.TimestampTz });
-        var ended = new List<Guid>();
-        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        while (await r.ReadAsync(ct).ConfigureAwait(false))
-        {
-            ended.Add(r.GetGuid(0));
-        }
+        string childFilter = AllChildren, GrantRole role = GrantRole.Editor, DateTimeOffset? until = null) =>
+        ShareEnding.EndCascadeAsync(c, tx, shareId, includeSelf, status, now, ct, childFilter, role, until);
 
-        return ended;
-    }
-
-    /// <summary>
-    /// Sends the live mounts of ended shares to their recipients' trash, so the change reaches their devices. A mount is
-    /// only a pointer (access follows the share's status, which has already changed), so this is best effort after the fact.
-    /// </summary>
-    private async Task TrashMountsAsync(List<Guid> shares, CancellationToken ct)
-    {
-        if (shares.Count == 0)
-        {
-            return;
-        }
-
-        var mounts = new List<(Guid Account, Guid Node)>();
-        await using (var cmd = db.CreateCommand("SELECT account_id, node_id FROM nodes WHERE kind = 3 AND mount_share_id = ANY(@s) AND deleted_at IS NULL"))
-        {
-            cmd.Parameters.AddWithValue("s", shares.ToArray());
-            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            while (await r.ReadAsync(ct).ConfigureAwait(false))
-            {
-                mounts.Add((r.GetGuid(0), r.GetGuid(1)));
-            }
-        }
-
-        foreach (var (account, node) in mounts)
-        {
-            for (var attempt = 0; attempt < 5; attempt++)
-            {
-                await using var seq = db.CreateCommand("SELECT seq FROM nodes WHERE account_id = @a AND node_id = @n AND deleted_at IS NULL");
-                seq.Parameters.AddWithValue("a", account);
-                seq.Parameters.AddWithValue("n", node);
-                if (await seq.ExecuteScalarAsync(ct).ConfigureAwait(false) is not long baseSeq)
-                {
-                    break; // already in trash
-                }
-
-                var key = SecureRandom.GetBytes(32);
-                var (outcome, _) = await NamespaceCommitter.CommitAsync(db, account, Guid.Empty, key[..16], key, [new DeleteOp(node, baseSeq)], _ => [], time.GetUtcNow(), ct).ConfigureAwait(false);
-                if (outcome is { Committed: true })
-                {
-                    break;
-                }
-            }
-        }
-    }
+    private Task TrashMountsAsync(List<Guid> shares, CancellationToken ct) => ShareEnding.TrashMountsAsync(db, shares, time, ct);
 
     private sealed record Listed(Share Share, long CreatedTicks);
 
@@ -702,8 +630,9 @@ public sealed class SharingGrpcService(NpgsqlDataSource db, RateLimiter limits, 
     {
         await using var cmd = db.CreateCommand($"""
             SELECT s.share_id, s.node_id, s.owner_account_id, o.email_normalized, s.granter_account_id, coalesce(s.recipient_account_id, r.id), s.recipient_email,
-                   s.role, s.can_reshare, s.status, s.created_at, s.expires_at, s.grant_bytes, s.grant_signature, s.sealed_node_key, s.mount_node_id
-            FROM shares s JOIN accounts o ON o.id = s.owner_account_id
+                   s.role, s.can_reshare, s.status, s.created_at, s.expires_at, s.grant_bytes, s.grant_signature, s.sealed_node_key, s.mount_node_id,
+                   least(o.deletion_requested_at, g.deletion_requested_at)
+            FROM shares s JOIN accounts o ON o.id = s.owner_account_id JOIN accounts g ON g.id = s.granter_account_id
             LEFT JOIN accounts r ON s.recipient_account_id IS NULL AND r.email_normalized = s.recipient_email AND r.email_verified_at IS NOT NULL AND r.deletion_requested_at IS NULL
             WHERE {where}
             """);
@@ -738,6 +667,9 @@ public sealed class SharingGrpcService(NpgsqlDataSource db, RateLimiter limits, 
 
                 // Only the recipient's own tree holds the mount.
                 MountNodeId = recipient == caller ? Ids.Of(rd.IsDBNull(15) ? null : rd.GetGuid(15)) : ByteString.Empty,
+
+                // Paused while the owner (or whoever shared it onward) waits to be deleted (F-3.9); ends then.
+                AccountDeletionUnixSeconds = rd.IsDBNull(16) ? 0 : AccountDeletionPolicy.DeletesAt(rd.GetFieldValue<DateTimeOffset>(16)).ToUnixTimeSeconds(),
             };
             if (!rd.IsDBNull(12))
             {

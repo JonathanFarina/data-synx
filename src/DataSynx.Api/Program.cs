@@ -83,6 +83,8 @@ builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AuthOptions>>
 builder.Services.AddSingleton<TokenSigningKeys>();
 builder.Services.AddSingleton<AccessTokens>();
 builder.Services.AddSingleton<Mfa>();
+builder.Services.AddSingleton(sp => new DataSynx.Mail.AccountDeletionEmails(sp.GetRequiredService<IOptions<AppOptions>>().Value.PublicBaseUrl));
+builder.Services.AddSingleton<AccountDeletion>();
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<AccountKeyChanges>();
 builder.Services.AddSingleton<DeviceManagement>();

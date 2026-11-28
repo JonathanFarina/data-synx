@@ -23,7 +23,15 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
     private string[]? _recoveryWords;
     private PendingSignIn? _pending;
 
-    private sealed record PendingSignIn(TaskCompletionSource<SecondFactor> Factor, Task<SignInResponse> Done, CancellationTokenSource Abandon);
+    /// <summary>
+    /// A sign-in waiting for the user: for a second factor (<see cref="KeepAsked"/> not yet set), or — the account waiting
+    /// to be deleted (F-3.9) — for whether to keep it.
+    /// </summary>
+    private sealed record PendingSignIn(
+        TaskCompletionSource<SecondFactor> Factor, TaskCompletionSource<bool> Keep, TaskCompletionSource<DateTimeOffset> KeepAsked, Task<SignInResponse> Done, CancellationTokenSource Abandon)
+    {
+        public bool WaitingForKeep => KeepAsked.Task.IsCompletedSuccessfully && !Keep.Task.IsCompleted;
+    }
 
     private sealed record WaitingApproval(AgentSignIn.ApprovalRequest Request, Uri Server, string DeviceName, CancellationTokenSource Stop);
 
@@ -63,7 +71,8 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
                 Folder = settings.Folder ?? string.Empty,
                 SelectionPending = session is not null && settings.Folder is not null && !settings.SelectionDone,
                 RecoveryKeyPending = _recoveryWords is not null,
-                MfaPending = _pending is not null,
+                MfaPending = _pending is { WaitingForKeep: false },
+                KeepAccountPendingUnixSeconds = _pending is { WaitingForKeep: true } p ? p.KeepAsked.Task.Result.ToUnixTimeSeconds() : 0,
                 DefaultFolder = DefaultFolder,
                 ApprovalPending = _approval is not null,
                 ApprovalPhrase = _approval?.Request.Phrase ?? string.Empty,
@@ -146,6 +155,7 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
 
     /// <summary>
     /// Signs in. With MFA, returns <c>mfa_required</c> and waits (up to 5 minutes) for <see cref="CompleteSignInAsync"/>.
+    /// For an account waiting to be deleted (F-3.9), returns when it will be and waits for <see cref="KeepAccountAsync"/>.
     /// </summary>
     public async Task<SignInResponse> SignInAsync(SignInRequest request, CancellationToken cancellationToken)
     {
@@ -157,6 +167,8 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
 
         var server = ServerOf(request.Server);
         var factor = new TaskCompletionSource<SecondFactor>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var keep = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var keepAsked = new TaskCompletionSource<DateTimeOffset>(TaskCreationOptions.RunContinuationsAsynchronously);
         var mfaAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var abandon = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var deviceName = request.DeviceName.Trim() is { Length: > 0 } n ? n : Environment.MachineName;
@@ -171,10 +183,19 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
                         mfaAsked.TrySetResult();
                         return await factor.Task.WaitAsync(ct).ConfigureAwait(false);
                     },
+                    async (deletesAt, ct) =>
+                    {
+                        keepAsked.TrySetResult(deletesAt);
+                        return await keep.Task.WaitAsync(ct).ConfigureAwait(false);
+                    },
                     sessions, time, abandon.Token).ConfigureAwait(false);
                 account.Dispose();
                 (AgentSettings.Load(dataDirectory) with { Server = server }).Save(dataDirectory);
                 return new SignInResponse { SignedIn = true, AccountEmail = session.Email };
+            }
+            catch (AccountLeftToDeleteException)
+            {
+                return new SignInResponse(); // left to be deleted: not signed in, nothing kept here
             }
             catch (SignInFailedException e)
             {
@@ -186,17 +207,11 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
             }
         }, CancellationToken.None);
 
-        var first = await Task.WhenAny(done, mfaAsked.Task).WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (first == mfaAsked.Task && !done.IsCompleted)
+        var pending = new PendingSignIn(factor, keep, keepAsked, done, abandon);
+        var first = await Task.WhenAny(done, mfaAsked.Task, keepAsked.Task).WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (first != done && !done.IsCompleted)
         {
-            lock (_gate)
-            {
-                _pending?.Abandon.Cancel();
-                _pending = new PendingSignIn(factor, done, abandon);
-            }
-
-            Supervisor?.Changed();
-            return new SignInResponse { MfaRequired = true };
+            return Waiting(pending);
         }
 
         abandon.Dispose();
@@ -205,23 +220,73 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
         return result;
     }
 
+    /// <summary>Remembers a sign-in waiting for the user, and says what for.</summary>
+    private SignInResponse Waiting(PendingSignIn pending)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_pending, pending))
+            {
+                _pending?.Abandon.Cancel();
+                _pending = pending;
+            }
+        }
+
+        Supervisor?.Changed();
+        return pending.KeepAsked.Task.IsCompletedSuccessfully
+            ? new SignInResponse { DeletionScheduledUnixSeconds = pending.KeepAsked.Task.Result.ToUnixTimeSeconds() }
+            : new SignInResponse { MfaRequired = true };
+    }
+
+    private PendingSignIn Take(Func<PendingSignIn, bool> ready, string notWaiting)
+    {
+        lock (_gate)
+        {
+            if (_pending is not { } pending || !ready(pending))
+            {
+                throw new RpcException(new Status(StatusCode.FailedPrecondition, notWaiting));
+            }
+
+            _pending = null;
+            return pending;
+        }
+    }
+
     /// <summary>Gives the waiting sign-in its second factor.</summary>
     public async Task<SignInResponse> CompleteSignInAsync(CompleteSignInRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        PendingSignIn pending;
-        lock (_gate)
-        {
-            pending = _pending ?? throw new RpcException(new Status(StatusCode.FailedPrecondition, "There's no sign-in waiting for a code."));
-            _pending = null;
-        }
-
+        var pending = Take(p => !p.KeepAsked.Task.IsCompleted, "There's no sign-in waiting for a code.");
         pending.Factor.TrySetResult(request.FactorCase == CompleteSignInRequest.FactorOneofCase.BackupCode
             ? new SecondFactor { BackupCode = request.BackupCode.Trim() }
             : new SecondFactor { TotpCode = request.TotpCode.Trim() });
+        return await FinishAsync(pending, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Answers a sign-in that found the account waiting to be deleted (F-3.9): keep it (the deletion is cancelled and
+    /// the sign-in finishes), or leave it to be deleted (not signed in).
+    /// </summary>
+    public async Task<SignInResponse> KeepAccountAsync(bool keep, CancellationToken cancellationToken)
+    {
+        var pending = Take(p => p.WaitingForKeep, "There's no sign-in waiting to keep an account.");
+        pending.Keep.TrySetResult(keep);
+        return await FinishAsync(pending, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Waits for the sign-in to finish, or to need the user again (the keep question after the code).</summary>
+    private async Task<SignInResponse> FinishAsync(PendingSignIn pending, CancellationToken cancellationToken)
+    {
+        var asked = pending.KeepAsked.Task.IsCompleted ? Task.Delay(Timeout.Infinite, cancellationToken) : pending.KeepAsked.Task;
+        var first = await Task.WhenAny(pending.Done, asked).WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (first != pending.Done && !pending.Done.IsCompleted)
+        {
+            return Waiting(pending);
+        }
+
         try
         {
-            return await pending.Done.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await pending.Done.ConfigureAwait(false);
         }
         finally
         {

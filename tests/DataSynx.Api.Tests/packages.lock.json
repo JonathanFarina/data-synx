@@ -818,6 +818,18 @@
           "Microsoft.Extensions.Hosting": "[10.0.14, )"
         }
       },
+      "datasynx.maintenance": {
+        "type": "Project",
+        "dependencies": {
+          "DataSynx.Core": "[1.0.0, )",
+          "DataSynx.Data": "[1.0.0, )",
+          "DataSynx.Mail": "[1.0.0, )",
+          "DataSynx.Secrets": "[1.0.0, )",
+          "DataSynx.Storage": "[1.0.0, )",
+          "DataSynx.Storage.Registry": "[1.0.0, )",
+          "Microsoft.Extensions.Hosting": "[10.0.14, )"
+        }
+      },
       "datasynx.protocol": {
         "type": "Project",
         "dependencies": {

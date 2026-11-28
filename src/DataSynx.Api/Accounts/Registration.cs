@@ -131,6 +131,12 @@ public enum AuditEvent : short
 
     /// <summary>The recovery key was replaced while signed in (the old one stopped working).</summary>
     RecoveryKeyReplaced = 21,
+
+    /// <summary>The account asked to be deleted (all sessions ended; shares and links paused) (F-3.9).</summary>
+    AccountDeletionRequested = 22,
+
+    /// <summary>The deletion was cancelled: by the account signing in, or by an administrator at its request.</summary>
+    AccountKept = 23,
 }
 
 /// <summary>

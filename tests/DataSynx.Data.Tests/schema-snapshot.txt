@@ -1,3 +1,5 @@
+table account_deletions
+table account_keep_tokens
 table accounts
 table admin_audit
 table admin_sessions
@@ -43,6 +45,24 @@ table usage_current
 table usage_daily
 table version_chunks
 table versions
+column account_deletions.account_id uuid not null
+column account_deletions.email text
+column account_deletions.requested_at timestamp with time zone not null
+column account_deletions.purged_at timestamp with time zone not null
+column account_deletions.ended_shares uuid[] not null default '{}'::uuid[]
+column account_deletions.verified_at timestamp with time zone
+column account_deletions.last_check_problem text
+column account_keep_tokens.token_hash bytea not null
+column account_keep_tokens.account_id uuid not null
+column account_keep_tokens.device_id uuid not null
+column account_keep_tokens.device_enc_name bytea not null
+column account_keep_tokens.device_platform smallint not null
+column account_keep_tokens.device_x25519_pub bytea not null
+column account_keep_tokens.device_ed25519_pub bytea not null
+column account_keep_tokens.backup_codes_remaining smallint
+column account_keep_tokens.created_at timestamp with time zone not null
+column account_keep_tokens.expires_at timestamp with time zone not null
+column account_keep_tokens.used_at timestamp with time zone
 column accounts.id uuid not null
 column accounts.email text not null
 column accounts.email_normalized text not null
@@ -70,6 +90,7 @@ column accounts.created_at timestamp with time zone not null default now()
 column accounts.updated_at timestamp with time zone not null default now()
 column accounts.tier_id text not null default 'default'::text
 column accounts.storage_profile_id text
+column accounts.deletion_reminded_at timestamp with time zone
 column admin_audit.id bigint not null identity a
 column admin_audit.admin_id uuid
 column admin_audit.action text not null
@@ -437,6 +458,31 @@ column versions.created_at timestamp with time zone not null default now()
 column versions.expires_at timestamp with time zone
 column versions.chunk_count bigint not null default 0
 column versions.chunk_set_digest bytea not null default '\xaf1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262'::bytea
+constraint account_deletions.account_deletions_account_id_not_null NOT NULL account_id
+constraint account_deletions.account_deletions_email_check CHECK (email IS NULL OR char_length(email) >= 3 AND char_length(email) <= 320)
+constraint account_deletions.account_deletions_ended_shares_not_null NOT NULL ended_shares
+constraint account_deletions.account_deletions_last_check_problem_check CHECK (char_length(last_check_problem) <= 200)
+constraint account_deletions.account_deletions_pkey PRIMARY KEY (account_id)
+constraint account_deletions.account_deletions_purged_at_not_null NOT NULL purged_at
+constraint account_deletions.account_deletions_requested_at_not_null NOT NULL requested_at
+constraint account_keep_tokens.account_keep_tokens_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+constraint account_keep_tokens.account_keep_tokens_account_id_not_null NOT NULL account_id
+constraint account_keep_tokens.account_keep_tokens_backup_codes_remaining_check CHECK (backup_codes_remaining >= 0)
+constraint account_keep_tokens.account_keep_tokens_check CHECK (expires_at > created_at)
+constraint account_keep_tokens.account_keep_tokens_created_at_not_null NOT NULL created_at
+constraint account_keep_tokens.account_keep_tokens_device_ed25519_pub_check CHECK (octet_length(device_ed25519_pub) = 32)
+constraint account_keep_tokens.account_keep_tokens_device_ed25519_pub_not_null NOT NULL device_ed25519_pub
+constraint account_keep_tokens.account_keep_tokens_device_enc_name_check CHECK (octet_length(device_enc_name) >= 1 AND octet_length(device_enc_name) <= 512)
+constraint account_keep_tokens.account_keep_tokens_device_enc_name_not_null NOT NULL device_enc_name
+constraint account_keep_tokens.account_keep_tokens_device_id_not_null NOT NULL device_id
+constraint account_keep_tokens.account_keep_tokens_device_platform_check CHECK (device_platform >= 1 AND device_platform <= 4)
+constraint account_keep_tokens.account_keep_tokens_device_platform_not_null NOT NULL device_platform
+constraint account_keep_tokens.account_keep_tokens_device_x25519_pub_check CHECK (octet_length(device_x25519_pub) = 32)
+constraint account_keep_tokens.account_keep_tokens_device_x25519_pub_not_null NOT NULL device_x25519_pub
+constraint account_keep_tokens.account_keep_tokens_expires_at_not_null NOT NULL expires_at
+constraint account_keep_tokens.account_keep_tokens_pkey PRIMARY KEY (token_hash)
+constraint account_keep_tokens.account_keep_tokens_token_hash_check CHECK (octet_length(token_hash) = 32)
+constraint account_keep_tokens.account_keep_tokens_token_hash_not_null NOT NULL token_hash
 constraint accounts.accounts_auth_pepper_id_check CHECK (char_length(auth_pepper_id) >= 1 AND char_length(auth_pepper_id) <= 64)
 constraint accounts.accounts_auth_pepper_id_not_null NOT NULL auth_pepper_id
 constraint accounts.accounts_auth_verifier_check CHECK (octet_length(auth_verifier) = 32)
@@ -787,7 +833,7 @@ constraint object_deletions.object_deletions_object_key_check CHECK (char_length
 constraint object_deletions.object_deletions_object_key_not_null NOT NULL object_key
 constraint object_deletions.object_deletions_pkey PRIMARY KEY (id)
 constraint object_deletions.object_deletions_queued_at_not_null NOT NULL queued_at
-constraint object_deletions.object_deletions_reason_check CHECK (reason >= 1 AND reason <= 4)
+constraint object_deletions.object_deletions_reason_check CHECK (reason >= 1 AND reason <= 5)
 constraint object_deletions.object_deletions_reason_not_null NOT NULL reason
 constraint object_deletions.object_deletions_store_id_fkey FOREIGN KEY (store_id) REFERENCES stores(id)
 constraint object_deletions.object_deletions_store_id_not_null NOT NULL store_id
@@ -1012,6 +1058,11 @@ constraint versions.versions_stored_bytes_not_null NOT NULL stored_bytes
 constraint versions.versions_version_id_not_null NOT NULL version_id
 constraint versions.versions_version_mac_check CHECK (octet_length(version_mac) = 32)
 constraint versions.versions_version_mac_not_null NOT NULL version_mac
+index CREATE UNIQUE INDEX account_deletions_pkey ON public.account_deletions USING btree (account_id)
+index CREATE INDEX account_deletions_unverified ON public.account_deletions USING btree (purged_at) WHERE (verified_at IS NULL)
+index CREATE INDEX account_keep_tokens_account_idx ON public.account_keep_tokens USING btree (account_id)
+index CREATE UNIQUE INDEX account_keep_tokens_pkey ON public.account_keep_tokens USING btree (token_hash)
+index CREATE INDEX accounts_deletion_due ON public.accounts USING btree (deletion_requested_at) WHERE (deletion_requested_at IS NOT NULL)
 index CREATE UNIQUE INDEX accounts_email_normalized_key ON public.accounts USING btree (email_normalized)
 index CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
 index CREATE UNIQUE INDEX accounts_root_folder_id_key ON public.accounts USING btree (root_folder_id)

@@ -98,6 +98,12 @@ public sealed class SmtpEmailSender(SmtpOptions options) : IEmailSender
         mime.To.Add(MailboxAddress.Parse(message.To));
         mime.Subject = message.Subject;
         var body = new BodyBuilder { TextBody = message.TextBody, HtmlBody = message.HtmlBody };
+        if (message.HtmlBody?.Contains("cid:" + MailBrand.IconContentId, StringComparison.Ordinal) == true)
+        {
+            var icon = body.LinkedResources.Add("datasynx-icon.png", MailBrand.IconPng(), new ContentType("image", "png"));
+            icon.ContentId = MailBrand.IconContentId;
+        }
+
         mime.Body = body.ToMessageBody();
 
         using var client = new SmtpClient { Timeout = (int)options.Timeout.TotalMilliseconds };

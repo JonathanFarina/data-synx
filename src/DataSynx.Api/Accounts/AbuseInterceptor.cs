@@ -51,7 +51,7 @@ public sealed class AbuseInterceptor(RateLimiter limits) : Interceptor
             case LoginRequest:
                 await limits.HitAsync("login.ip", ip, ct).ConfigureAwait(false); // per address: the lockout
                 break;
-            case CompleteMfaRequest:
+            case CompleteMfaRequest or KeepAccountRequest: // both follow a correct password, with a token from it
                 await limits.HitAsync("complete-mfa.ip", ip, ct).ConfigureAwait(false);
                 break;
             case RefreshRequest:

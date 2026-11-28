@@ -536,6 +536,7 @@
         "dependencies": {
           "DataSynx.Core": "[1.0.0, )",
           "DataSynx.Data": "[1.0.0, )",
+          "DataSynx.Mail": "[1.0.0, )",
           "DataSynx.Secrets": "[1.0.0, )",
           "DataSynx.Storage": "[1.0.0, )",
           "DataSynx.Storage.Registry": "[1.0.0, )",

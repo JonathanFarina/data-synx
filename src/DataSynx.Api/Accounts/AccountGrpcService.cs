@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace DataSynx.Api.Accounts;
 
 /// <summary>gRPC <c>AccountService</c>: registration and email verification (F-3.2), sign-in and sessions (F-3.3).</summary>
-public sealed class AccountGrpcService(Registration registration, SignIn signIn, Mfa mfa, AccountKeyChanges keyChanges, Npgsql.NpgsqlDataSource db) : AccountService.AccountServiceBase
+public sealed class AccountGrpcService(Registration registration, SignIn signIn, Mfa mfa, AccountKeyChanges keyChanges, AccountDeletion deletion, Npgsql.NpgsqlDataSource db) : AccountService.AccountServiceBase
 {
     /// <inheritdoc />
     public override async Task<RegisterResponse> Register(RegisterRequest request, ServerCallContext context)
@@ -130,6 +130,31 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn,
         ArgumentNullException.ThrowIfNull(context);
         var (totp, backup) = Factor(request.Factor);
         return ToProto(await Guard(() => signIn.CompleteMfaAsync(request.MfaChallenge, totp, backup, context.CancellationToken)).ConfigureAwait(false));
+    }
+
+    /// <inheritdoc />
+    [Authorize(AuthenticationSchemes = AccessTokenAuthenticationHandler.SchemeName)]
+    public override async Task<DeleteAccountResponse> DeleteAccount(DeleteAccountRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var claims = AccessTokenAuthenticationHandler.Claims(context);
+        try
+        {
+            var deletesAt = await deletion.RequestAsync(claims, request.AuthKey.ToByteArray(), request.TotpCode, context.CancellationToken).ConfigureAwait(false);
+            return new DeleteAccountResponse { DataDeletedByUnixSeconds = deletesAt.ToUnixTimeSeconds() };
+        }
+        catch (AccountDeletionRejectedException e)
+        {
+            throw new RpcException(new Status(e.Reason == AccountDeletionRejection.WrongState ? StatusCode.FailedPrecondition : StatusCode.PermissionDenied, e.Message));
+        }
+    }
+
+    /// <inheritdoc />
+    public override async Task<LoginResponse> KeepAccount(KeepAccountRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return ToProto(await Guard(() => signIn.KeepAccountAsync(request.KeepAccountToken, context.CancellationToken)).ConfigureAwait(false));
     }
 
     /// <inheritdoc />
@@ -311,6 +336,13 @@ public sealed class AccountGrpcService(Registration registration, SignIn signIn,
     internal static LoginResponse ToProto(LoginResult result)
     {
         var response = new LoginResponse { EmailVerified = result.EmailVerified, NewDevice = result.NewDevice };
+        if (result.KeepToken is { } keep)
+        {
+            response.DeletionScheduledUnixSeconds = result.DeletionScheduledAt!.Value.ToUnixTimeSeconds();
+            response.KeepAccountToken = keep;
+            return response;
+        }
+
         if (result.MfaChallenge is { } challenge)
         {
             response.MfaRequired = true;

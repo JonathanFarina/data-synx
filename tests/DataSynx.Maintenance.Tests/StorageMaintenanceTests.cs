@@ -302,7 +302,7 @@ public sealed class StorageMaintenanceTests : IAsyncLifetime
         await _h.ReferenceAsync(keep.Id);
         var time = new Testing.ManualTime();
         var options = new MaintenanceOptions { BatchSize = 2, PackGracePeriod = TimeSpan.Zero, ScrubBatchSize = 0, ExportBatchSize = 0 };
-        var service = new MaintenanceService(_h.Source, _h, _h.Protector, options, time, NullLogger<MaintenanceService>.Instance);
+        var service = new MaintenanceService(_h.Source, _h, _h.Protector, options, new DataSynx.Mail.AccountDeletionEmails(new Uri("https://datasynx.test")), time, NullLogger<MaintenanceService>.Instance);
 
         var pass = await service.RunOnceAsync(Ct);
 

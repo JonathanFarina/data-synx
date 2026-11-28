@@ -141,7 +141,7 @@ public sealed class ScrubTests : IAsyncLifetime
         var damaged = await Pack();
         await _h.Store.DeleteAsync(Key(damaged), Ct);
         await _h.ExecAsync("UPDATE chunks SET refcount = 1"); // live content, so GC earlier in the pass leaves it alone
-        var service = new MaintenanceService(_h.Source, _h, _h.Protector, new MaintenanceOptions { ExportBatchSize = 0 }, new Testing.ManualTime(), new FakeLogger<MaintenanceService>(_logs));
+        var service = new MaintenanceService(_h.Source, _h, _h.Protector, new MaintenanceOptions { ExportBatchSize = 0 }, new DataSynx.Mail.AccountDeletionEmails(new Uri("https://datasynx.test")), new Testing.ManualTime(), new FakeLogger<MaintenanceService>(_logs));
 
         var pass = await service.RunOnceAsync(Ct);
 

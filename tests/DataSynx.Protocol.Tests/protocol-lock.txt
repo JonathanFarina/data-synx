@@ -103,6 +103,7 @@ field datasynx.account.v1.KdfParameters 1 name=algorithm type=uint32 label=singu
 field datasynx.account.v1.KdfParameters 2 name=memory_kib type=uint32 label=singular oneof=-
 field datasynx.account.v1.KdfParameters 3 name=iterations type=uint32 label=singular oneof=-
 field datasynx.account.v1.KdfParameters 4 name=salt type=bytes label=singular oneof=-
+field datasynx.account.v1.KeepAccountRequest 1 name=keep_account_token type=string label=singular oneof=-
 field datasynx.account.v1.ListDevicesResponse 1 name=devices type=datasynx.account.v1.Device label=repeated oneof=-
 field datasynx.account.v1.ListPendingApprovalsResponse 1 name=requests type=datasynx.account.v1.PendingApproval label=repeated oneof=-
 field datasynx.account.v1.ListSecurityEventsRequest 1 name=page_size type=uint32 label=singular oneof=-
@@ -113,6 +114,7 @@ field datasynx.account.v1.LoginRequest 1 name=email type=string label=singular o
 field datasynx.account.v1.LoginRequest 2 name=auth_key type=bytes label=singular oneof=-
 field datasynx.account.v1.LoginRequest 3 name=device type=datasynx.account.v1.DeviceRegistration label=singular oneof=-
 field datasynx.account.v1.LoginResponse 1 name=session type=datasynx.account.v1.Session label=singular oneof=-
+field datasynx.account.v1.LoginResponse 10 name=keep_account_token type=string label=singular oneof=-
 field datasynx.account.v1.LoginResponse 2 name=keys type=datasynx.account.v1.AccountKeyMaterial label=singular oneof=-
 field datasynx.account.v1.LoginResponse 3 name=email_verified type=bool label=singular oneof=-
 field datasynx.account.v1.LoginResponse 4 name=new_device type=bool label=singular oneof=-
@@ -120,6 +122,7 @@ field datasynx.account.v1.LoginResponse 5 name=mfa_required type=bool label=sing
 field datasynx.account.v1.LoginResponse 6 name=mfa_challenge type=string label=singular oneof=-
 field datasynx.account.v1.LoginResponse 7 name=mfa_challenge_expires_unix_seconds type=int64 label=singular oneof=-
 field datasynx.account.v1.LoginResponse 8 name=backup_codes_remaining type=uint32 label=optional oneof=-
+field datasynx.account.v1.LoginResponse 9 name=deletion_scheduled_unix_seconds type=int64 label=singular oneof=-
 field datasynx.account.v1.NewPassword 1 name=kdf type=datasynx.account.v1.KdfParameters label=singular oneof=-
 field datasynx.account.v1.NewPassword 2 name=auth_key type=bytes label=singular oneof=-
 field datasynx.account.v1.NewPassword 3 name=wrapped_amk_password type=bytes label=singular oneof=-
@@ -205,6 +208,8 @@ field datasynx.admin.v1.AdminInfo 6 name=setup_complete type=bool label=singular
 field datasynx.admin.v1.AdminInfo 7 name=created_unix_seconds type=int64 label=singular oneof=-
 field datasynx.admin.v1.AdminInfo 8 name=last_login_unix_seconds type=int64 label=singular oneof=-
 field datasynx.admin.v1.AdminRequest 1 name=admin_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.CancelUserDeletionRequest 1 name=account_id type=bytes label=singular oneof=-
+field datasynx.admin.v1.CancelUserDeletionRequest 2 name=reason type=string label=singular oneof=-
 field datasynx.admin.v1.ConfirmSetupRequest 1 name=setup_token type=string label=singular oneof=-
 field datasynx.admin.v1.ConfirmSetupRequest 2 name=totp_code type=string label=singular oneof=-
 field datasynx.admin.v1.CreateAdminRequest 1 name=email type=string label=singular oneof=-
@@ -340,6 +345,9 @@ field datasynx.admin.v1.UserDetails 10 name=last_seen_unix_seconds type=int64 la
 field datasynx.admin.v1.UserDetails 11 name=storage_profile_id type=string label=singular oneof=-
 field datasynx.admin.v1.UserDetails 12 name=storage_profile_source type=string label=singular oneof=-
 field datasynx.admin.v1.UserDetails 13 name=write_store_id type=string label=singular oneof=-
+field datasynx.admin.v1.UserDetails 14 name=deletion_requested_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 15 name=shares_paused type=uint32 label=singular oneof=-
+field datasynx.admin.v1.UserDetails 16 name=links_paused type=uint32 label=singular oneof=-
 field datasynx.admin.v1.UserDetails 2 name=quota_override_bytes type=uint64 label=optional oneof=-
 field datasynx.admin.v1.UserDetails 3 name=quota_bytes type=uint64 label=optional oneof=-
 field datasynx.admin.v1.UserDetails 4 name=quota_basis type=uint32 label=singular oneof=-
@@ -355,6 +363,7 @@ field datasynx.admin.v1.UserSummary 3 name=email_verified type=bool label=singul
 field datasynx.admin.v1.UserSummary 4 name=suspended type=bool label=singular oneof=-
 field datasynx.admin.v1.UserSummary 5 name=tier_id type=string label=singular oneof=-
 field datasynx.admin.v1.UserSummary 6 name=created_unix_seconds type=int64 label=singular oneof=-
+field datasynx.admin.v1.UserSummary 7 name=deletion_unix_seconds type=int64 label=singular oneof=-
 field datasynx.admin.v1.UserUsageRequest 1 name=account_id type=bytes label=singular oneof=-
 field datasynx.admin.v1.UserUsageRequest 2 name=from type=string label=singular oneof=-
 field datasynx.admin.v1.UserUsageRequest 3 name=to type=string label=singular oneof=-
@@ -874,6 +883,7 @@ field datasynx.sharing.v1.Share 11 name=created_unix_seconds type=int64 label=si
 field datasynx.sharing.v1.Share 12 name=expires_unix_seconds type=int64 label=singular oneof=-
 field datasynx.sharing.v1.Share 13 name=grant type=datasynx.sharing.v1.SealedGrant label=singular oneof=-
 field datasynx.sharing.v1.Share 14 name=mount_node_id type=bytes label=singular oneof=-
+field datasynx.sharing.v1.Share 15 name=account_deletion_unix_seconds type=int64 label=singular oneof=-
 field datasynx.sharing.v1.Share 2 name=node_id type=bytes label=singular oneof=-
 field datasynx.sharing.v1.Share 3 name=owner_account_id type=bytes label=singular oneof=-
 field datasynx.sharing.v1.Share 4 name=owner_email type=string label=singular oneof=-
@@ -975,6 +985,7 @@ message datasynx.account.v1.GetDeviceApprovalResponse
 message datasynx.account.v1.GetUsageRequest
 message datasynx.account.v1.GetUsageResponse
 message datasynx.account.v1.KdfParameters
+message datasynx.account.v1.KeepAccountRequest
 message datasynx.account.v1.ListDevicesRequest
 message datasynx.account.v1.ListDevicesResponse
 message datasynx.account.v1.ListPendingApprovalsRequest
@@ -1016,6 +1027,7 @@ message datasynx.admin.v1.AddStoreRequest
 message datasynx.admin.v1.AdminAuditEntry
 message datasynx.admin.v1.AdminInfo
 message datasynx.admin.v1.AdminRequest
+message datasynx.admin.v1.CancelUserDeletionRequest
 message datasynx.admin.v1.ConfirmSetupRequest
 message datasynx.admin.v1.CreateAdminRequest
 message datasynx.admin.v1.DeleteTierRequest
@@ -1322,6 +1334,7 @@ rpc datasynx.account.v1.AccountService.ConfirmTotpEnrollment in=datasynx.account
 rpc datasynx.account.v1.AccountService.DeleteAccount in=datasynx.account.v1.DeleteAccountRequest out=datasynx.account.v1.DeleteAccountResponse stream=none
 rpc datasynx.account.v1.AccountService.DisableMfa in=datasynx.account.v1.DisableMfaRequest out=datasynx.account.v1.DisableMfaResponse stream=none
 rpc datasynx.account.v1.AccountService.GetAccount in=datasynx.account.v1.GetAccountRequest out=datasynx.account.v1.GetAccountResponse stream=none
+rpc datasynx.account.v1.AccountService.KeepAccount in=datasynx.account.v1.KeepAccountRequest out=datasynx.account.v1.LoginResponse stream=none
 rpc datasynx.account.v1.AccountService.ListSecurityEvents in=datasynx.account.v1.ListSecurityEventsRequest out=datasynx.account.v1.ListSecurityEventsResponse stream=none
 rpc datasynx.account.v1.AccountService.Login in=datasynx.account.v1.LoginRequest out=datasynx.account.v1.LoginResponse stream=none
 rpc datasynx.account.v1.AccountService.Logout in=datasynx.account.v1.LogoutRequest out=datasynx.account.v1.LogoutResponse stream=none
@@ -1343,6 +1356,7 @@ rpc datasynx.account.v1.DeviceService.RequestDeviceApproval in=datasynx.account.
 rpc datasynx.account.v1.DeviceService.RevokeDevice in=datasynx.account.v1.RevokeDeviceRequest out=datasynx.account.v1.RevokeDeviceResponse stream=none
 rpc datasynx.account.v1.QuotaService.GetUsage in=datasynx.account.v1.GetUsageRequest out=datasynx.account.v1.GetUsageResponse stream=none
 rpc datasynx.admin.v1.AdminService.AddStore in=datasynx.admin.v1.AddStoreRequest out=datasynx.admin.v1.StoreChangeResponse stream=none
+rpc datasynx.admin.v1.AdminService.CancelUserDeletion in=datasynx.admin.v1.CancelUserDeletionRequest out=datasynx.admin.v1.Empty stream=none
 rpc datasynx.admin.v1.AdminService.ConfirmSetup in=datasynx.admin.v1.ConfirmSetupRequest out=datasynx.admin.v1.SessionResponse stream=none
 rpc datasynx.admin.v1.AdminService.CreateAdmin in=datasynx.admin.v1.CreateAdminRequest out=datasynx.admin.v1.SetupTokenResponse stream=none
 rpc datasynx.admin.v1.AdminService.DeleteStorageProfile in=datasynx.admin.v1.StorageProfileRequest out=datasynx.admin.v1.Empty stream=none

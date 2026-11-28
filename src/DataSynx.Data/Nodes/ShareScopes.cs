@@ -38,6 +38,12 @@ public sealed record NamespaceAccess(Guid Owner, Guid? Root, ScopeRole Role, Gui
 /// </summary>
 public static class ShareScopes
 {
+    /// <summary>
+    /// SQL, on an unaliased <c>shares</c> row: neither its owner nor its granter is waiting to be deleted (F-3.9). A share
+    /// is paused while either is: nothing is read, written or shared onward through it.
+    /// </summary>
+    public const string NotPaused = "NOT EXISTS (SELECT 1 FROM accounts x WHERE x.id IN (shares.owner_account_id, shares.granter_account_id) AND x.deletion_requested_at IS NOT NULL)";
+
     /// <summary>The subtree under <c>@root</c> in <c>@a</c>'s namespace, trash included; mounts (other people's shares) left out.</summary>
     internal const string Subtree = """
         WITH RECURSIVE sub(node_id) AS (
@@ -46,13 +52,16 @@ public static class ShareScopes
             SELECT c.node_id FROM nodes c JOIN sub ON c.parent_id = sub.node_id WHERE c.account_id = @a AND c.kind <> 3)
         """;
 
-    /// <summary>The access a share gives the caller, or null if it gives none (not theirs, not active, expired).</summary>
+    /// <summary>The access a share gives the caller, or null if it gives none (not theirs, not active, expired, or paused).</summary>
     public static async Task<NamespaceAccess?> ResolveAsync(NpgsqlDataSource db, Guid caller, Guid shareId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
+        // Paused while the owner, or whoever granted it, waits to be deleted (F-3.9): nothing reaches the tree through it.
         await using var cmd = db.CreateCommand("""
-            SELECT owner_account_id, node_id, role FROM shares
-            WHERE share_id = @s AND recipient_account_id = @me AND status = 3 AND (expires_at IS NULL OR expires_at > @now)
+            SELECT s.owner_account_id, s.node_id, s.role FROM shares s
+            JOIN accounts o ON o.id = s.owner_account_id JOIN accounts g ON g.id = s.granter_account_id
+            WHERE s.share_id = @s AND s.recipient_account_id = @me AND s.status = 3 AND (s.expires_at IS NULL OR s.expires_at > @now)
+              AND o.deletion_requested_at IS NULL AND g.deletion_requested_at IS NULL
             """);
         cmd.Parameters.AddWithValue("s", shareId);
         cmd.Parameters.AddWithValue("me", caller);
