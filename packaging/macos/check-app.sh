@@ -28,10 +28,12 @@ for exe in DataSynx datasynx-agent; do
   file "$path" | grep -q "Mach-O 64-bit executable" || { echo "$exe isn't a macOS executable" >&2; exit 1; }
 done
 
-# The agent inside the bundle runs (self-contained: no .NET install needed). An Intel build on Apple Silicon needs
-# Rosetta to run; without it, that one check is skipped.
-if file "$app/Contents/MacOS/datasynx-agent" | grep -q x86_64 && [[ "$(uname -m)" == arm64 ]] && ! arch -x86_64 /usr/bin/true 2> /dev/null; then
-  echo "Skipping the agent's run check: an Intel build, and Rosetta isn't installed."
+# The agent inside the bundle runs (self-contained: no .NET install needed), when it's built for this Mac. An Intel build
+# checked on Apple Silicon isn't run: under Rosetta, macOS 27 flags "DataSynx" as an Intel app that won't open in macOS
+# 28 and tells the user so. The static checks here (signatures, entitlements, architecture) still cover it.
+host="$(uname -m)"
+if [[ "$(lipo -archs "$app/Contents/MacOS/datasynx-agent")" != "$host" ]]; then
+  echo "Skipping the agent's run check: a $(lipo -archs "$app/Contents/MacOS/datasynx-agent") build on this $host Mac."
 else
   "$app/Contents/MacOS/datasynx-agent" --help > /dev/null
 fi

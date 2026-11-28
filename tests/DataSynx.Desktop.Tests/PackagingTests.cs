@@ -110,6 +110,15 @@ public sealed class PackagingTests
     }
 
     [Fact]
+    public void Checking_an_intel_build_on_apple_silicon_never_runs_it_under_rosetta()
+    {
+        // Running the Intel agent under Rosetta made macOS 27 warn Jon that DataSynx won't open in macOS 28.
+        var check = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "check-app.sh"));
+        Assert.Contains("!= \"$host\" ]]", check, StringComparison.Ordinal);
+        Assert.DoesNotContain("arch -x86_64", check, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Each_bundle_carries_only_its_own_architecture()
     {
         // The Apple Silicon DMG had Intel slices in universal libraries (libsodium, Swift's back-deployment library).
