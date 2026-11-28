@@ -19,6 +19,10 @@ command -v xcodebuild > /dev/null || { echo "Install Xcode (26 or later) to buil
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 case "$rid" in osx-arm64) arch=arm64 ;; osx-x64) arch=x86_64 ;; esac
+# Where this build looks for updates (F-8.13, D-68): the feed attached to the latest published GitHub release, one per
+# architecture (release-local.sh and release.yml write them). DSX_UPDATE_FEED overrides it; set empty for no updates.
+# DSX_SPARKLE_PUBLIC_KEY overrides the key updates must be signed with (only the update test does, with a throwaway key).
+feed="${DSX_UPDATE_FEED-https://github.com/JonathanFarina/data-synx/releases/latest/download/appcast-${rid#osx-}.xml}"
 app="$out/DataSynx.app"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
@@ -29,7 +33,8 @@ dotnet publish "$root/src/DataSynx.Agent" -c Release -r "$rid" --self-contained 
 # The app and its Finder extension, unsigned: everything is signed below, inside out, once the agent is in.
 xcodebuild -project "$root/native/macos/DataSynx.xcodeproj" -scheme DataSynx -configuration Release -arch "$arch" \
   -derivedDataPath "$stage/xcode" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
-  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$version" \
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$version" DSX_UPDATE_FEED="$feed" \
+  ${DSX_SPARKLE_PUBLIC_KEY:+DSX_SPARKLE_PUBLIC_KEY="$DSX_SPARKLE_PUBLIC_KEY"} \
   build -quiet
 
 rm -rf "$app"
@@ -38,6 +43,8 @@ cp -R "$stage/xcode/Build/Products/Release/DataSynx.app" "$app"
 # The agent beside the app, under the name the app looks for (AgentLauncher).
 cp -R "$stage/publish/." "$app/Contents/MacOS/"
 mv "$app/Contents/MacOS/DataSynx.Agent" "$app/Contents/MacOS/datasynx-agent"
+# Sparkle's XPC services are for sandboxed apps; DataSynx isn't sandboxed, so they go (Sparkle's guidance).
+rm -rf "$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
 plutil -lint "$app/Contents/Info.plist"
 
 # One architecture per bundle: universal libraries (libsodium from NuGet, Swift's back-deployment libraries) keep only
@@ -72,6 +79,14 @@ fi
 while IFS= read -r -d '' file; do
   "${sign[@]}" "$file"
 done < <(find "$app/Contents/MacOS" -type f ! -name DataSynx ! -name datasynx-agent -print0)
+# The frameworks: Swift's libraries, then Sparkle inside out (its updater app and installer tool, then the framework).
+while IFS= read -r -d '' file; do
+  "${sign[@]}" "$file"
+done < <(find "$app/Contents/Frameworks" -maxdepth 1 -type f -name '*.dylib' -print0)
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+"${sign[@]}" "$sparkle/Versions/B/Autoupdate"
+"${sign[@]}" "$sparkle/Versions/B/Updater.app"
+"${sign[@]}" "$sparkle"
 "${sign[@]}" --entitlements "$stage/agent.entitlements" "$app/Contents/MacOS/datasynx-agent"
 "${sign[@]}" --entitlements "$stage/finder.entitlements" "$appex"
 "${sign[@]}" --entitlements "$stage/share.entitlements" "$share"

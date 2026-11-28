@@ -14,6 +14,8 @@
 		6393F0D0AC4EF45710E9B884 /* AppLinkURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 418EBA6683D247736169057E /* AppLinkURL.swift */; };
 		66FA44DF4EDF8F007B0748BF /* SecurityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DACEB7C39916CF77D3B28E8 /* SecurityView.swift */; };
 		6DAE6E1E963DA9E1719377B1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F724FF63D9B64E583D846D43 /* Assets.xcassets */; };
+		78E11C35FF41EFBADF6BC1E6 /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A47A79E2FB93A583DE3263E /* Updates.swift */; };
+		7DDF477BBF96249A365EDAF9 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 6FE3B99D6F0DF76BA739942A /* Sparkle */; };
 		8A41604B468ACDA676B3D692 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D96BB0493C2C51915F2A1088 /* SettingsView.swift */; };
 		8BE562F8AE074229E1D4E4D3 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2729E088F414F8AFFCA88B /* OnboardingView.swift */; };
 		8FFE8679DBF9E356455E8428 /* BadgeFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED5EF84BF7C7AAFDB60E94FA /* BadgeFile.swift */; };
@@ -70,6 +72,7 @@
 		418EBA6683D247736169057E /* AppLinkURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLinkURL.swift; sourceTree = "<group>"; };
 		4F5C2009466FA3549C35E3FD /* DataSynxShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DataSynxShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		50A75C53C02277F990B2AE92 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		5A47A79E2FB93A583DE3263E /* Updates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updates.swift; sourceTree = "<group>"; };
 		625426DDA2B6B25791D31E7D /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		6951D568D336BFD798E6E40C /* SharingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingView.swift; sourceTree = "<group>"; };
 		6B2729E088F414F8AFFCA88B /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -93,6 +96,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EA84C755BA3A8BD833EA8B54 /* DataSynxKit in Frameworks */,
+				7DDF477BBF96249A365EDAF9 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -120,6 +124,7 @@
 				F724FF63D9B64E583D846D43 /* Assets.xcassets */,
 				4006C4CD04D929F473FBB73F /* DataSynxApp.swift */,
 				50A75C53C02277F990B2AE92 /* Info.plist */,
+				5A47A79E2FB93A583DE3263E /* Updates.swift */,
 				A840796635090CAF827E47CB /* Debug */,
 				2961312437FCFB823A399EF0 /* Views */,
 			);
@@ -206,6 +211,7 @@
 			name = DataSynx;
 			packageProductDependencies = (
 				9EF14357CCF871D2FF4F737F /* DataSynxKit */,
+				6FE3B99D6F0DF76BA739942A /* Sparkle */,
 			);
 			productName = DataSynx;
 			productReference = 251DE8790383391D24B8C222 /* DataSynx.app */;
@@ -278,6 +284,7 @@
 			mainGroup = D5836F5FFB30661E77125595;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				687DA341CD979B10E566D180 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				854A440185B0718AFFDCE6C6 /* XCLocalSwiftPackageReference "DataSynxKit" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -340,6 +347,7 @@
 				8A41604B468ACDA676B3D692 /* SettingsView.swift in Sources */,
 				F876241963BA6C4344826F7C /* SharingView.swift in Sources */,
 				5B65E9C346234CE12D770EB7 /* Snapshots.swift in Sources */,
+				78E11C35FF41EFBADF6BC1E6 /* Updates.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -503,6 +511,8 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
+				DSX_SPARKLE_PUBLIC_KEY = "s9hcQcoxgEQKaVd4sF7ZpKpsKaWCIVu8YBU5dHSLRy8=";
+				DSX_UPDATE_FEED = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -597,6 +607,8 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
+				DSX_SPARKLE_PUBLIC_KEY = "s9hcQcoxgEQKaVd4sF7ZpKpsKaWCIVu8YBU5dHSLRy8=";
+				DSX_UPDATE_FEED = "";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -688,7 +700,23 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		687DA341CD979B10E566D180 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		6FE3B99D6F0DF76BA739942A /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 687DA341CD979B10E566D180 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
 		9EF14357CCF871D2FF4F737F /* DataSynxKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DataSynxKit;

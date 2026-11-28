@@ -28,6 +28,19 @@
   <true/>
   <key>NSHumanReadableCopyright</key>
   <string>© WCKDRZR Ltd</string>
+  <!-- Updates (F-8.13, D-68): Sparkle reads the feed of the latest published GitHub release for this architecture, and
+       installs only what's signed with the key whose public half is here. make-app.sh sets the feed; a build without
+       one (Xcode, tests) doesn't look for updates. -->
+  <key>SUFeedURL</key>
+  <string>$(DSX_UPDATE_FEED)</string>
+  <key>SUPublicEDKey</key>
+  <string>$(DSX_SPARKLE_PUBLIC_KEY)</string>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUScheduledCheckInterval</key>
+  <integer>86400</integer>
+  <key>SUVerifyUpdateBeforeExtraction</key>
+  <true/>
   <!-- datasynx: links (F-8.7) open in the app. -->
   <key>CFBundleURLTypes</key>
   <array>

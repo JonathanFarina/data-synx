@@ -65,6 +65,7 @@ private struct GeneralTab: View {
                     }
                 }
             }
+            UpdatesSection(updates: Updates.shared)
             Section {
                 toggle("Send crash reports and usage counts", model.shareDiagnostics, model.setShareDiagnostics)
             } footer: {
@@ -72,6 +73,31 @@ private struct GeneralTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Settings › General › Updates (F-8.13; the layout Jon approved).
+private struct UpdatesSection: View {
+    let updates: Updates
+
+    var body: some View {
+        Section("Updates") {
+            if updates.available {
+                Toggle("Check for updates automatically", isOn: Binding(get: { updates.automaticallyChecks }, set: { updates.setAutomaticallyChecks($0) }))
+                Toggle("Download and install automatically", isOn: Binding(get: { updates.automaticallyDownloads }, set: { updates.setAutomaticallyDownloads($0) }))
+                    .disabled(!updates.automaticallyChecks)
+                LabeledContent("Last checked") {
+                    HStack {
+                        Text(updates.lastCheck.map { $0.formatted(.relative(presentation: .named)) } ?? "Never")
+                            .foregroundStyle(.secondary)
+                        Button("Check for Updates…") { updates.check() }
+                            .disabled(!updates.canCheck)
+                    }
+                }
+            } else {
+                Note("This copy of DataSynx was built without an update feed, so it doesn't look for updates. Releases do.")
+            }
+        }
     }
 }
 

@@ -12,6 +12,8 @@ name: release
 #   NOTARY_KEY_P8_BASE64       an App Store Connect API key (.p8, role Developer), base64
 #   NOTARY_KEY_ID              that key's ID
 #   NOTARY_ISSUER_ID           the issuer ID shown with App Store Connect API keys
+#   SPARKLE_ED_PRIVATE_KEY     Sparkle's private signing key (generate_keys -x <file>, the file's contents): signs each
+#                              DMG for the update feed (F-8.13, D-68)
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -101,17 +103,30 @@ jobs:
           packaging/macos/make-dmg.sh "$RUNNER_TEMP/app/DataSynx.app" "$RUNNER_TEMP/out/DataSynx-$VERSION-macos-$arch.dmg"
           rm -f "$DSX_NOTARY_KEY"
 
+      - name: The update feed (F-8.13)
+        env:
+          SPARKLE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          [[ -n "$SPARKLE_KEY" ]] || { echo "::error::SPARKLE_ED_PRIVATE_KEY isn't set (see the top of release.yml)."; exit 1; }
+          export DSX_SPARKLE_KEY_FILE="$RUNNER_TEMP/sparkle.key"
+          (umask 077; printf '%s' "$SPARKLE_KEY" > "$DSX_SPARKLE_KEY_FILE")
+          arch="${{ matrix.rid }}"; arch="${arch#osx-}"
+          packaging/macos/make-appcast.sh "$RUNNER_TEMP/out/DataSynx-$VERSION-macos-$arch.dmg" "$VERSION" "$arch" "$RUNNER_TEMP/out/appcast-$arch.xml"
+          rm -f "$DSX_SPARKLE_KEY_FILE"
+
       - uses: actions/upload-artifact@v4
         with:
           name: DataSynx-${{ env.VERSION }}-${{ matrix.rid }}
-          path: ${{ runner.temp }}/out/*.dmg
+          path: |
+            ${{ runner.temp }}/out/*.dmg
+            ${{ runner.temp }}/out/appcast-*.xml
           if-no-files-found: error
 
       - name: Remove the signing keychain
         if: always()
         run: |
           [[ -n "${KEYCHAIN:-}" ]] && security delete-keychain "$KEYCHAIN" || true
-          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/sparkle.key"
 
   draft:
     name: draft release
@@ -130,5 +145,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dmgs && shasum -a 256 *.dmg > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dmgs/*.dmg dmgs/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
-            --title "DataSynx ${GITHUB_REF_NAME#v}" --notes "Signed and notarised macOS builds for Apple Silicon (arm64) and Intel (x64). Draft: check it, then publish."
+          gh release create "$GITHUB_REF_NAME" dmgs/*.dmg dmgs/appcast-*.xml dmgs/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
+            --title "DataSynx ${GITHUB_REF_NAME#v}" --notes "Signed and notarised macOS builds for Apple Silicon (arm64) and Intel (x64), with their update feeds. Draft: check it, then publish."

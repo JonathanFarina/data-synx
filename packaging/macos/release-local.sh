@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One command on a Mac (F-8.12, F-8.19): runs the native app's checks, then builds, signs and notarises the Apple Silicon
-# and Intel DMGs, without GitHub Actions. Nothing is uploaded or published: the DMGs land in artifacts/release/<version>.
+# and Intel DMGs, without GitHub Actions, with their update feeds (F-8.13). They land in artifacts/release/<version>.
+# Nothing is published: with DSX_DRAFT=1 it also makes a DRAFT GitHub release with them (gh), which Jon publishes.
 #
 #   packaging/macos/release-local.sh <version>          e.g. 0.8.0
 #
@@ -11,7 +12,8 @@
 #   - a notarytool profile called datasynx-notary, stored in the keychain from the App Store Connect API key:
 #       xcrun notarytool store-credentials datasynx-notary --key ~/Downloads/AuthKey_XXXXXXXXXX.p8 \
 #         --key-id XXXXXXXXXX --issuer <issuer id>
-#     (after that the .p8 file can be deleted).
+#     (after that the .p8 file can be deleted);
+#   - Sparkle's signing key in the login keychain (generate_keys, D-68): it signs each DMG for the update feed.
 set -euo pipefail
 
 version="${1:?version, e.g. 0.8.0}"
@@ -60,15 +62,22 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 
 "$root/native/macos/test.sh"
+DSX_SIGN_IDENTITY="$identity" "$root/packaging/macos/test-update.sh" # an older build really updates to a newer one (F-8.13)
 for rid in osx-arm64 osx-x64; do
   echo "== $rid =="
   DSX_SIGN_IDENTITY="$identity" "$root/packaging/macos/make-app.sh" "$rid" "$version" "$work/$rid"
   "$root/packaging/macos/check-app.sh" "$work/$rid/DataSynx.app"
   DSX_SIGN_IDENTITY="$identity" DSX_NOTARY_PROFILE="$profile" \
     "$root/packaging/macos/make-dmg.sh" "$work/$rid/DataSynx.app" "$out/DataSynx-$version-macos-${rid#osx-}.dmg"
+  "$root/packaging/macos/make-appcast.sh" "$out/DataSynx-$version-macos-${rid#osx-}.dmg" "$version" "${rid#osx-}" "$out/appcast-${rid#osx-}.xml"
 done
 
 (cd "$out" && shasum -a 256 ./*.dmg > SHA256SUMS)
+if [[ "${DSX_DRAFT:-}" == 1 ]]; then
+  # A draft only: invisible to installed apps until Jon publishes it (D-65, D-68).
+  gh release create "v$version" "$out"/*.dmg "$out"/appcast-*.xml "$out/SHA256SUMS" --draft --target main \
+    --title "DataSynx $version" --notes "Signed and notarised macOS builds for Apple Silicon (arm64) and Intel (x64), with their update feeds. Draft: check it, then publish."
+fi
 echo
 echo "Done. Signed and notarised:"
 ls -1 "$out"

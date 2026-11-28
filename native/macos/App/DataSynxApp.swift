@@ -18,6 +18,7 @@ struct DataSynxApp: App {
             let model = AppModel(connection: connection, desktop: MacDesktop(), appPath: Bundle.main.executablePath)
             _app = State(initialValue: model)
             AppDelegate.model = model
+            _ = Updates.shared // starts Sparkle (release builds only): checks daily, and offers what it finds
             CrashCollector.collect(dataDirectory: connection.location.dataDirectory)
             Task { await model.start() }
         } catch {

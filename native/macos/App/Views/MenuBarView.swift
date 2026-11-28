@@ -117,6 +117,10 @@ struct MenuBarView: View {
                 Button("Settings…") { dismiss(); openSettings(); NSApp.activate() }
                     .keyboardShortcut(",")
                     .disabled(app.phase != .ready)
+                if Updates.shared.available {
+                    Button("Check for Updates…") { dismiss(); Updates.shared.check(); NSApp.activate() }
+                        .disabled(!Updates.shared.canCheck)
+                }
                 Divider()
                 Button("Quit DataSynx") { NSApp.terminate(nil) }
                     .keyboardShortcut("q")

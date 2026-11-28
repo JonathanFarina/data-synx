@@ -1005,3 +1005,11 @@ Newest entry at the bottom. Template:
 - **F-8.21 ticked** (2026-11-28): Jon confirmed Share › DataSynx works with 0.9.4. Phase 8 is now 10 of 19; the total is 78 of 105.
 - **F-7.5 ticked (b984877):** the verification link opens a page on the web host, which posts the token to the API's `/api/verify-email` (now allowed from the web origins). The browser test found that a link pasted into an open tab did nothing; fixed. Local CI was green, with the browser tests running on macOS.
 - **Q22 answered:** GitHub Releases (D-68). Jon also chose Sparkle for the macOS updater (Velopack stays for Windows and Linux), and to make the repository public, since a private repository's releases need a sign-in. Every pushed branch was scanned first: clean. The switch is Jon's action A15. Update controls approved: Check for Updates… in the menus, plus an Updates group in Settings › General.
+- **F-8.13 built (macOS, Sparkle), not ticked:**
+  - Sparkle 2.10.1 in the app, with the update controls Jon approved.
+  - Per-architecture feeds, signed with Sparkle's key (now in Jon's keychain), written by `make-appcast.sh`.
+  - `release-local.sh` and `release.yml` attach the feeds to the draft release.
+  - After an update, the app restarts the older agent (`agent_version`, `Shutdown`).
+  - `test-update.sh` runs a real update, from an older Developer ID build to a newer one, with a throwaway key and a scratch data folder.
+  - Getting it to pass taught three things: Sparkle's cache is `com.datasynx.app.sparkle`; quitting before the update is unpacked makes Sparkle stand down; and the test apps share `com.datasynx.app`'s settings, so a stray check time blocked later runs. The script now restores Sparkle's keys.
+  - The Windows and Linux part is now F-8.22. F-8.13 waits for A15 (public repository) and A16 (key backup and secret).

@@ -13,6 +13,10 @@ settings:
     CURRENT_PROJECT_VERSION: 0.8.0
     MACOSX_DEPLOYMENT_TARGET: "15.0"
     SWIFT_VERSION: "6.0"
+    # Updates (F-8.13, D-68). The public half of the Sparkle key (the private half is in Jon's keychain and a GitHub
+    # secret). No feed by default: make-app.sh sets one per architecture, so only release builds look for updates.
+    DSX_SPARKLE_PUBLIC_KEY: s9hcQcoxgEQKaVd4sF7ZpKpsKaWCIVu8YBU5dHSLRy8=
+    DSX_UPDATE_FEED: ""
     # Signed ad hoc ("Sign to Run Locally") for running from Xcode. Releases are signed by packaging/macos/make-app.sh.
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
@@ -24,6 +28,10 @@ settings:
 packages:
   DataSynxKit:
     path: DataSynxKit
+  # Auto-update (F-8.13, D-68): Sparkle 2, MIT, the standard updater for native Mac apps.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   DataSynx:
     type: application
@@ -42,6 +50,8 @@ targets:
     dependencies:
       - package: DataSynxKit
         product: DataSynxKit
+      - package: Sparkle
+        product: Sparkle
       - target: DataSynxFinder
         embed: true
         codeSign: false

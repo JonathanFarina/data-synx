@@ -119,6 +119,46 @@ public sealed class PackagingTests
     }
 
     [Fact]
+    public void Release_builds_look_for_signed_updates_in_this_architectures_feed_and_others_dont()
+    {
+        // F-8.13, D-68: Sparkle reads the feed on the latest published GitHub release; only release builds have one.
+        var plist = File.ReadAllText(Path.Combine(Repo(), "native", "macos", "App", "Info.plist"));
+        var project = ProjectYml();
+        var make = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
+        Assert.Contains("<key>SUFeedURL</key>\n  <string>$(DSX_UPDATE_FEED)</string>", plist, StringComparison.Ordinal);
+        Assert.Contains("<key>SUPublicEDKey</key>\n  <string>$(DSX_SPARKLE_PUBLIC_KEY)</string>", plist, StringComparison.Ordinal);
+        Assert.Contains("<key>SUVerifyUpdateBeforeExtraction</key>\n  <true/>", plist, StringComparison.Ordinal);
+        Assert.Contains("DSX_UPDATE_FEED: \"\"", project, StringComparison.Ordinal); // Xcode and test builds: no updates
+        var key = System.Text.RegularExpressions.Regex.Match(project, @"DSX_SPARKLE_PUBLIC_KEY: (\S+)").Groups[1].Value;
+        Assert.Equal(32, Convert.FromBase64String(key).Length); // an Ed25519 public key (the private half isn't in the repo)
+        Assert.Contains("exactVersion: 2.10.1", project, StringComparison.Ordinal); // pinned
+        Assert.Contains("releases/latest/download/appcast-${rid#osx-}.xml", make, StringComparison.Ordinal);
+        Assert.Contains("DSX_UPDATE_FEED=\"$feed\"", make, StringComparison.Ordinal);
+        // Sparkle signed inside out, before the app; its XPC services (for sandboxed apps) don't ship.
+        Assert.True(make.IndexOf("\"$sparkle/Versions/B/Autoupdate\"", StringComparison.Ordinal) < make.IndexOf("\"${sign[@]}\" \"$sparkle\"", StringComparison.Ordinal));
+        Assert.True(make.IndexOf("\"${sign[@]}\" \"$sparkle\"", StringComparison.Ordinal) < make.IndexOf("--entitlements \"$stage/app.entitlements\" \"$app\"", StringComparison.Ordinal));
+        Assert.Contains("rm -rf \"$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices\"", make, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Releases_carry_signed_feeds_and_stay_drafts()
+    {
+        var workflow = File.ReadAllText(Path.Combine(Repo(), ".github", "workflows", "release.yml"));
+        var local = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "release-local.sh"));
+        var appcast = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-appcast.sh"));
+        Assert.Contains("secrets.SPARKLE_ED_PRIVATE_KEY", workflow, StringComparison.Ordinal);
+        Assert.Contains("dmgs/appcast-*.xml", workflow, StringComparison.Ordinal);
+        Assert.Contains("rm -f \"$DSX_SPARKLE_KEY_FILE\"", workflow, StringComparison.Ordinal); // the key file doesn't outlive the step
+        Assert.DoesNotContain("echo \"$SPARKLE_KEY", workflow, StringComparison.Ordinal);
+        Assert.Contains("make-appcast.sh", local, StringComparison.Ordinal);
+        Assert.Contains("--draft", local, StringComparison.Ordinal); // a local release is a draft too, never published
+        Assert.DoesNotContain("--draft=false", local + workflow, StringComparison.Ordinal);
+        Assert.Contains("sparkle:edSignature", appcast, StringComparison.Ordinal);
+        Assert.Contains("<sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>", appcast, StringComparison.Ordinal);
+        Assert.Contains("releases/download/v$version", appcast, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Each_bundle_carries_only_its_own_architecture()
     {
         // The Apple Silicon DMG had Intel slices in universal libraries (libsodium, Swift's back-deployment library).

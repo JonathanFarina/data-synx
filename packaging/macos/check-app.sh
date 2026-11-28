@@ -68,5 +68,24 @@ file "$share/Contents/MacOS/DataSynxShare" | grep -q "Mach-O 64-bit executable" 
   || { echo "The Share extension must be sandboxed with no other entitlement" >&2; exit 1; }
 grep -q '$(' "$app/Contents/Info.plist" "$appex/Contents/Info.plist" "$splist" && { echo "A build setting wasn't filled in an Info.plist" >&2; exit 1; }
 
+# Updates (F-8.13, D-68): Sparkle is in, with the public key and a feed for this bundle's architecture (unless the build
+# chose none), and it's signed like the rest of the app.
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+[[ -d "$sparkle" ]] || { echo "Sparkle isn't in the app" >&2; exit 1; }
+[[ -d "$sparkle/Versions/B/XPCServices" ]] && { echo "Sparkle's XPC services are for sandboxed apps; they shouldn't ship" >&2; exit 1; }
+key="$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" "$app/Contents/Info.plist")"
+[[ "$(printf '%s' "$key" | base64 -d 2>/dev/null | wc -c | tr -d ' ')" == 32 ]] || { echo "SUPublicEDKey isn't an Ed25519 public key" >&2; exit 1; }
+feed="$(/usr/libexec/PlistBuddy -c "Print :SUFeedURL" "$app/Contents/Info.plist")"
+case "$arch" in arm64) want=arm64 ;; *) want=x64 ;; esac
+if [[ -n "$feed" && "$feed" != *"appcast-$want.xml" ]]; then echo "The update feed ($feed) isn't for $want" >&2; exit 1; fi
+team() { codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
+for part in "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" "$sparkle"; do
+  [[ "$(team "$part")" == "$(team "$app")" ]] || { echo "${part#"$app/"} isn't signed like the app" >&2; exit 1; }
+  if [[ "$(team "$app")" != "not set" ]]; then
+    details="$(codesign -dv "$part" 2>&1)" # captured first: grep -q stopping early would break the pipe under pipefail
+    [[ "$details" == *"flags="*"runtime"* ]] || { echo "${part#"$app/"} lacks the hardened runtime" >&2; exit 1; }
+  fi
+done
+
 codesign --verify --deep --strict "$app"
 echo "DataSynx.app looks right."
