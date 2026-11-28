@@ -556,6 +556,7 @@ field datasynx.agent.v1.SetExcludedRequest 2 name=excluded type=bool label=singu
 field datasynx.agent.v1.Setup 1 name=server type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 10 name=approval_phrase type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 11 name=approval_error type=string label=singular oneof=-
+field datasynx.agent.v1.Setup 12 name=agent_version type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 2 name=signed_in type=bool label=singular oneof=-
 field datasynx.agent.v1.Setup 3 name=account_email type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 4 name=folder type=string label=singular oneof=-
@@ -1179,6 +1180,8 @@ message datasynx.agent.v1.SetExcludedResponse
 message datasynx.agent.v1.Setup
 message datasynx.agent.v1.ShareFolderRequest
 message datasynx.agent.v1.ShareFolderResponse
+message datasynx.agent.v1.ShutdownRequest
+message datasynx.agent.v1.ShutdownResponse
 message datasynx.agent.v1.SignInRequest
 message datasynx.agent.v1.SignInResponse
 message datasynx.agent.v1.SignOutRequest
@@ -1427,6 +1430,7 @@ rpc datasynx.agent.v1.AgentService.SetBandwidthLimits in=datasynx.agent.v1.SetBa
 rpc datasynx.agent.v1.AgentService.SetExcluded in=datasynx.agent.v1.SetExcludedRequest out=datasynx.agent.v1.SetExcludedResponse stream=none
 rpc datasynx.agent.v1.AgentService.SetPreferences in=datasynx.agent.v1.Preferences out=datasynx.agent.v1.Preferences stream=none
 rpc datasynx.agent.v1.AgentService.ShareFolder in=datasynx.agent.v1.ShareFolderRequest out=datasynx.agent.v1.ShareFolderResponse stream=none
+rpc datasynx.agent.v1.AgentService.Shutdown in=datasynx.agent.v1.ShutdownRequest out=datasynx.agent.v1.ShutdownResponse stream=none
 rpc datasynx.agent.v1.AgentService.SignIn in=datasynx.agent.v1.SignInRequest out=datasynx.agent.v1.SignInResponse stream=none
 rpc datasynx.agent.v1.AgentService.SignOut in=datasynx.agent.v1.SignOutRequest out=datasynx.agent.v1.SignOutResponse stream=none
 rpc datasynx.agent.v1.AgentService.SignUp in=datasynx.agent.v1.SignUpRequest out=datasynx.agent.v1.SignUpResponse stream=none
