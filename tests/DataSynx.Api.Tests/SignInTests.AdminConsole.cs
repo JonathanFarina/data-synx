@@ -1,6 +1,8 @@
+extern alias agent;
 extern alias web;
 
 using System.Diagnostics;
+using agent::DataSynx.Agent.Session;
 using System.Net;
 using System.Net.Sockets;
 using DataSynx.Data.Admin;
@@ -92,5 +94,58 @@ public sealed partial class SignInTests
         {
             Assert.True(await AuditCount(action) >= 1, $"no {action} in the audit trail");
         }
+    }
+
+    [Fact]
+    public async Task The_emailed_verification_link_confirms_the_address_in_a_browser()
+    {
+        // F-7.5: the link opens the web host's page, which posts the token to the API cross-origin.
+        var repo = RepoRoot();
+        var script = Path.Combine(repo, "web", "dist", "test", "verify-e2e.mjs");
+        var wwwroot = Path.Combine(repo, "src", "DataSynx.Web", "wwwroot");
+        var playwright = Environment.GetEnvironmentVariable("DSX_PLAYWRIGHT");
+        if (string.IsNullOrEmpty(playwright) || !File.Exists(script) || !File.Exists(Path.Combine(wwwroot, "verify.html")))
+        {
+            Assert.Skip("Needs the built web pages (npm test in web/) and Playwright (DSX_PLAYWRIGHT).");
+        }
+
+        await AgentSignUp.SignUpAsync(Client, "verify-page@example.com", "a long enough passphrase", DataSynx.Core.Crypto.Argon2idParameters.Minimum, Ct);
+        string body;
+        await using (var outbox = _db.DataSource.CreateCommand("SELECT text_body FROM email_outbox ORDER BY id DESC LIMIT 1"))
+        {
+            body = (string)(await outbox.ExecuteScalarAsync(Ct))!;
+        }
+
+        var token = System.Text.RegularExpressions.Regex.Match(body, @"/verify-email#([A-Za-z0-9_-]{43})").Groups[1].Value;
+        Assert.NotEmpty(token);
+        Assert.Equal(0L, await Count("SELECT count(*) FROM accounts WHERE email_normalized = 'verify-page@example.com' AND email_verified_at IS NOT NULL"));
+
+        var (apiPort, webPort) = (FreePort(), FreePort());
+        var (apiUrl, webUrl) = ($"http://127.0.0.1:{apiPort}", $"http://127.0.0.1:{webPort}");
+        using var api = Factory(new Dictionary<string, string?> { ["Web:Origins:0"] = webUrl });
+        api.UseKestrel(k => k.Listen(IPAddress.Loopback, apiPort, l => l.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2));
+        api.StartServer();
+        using var site = new WebApplicationFactory<web::Program>().WithWebHostBuilder(w =>
+        {
+            w.UseWebRoot(wwwroot);
+            w.UseSetting("Web:ApiUrl", apiUrl);
+        });
+        site.UseKestrel(k => k.Listen(IPAddress.Loopback, webPort));
+        site.StartServer();
+
+        using var node = Process.Start(new ProcessStartInfo("node", [script, $"{webUrl}/verify-email#{token}", "chromium"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            Environment = { ["DSX_PLAYWRIGHT"] = playwright },
+        })!;
+        var output = node.StandardOutput.ReadToEndAsync(Ct);
+        var errors = node.StandardError.ReadToEndAsync(Ct);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        await node.WaitForExitAsync(timeout.Token);
+        Assert.True(node.ExitCode == 0, $"verify-e2e failed:\n{await output}\n{await errors}");
+
+        Assert.Equal(1L, await Count("SELECT count(*) FROM accounts WHERE email_normalized = 'verify-page@example.com' AND email_verified_at IS NOT NULL"));
     }
 }

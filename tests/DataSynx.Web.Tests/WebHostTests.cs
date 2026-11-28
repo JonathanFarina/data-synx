@@ -15,6 +15,7 @@ public sealed class WebHostTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "app"));
         File.WriteAllText(Path.Combine(_root, "link.html"), "<!doctype html><title>link</title>");
         File.WriteAllText(Path.Combine(_root, "admin.html"), "<!doctype html><title>admin</title>");
+        File.WriteAllText(Path.Combine(_root, "verify.html"), "<!doctype html><title>verify</title>");
         File.WriteAllText(Path.Combine(_root, "app", "viewer.js"), "export {};");
         File.WriteAllText(Path.Combine(_root, "sw.js"), "void 0;");
         WriteManifest(_root);
@@ -140,6 +141,23 @@ public sealed class WebHostTests : IDisposable
         Assert.Equal("no-store", page.Headers.CacheControl?.ToString());
         var csp = string.Join(";", page.Headers.GetValues("Content-Security-Policy"));
         Assert.Contains("frame-ancestors 'none'", csp, StringComparison.Ordinal);
+        Assert.DoesNotContain("unsafe-inline", csp, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_email_verification_link_opens_a_page_that_may_call_only_the_api()
+    {
+        // The email's link (F-7.5): {App:PublicBaseUrl}/verify-email#<token>. The fragment never arrives, so one page serves all.
+        using var client = _factory.CreateClient();
+        using var page = await client.GetAsync(new Uri("/verify-email", UriKind.Relative), Ct);
+        Assert.Equal(System.Net.HttpStatusCode.OK, page.StatusCode);
+        Assert.Contains("<title>verify</title>", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-store", page.Headers.CacheControl?.ToString());
+        Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
+        var csp = string.Join(";", page.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("connect-src 'self' https://api.example.com", csp, StringComparison.Ordinal); // where it posts the token
+        Assert.Contains("script-src 'self'", csp, StringComparison.Ordinal);
         Assert.DoesNotContain("unsafe-inline", csp, StringComparison.Ordinal);
     }
 

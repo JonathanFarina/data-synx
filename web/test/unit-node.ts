@@ -13,6 +13,7 @@ import { formatBytes, linkIdOf, parseBytes } from "../src/admin/main.js";
 import { guidText } from "../src/formats/bytes.js";
 import { formatSize, previewKind } from "../src/viewer/main.js";
 import { crc32, zipStream } from "../src/viewer/zip.js";
+import { messages, outcomeOf, retryable, tokenFrom, verify } from "../src/verify/main.js";
 
 let failed = 0;
 let passed = 0;
@@ -168,7 +169,7 @@ await test("the built pages carry integrity for everything they load, and asset-
   for (const f of files) {
     eq(listed.files[f], createHash("sha256").update(readFileSync(join(root, f))).digest("hex"), `hash of ${f}`);
   }
-  for (const page of ["link.html", "admin.html"]) {
+  for (const page of ["link.html", "admin.html", "verify.html"]) {
     const html = readFileSync(join(root, page), "utf8");
     const loads = [...html.matchAll(/<(?:script|link)\b[^>]*>/g)].map((m) => m[0]);
     eq(loads.length >= 2, true, `${page} loads its script and stylesheet`);
@@ -179,6 +180,44 @@ await test("the built pages carry integrity for everything they load, and asset-
       eq(/integrity="([^"]+)"/.exec(tag)?.[1], want, `integrity of ${src} in ${page}`);
     }
   }
+});
+
+await test("verify-email: the token comes only from the fragment, and only if it could be one", () => {
+  const token = "Ab-_".repeat(10) + "xyz"; // 43 base64url characters, the length the API issues (a dummy, not a secret)
+  eq(tokenFrom(`#${token}`), token, "a real token");
+  eq(tokenFrom(token), token, "without the #");
+  eq(tokenFrom(""), null, "no fragment");
+  eq(tokenFrom("#"), null, "an empty fragment");
+  eq(tokenFrom("#abc"), null, "too short to be a token");
+  eq(tokenFrom("#<script>alert(1)</script>"), null, "not base64url");
+  eq(tokenFrom(`#${token}&utm_source=mail`), null, "anything extra");
+});
+
+await test("verify-email: the API's answers, worded for the person", () => {
+  eq(outcomeOf(204), "verified", "confirmed");
+  eq(outcomeOf(400), "invalid", "expired, used or unknown: the API doesn't say which");
+  eq(outcomeOf(429), "busy", "rate-limited");
+  eq(outcomeOf(500), "offline", "a server error");
+  eq(outcomeOf(0), "offline", "no answer");
+  eq(retryable("busy") && retryable("offline"), true, "worth another go");
+  eq(retryable("invalid") || retryable("verified") || retryable("incomplete"), false, "not worth another go");
+  for (const text of Object.values(messages)) eq(/token|HTTP|[0-9]{3}/.test(text), false, `no jargon: ${text}`);
+});
+
+await test("verify-email: the token is posted as JSON to the API, without cookies or referrer", async () => {
+  const sent: { url: string; init: RequestInit }[] = [];
+  const answer = (status: number) => (async (url: string | URL | Request, init?: RequestInit) => {
+    sent.push({ url: String(url), init: init! });
+    return new Response(null, { status: status === 204 ? 204 : status });
+  }) as typeof fetch;
+  eq(await verify("https://api.example.com/", "tok", answer(204)), "verified", "confirmed");
+  eq(sent[0]!.url, "https://api.example.com/api/verify-email", "the API's endpoint, one slash");
+  eq(sent[0]!.init.method, "POST", "posted");
+  eq(sent[0]!.init.body, JSON.stringify({ token: "tok" }), "the token in the body, never the URL");
+  eq(sent[0]!.init.credentials, "omit", "no cookies");
+  eq(sent[0]!.init.referrerPolicy, "no-referrer", "no referrer");
+  eq(await verify("https://api.example.com", "tok", answer(400)), "invalid", "a bad token");
+  eq(await verify("https://api.example.com", "tok", (async () => { throw new TypeError("network"); }) as typeof fetch), "offline", "unreachable");
 });
 
 console.log(`unit: ${passed} passed, ${failed} failed`);

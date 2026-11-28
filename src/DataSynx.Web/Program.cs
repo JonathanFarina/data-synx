@@ -42,6 +42,14 @@ app.MapGet("/admin", (HttpContext context, IWebHostEnvironment env) =>
     return Results.File(Path.Combine(env.WebRootPath ?? "wwwroot", "admin.html"), "text/html; charset=utf-8");
 });
 
+// /verify-email#<token> (F-7.5): where the sign-up email's link opens. The token is in the fragment, so this page is the
+// same for everyone; its script posts the token to the API's /api/verify-email.
+app.MapGet("/verify-email", (HttpContext context, IWebHostEnvironment env) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.File(Path.Combine(env.WebRootPath ?? "wwwroot", "verify.html"), "text/html; charset=utf-8");
+});
+
 await app.RunAsync().ConfigureAwait(false);
 
 /// <summary>Entry point (public so tests can host it).</summary>

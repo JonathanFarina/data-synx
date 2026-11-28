@@ -56,6 +56,7 @@ public sealed class RegistrationTests : IAsyncLifetime
         web.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Registration:Open"] = open ? "true" : "false",
+            ["Web:Origins:0"] = "https://web.example.com",
             ["Email:DispatchInProcess"] = "true",
             ["Email:Dispatch:PollInterval"] = "00:00:00.100",
             ["Logging:LogLevel:Default"] = "Trace",
@@ -157,10 +158,20 @@ public sealed class RegistrationTests : IAsyncLifetime
         Assert.Equal(["jon.farina@example.com"], mail.Recipients);
         var token = Token(mail.Raw);
 
+        // The link's page is on the web host (F-7.5), which posts the token here cross-origin: its origin may, others can't.
         using (var page = await _factory.CreateClient().GetAsync(new Uri("/verify-email", UriKind.Relative), Ct))
         {
-            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-            Assert.Contains("script-src 'self'", page.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+        }
+
+        foreach (var (origin, allowed) in new[] { ("https://web.example.com", true), ("https://evil.example.net", false) })
+        {
+            using var preflight = new HttpRequestMessage(HttpMethod.Options, new Uri("/api/verify-email", UriKind.Relative));
+            preflight.Headers.Add("Origin", origin);
+            preflight.Headers.Add("Access-Control-Request-Method", "POST");
+            preflight.Headers.Add("Access-Control-Request-Headers", "content-type");
+            using var answer = await _factory.CreateClient().SendAsync(preflight, Ct);
+            Assert.Equal(allowed, answer.Headers.TryGetValues("Access-Control-Allow-Origin", out var granted) && granted.Single() == origin);
         }
 
         using (var ok = await PostToken(token))
