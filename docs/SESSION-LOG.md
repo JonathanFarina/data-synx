@@ -994,3 +994,5 @@ Newest entry at the bottom. Template:
 - **Next:** Jon installs 0.9.2 and checks badges and the Finder menu (A13). F-8.12 stays unticked until then.
 - **0.9.2 works on Jon's Mac:** badges show. macOS showed a one-off "a component won't work in a future version of macOS" notification. It couldn't be reproduced or traced in the log, and no DataSynx process runs under Rosetta.
 - **Single-architecture bundles (b98489a):** the arm64 bundle had x86_64 slices in universal `libsodium.dylib` and `libswiftCompatibilitySpan.dylib`. `make-app.sh` now thins every Mach-O to the build's architecture and `check-app.sh` enforces it. Local CI and `release-local.sh 0.9.3` passed; the arm64 DMG holds 20 Mach-O files, all arm64.
+- **A13 done (2026-11-28):** Jon confirmed the Finder menu works: Control-click › Share with DataSynx… opens the app. He had first looked in Finder's Share sheet, where DataSynx doesn't appear (that would need a separate Share extension). **F-8.12 ticked**, at eb9b2e8 on the local checks above. Phase 8 is now 9 of 18; the total is 77 of 104.
+- **Next:** the next unticked PLAN item whose deps are met. Possible follow-up for Jon: a Share-sheet extension.

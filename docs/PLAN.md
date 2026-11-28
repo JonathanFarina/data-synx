@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 4 |
-| 8 · Desktop apps | 18 | 8 |
+| 8 · Desktop apps | 18 | 9 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **104** (101 for v1.0) | **76** |
+| **Total** | **104** (101 for v1.0) | **77** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -485,7 +485,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
   - Status, plus a context menu: Share…, Copy link, Version history.
   - *Deferred with the Windows client (D-53, D-61).*
-- [ ] **F-8.12 macOS packaging & signing** 👤 · deps: F-8.8, F-8.9
+- [x] **F-8.12 macOS packaging & signing** 👤 · deps: F-8.8, F-8.9
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
   - *Split (Session 46, A3's Apple part done):* this item is now macOS only. The signed Windows `Setup.exe` is F-8.16 (with the deferred Windows client), and Linux packages are F-8.17.
   - *Status (Session 46):* built, not ticked. It waits for one signed and notarised build (`release.yml` by hand, or `release-local.sh` on Jon's Mac) and for the Finder check below. The secrets are in (A8 done 2026-11-26). D-65:
@@ -495,7 +495,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Tests:** packaging tests check the entitlements (JIT, no library-validation or debugging exceptions), the signing flags, that a tag only makes a draft, and that no secret is echoed. The ad-hoc path still runs in CI's macOS job.
     - **On a Mac, without Actions (Session 46):** `packaging/macos/release-local.sh <version>` does the same on Jon's Mac. It uses the certificate in his login keychain and a notarytool keychain profile (`datasynx-notary`), and writes the DMGs to `artifacts/release/<version>`. It exists because GitHub refused to start Actions jobs: account billing.
   - *Session 48:* `release-local.sh 0.9.0` built the native app for Apple Silicon and Intel, signed with the Developer ID (team 642GVV48WY, app group `642GVV48WY.com.datasynx`), notarised, stapled and accepted by `spctl` ("Notarized Developer ID"), in `artifacts/release/0.9.0` with SHA256SUMS. Nothing was published. What's left to tick: the Finder check below (action A13).
-  - With A3's Team ID: build with `DSX_APP_GROUP=<Team ID>.com.datasynx`, and check by hand on a Mac that the Finder extension (F-8.9) loads, shows badges in the sync folder and opens the app from its menu. That can't be automated before then.
+  - *Ticked 2026-11-28 (eb9b2e8, local CI per Jon: Linux, macOS `check.sh --full`, native tests, `release-local.sh 0.9.3`).* Jon's Finder check (A13): with 0.9.2 the extension loads, the sync folder shows badges, and Control-click › Share with DataSynx… opens the app. Along the way: the app group was dropped for a one-folder read-only exception (D-67), and each DMG now holds only its own architecture. The workflow's app group line above is out of date (D-67).
 - [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
   - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Deferred with the Windows client (D-53, D-61); needs A3's Windows signing identity.*
 - [ ] **F-8.17 Linux packages** · deps: F-8.15
