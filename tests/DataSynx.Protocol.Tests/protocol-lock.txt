@@ -426,6 +426,9 @@ field datasynx.agent.v1.CreateLinkRequest 4 name=download_only type=bool label=s
 field datasynx.agent.v1.CreateLinkResponse 1 name=link_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.CreateLinkResponse 2 name=url type=string label=singular oneof=-
 field datasynx.agent.v1.DeclineShareRequest 1 name=share_id type=bytes label=singular oneof=-
+field datasynx.agent.v1.DeleteAccountRequest 1 name=current_password type=string label=singular oneof=-
+field datasynx.agent.v1.DeleteAccountRequest 2 name=code type=string label=singular oneof=-
+field datasynx.agent.v1.DeleteAccountResponse 1 name=deletes_unix_seconds type=int64 label=singular oneof=-
 field datasynx.agent.v1.DenyDeviceRequest 1 name=request_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.DeviceApprovalRequest 1 name=request_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.DeviceApprovalRequest 2 name=platform type=string label=singular oneof=-
@@ -445,6 +448,7 @@ field datasynx.agent.v1.FileVersion 6 name=expires_unix_seconds type=int64 label
 field datasynx.agent.v1.GetLinkAccessLogRequest 1 name=link_id type=bytes label=singular oneof=-
 field datasynx.agent.v1.GetLinkAccessLogResponse 1 name=entries type=datasynx.agent.v1.LinkAccessEntry label=repeated oneof=-
 field datasynx.agent.v1.GetSelectiveSyncResponse 1 name=excluded type=datasynx.agent.v1.ExcludedFolder label=repeated oneof=-
+field datasynx.agent.v1.KeepAccountRequest 1 name=keep type=bool label=singular oneof=-
 field datasynx.agent.v1.LinkAccessEntry 1 name=at_unix_seconds type=int64 label=singular oneof=-
 field datasynx.agent.v1.LinkAccessEntry 2 name=ip_prefix type=string label=singular oneof=-
 field datasynx.agent.v1.LinkAccessEntry 3 name=client type=string label=singular oneof=-
@@ -509,6 +513,7 @@ field datasynx.agent.v1.ReceivedShare 1 name=share_id type=bytes label=singular 
 field datasynx.agent.v1.ReceivedShare 10 name=safety_number type=string label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 11 name=keys_changed type=bool label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 12 name=verified type=bool label=singular oneof=-
+field datasynx.agent.v1.ReceivedShare 13 name=account_deletion_unix_seconds type=int64 label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 2 name=owner_email type=string label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 3 name=granter_email type=string label=singular oneof=-
 field datasynx.agent.v1.ReceivedShare 4 name=can_edit type=bool label=singular oneof=-
@@ -566,6 +571,7 @@ field datasynx.agent.v1.Setup 1 name=server type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 10 name=approval_phrase type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 11 name=approval_error type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 12 name=agent_version type=string label=singular oneof=-
+field datasynx.agent.v1.Setup 13 name=keep_account_pending_unix_seconds type=int64 label=singular oneof=-
 field datasynx.agent.v1.Setup 2 name=signed_in type=bool label=singular oneof=-
 field datasynx.agent.v1.Setup 3 name=account_email type=string label=singular oneof=-
 field datasynx.agent.v1.Setup 4 name=folder type=string label=singular oneof=-
@@ -589,6 +595,7 @@ field datasynx.agent.v1.SignInRequest 4 name=device_name type=string label=singu
 field datasynx.agent.v1.SignInResponse 1 name=signed_in type=bool label=singular oneof=-
 field datasynx.agent.v1.SignInResponse 2 name=mfa_required type=bool label=singular oneof=-
 field datasynx.agent.v1.SignInResponse 3 name=account_email type=string label=singular oneof=-
+field datasynx.agent.v1.SignInResponse 4 name=deletion_scheduled_unix_seconds type=int64 label=singular oneof=-
 field datasynx.agent.v1.SignUpRequest 1 name=server type=string label=singular oneof=-
 field datasynx.agent.v1.SignUpRequest 2 name=email type=string label=singular oneof=-
 field datasynx.agent.v1.SignUpRequest 3 name=password type=string label=singular oneof=-
@@ -1103,6 +1110,8 @@ message datasynx.agent.v1.CreateLinkRequest
 message datasynx.agent.v1.CreateLinkResponse
 message datasynx.agent.v1.DeclineShareRequest
 message datasynx.agent.v1.DeclineShareResponse
+message datasynx.agent.v1.DeleteAccountRequest
+message datasynx.agent.v1.DeleteAccountResponse
 message datasynx.agent.v1.DenyDeviceRequest
 message datasynx.agent.v1.DenyDeviceResponse
 message datasynx.agent.v1.DeviceApprovalRequest
@@ -1118,6 +1127,7 @@ message datasynx.agent.v1.GetSelectiveSyncRequest
 message datasynx.agent.v1.GetSelectiveSyncResponse
 message datasynx.agent.v1.GetSetupRequest
 message datasynx.agent.v1.GetStatusRequest
+message datasynx.agent.v1.KeepAccountRequest
 message datasynx.agent.v1.LinkAccessEntry
 message datasynx.agent.v1.ListAccountDevicesRequest
 message datasynx.agent.v1.ListAccountDevicesResponse
@@ -1404,6 +1414,7 @@ rpc datasynx.agent.v1.AgentService.ConfirmMassDelete in=datasynx.agent.v1.Confir
 rpc datasynx.agent.v1.AgentService.ConfirmRecoveryKey in=datasynx.agent.v1.ConfirmRecoveryKeyRequest out=datasynx.agent.v1.ConfirmRecoveryKeyResponse stream=none
 rpc datasynx.agent.v1.AgentService.CreateLink in=datasynx.agent.v1.CreateLinkRequest out=datasynx.agent.v1.CreateLinkResponse stream=none
 rpc datasynx.agent.v1.AgentService.DeclineShare in=datasynx.agent.v1.DeclineShareRequest out=datasynx.agent.v1.DeclineShareResponse stream=none
+rpc datasynx.agent.v1.AgentService.DeleteAccount in=datasynx.agent.v1.DeleteAccountRequest out=datasynx.agent.v1.DeleteAccountResponse stream=none
 rpc datasynx.agent.v1.AgentService.DenyDevice in=datasynx.agent.v1.DenyDeviceRequest out=datasynx.agent.v1.DenyDeviceResponse stream=none
 rpc datasynx.agent.v1.AgentService.DismissConflict in=datasynx.agent.v1.DismissConflictRequest out=datasynx.agent.v1.DismissConflictResponse stream=none
 rpc datasynx.agent.v1.AgentService.GetLinkAccessLog in=datasynx.agent.v1.GetLinkAccessLogRequest out=datasynx.agent.v1.GetLinkAccessLogResponse stream=none
@@ -1412,6 +1423,7 @@ rpc datasynx.agent.v1.AgentService.GetSecurity in=datasynx.agent.v1.GetSecurityR
 rpc datasynx.agent.v1.AgentService.GetSelectiveSync in=datasynx.agent.v1.GetSelectiveSyncRequest out=datasynx.agent.v1.GetSelectiveSyncResponse stream=none
 rpc datasynx.agent.v1.AgentService.GetSetup in=datasynx.agent.v1.GetSetupRequest out=datasynx.agent.v1.Setup stream=none
 rpc datasynx.agent.v1.AgentService.GetStatus in=datasynx.agent.v1.GetStatusRequest out=datasynx.agent.v1.AgentStatus stream=none
+rpc datasynx.agent.v1.AgentService.KeepAccount in=datasynx.agent.v1.KeepAccountRequest out=datasynx.agent.v1.SignInResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListAccountDevices in=datasynx.agent.v1.ListAccountDevicesRequest out=datasynx.agent.v1.ListAccountDevicesResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListActivity in=datasynx.agent.v1.ListActivityRequest out=datasynx.agent.v1.ListActivityResponse stream=none
 rpc datasynx.agent.v1.AgentService.ListConflicts in=datasynx.agent.v1.ListConflictsRequest out=datasynx.agent.v1.ListConflictsResponse stream=none
@@ -1526,6 +1538,8 @@ value datasynx.account.v1.SecurityEventType 19 name=SECURITY_EVENT_TYPE_ACCOUNT_
 value datasynx.account.v1.SecurityEventType 2 name=SECURITY_EVENT_TYPE_EMAIL_VERIFIED
 value datasynx.account.v1.SecurityEventType 20 name=SECURITY_EVENT_TYPE_ACCOUNT_UNSUSPENDED
 value datasynx.account.v1.SecurityEventType 21 name=SECURITY_EVENT_TYPE_RECOVERY_KEY_REPLACED
+value datasynx.account.v1.SecurityEventType 22 name=SECURITY_EVENT_TYPE_ACCOUNT_DELETION_REQUESTED
+value datasynx.account.v1.SecurityEventType 23 name=SECURITY_EVENT_TYPE_ACCOUNT_KEPT
 value datasynx.account.v1.SecurityEventType 3 name=SECURITY_EVENT_TYPE_SIGNED_IN
 value datasynx.account.v1.SecurityEventType 4 name=SECURITY_EVENT_TYPE_DEVICE_ADDED
 value datasynx.account.v1.SecurityEventType 5 name=SECURITY_EVENT_TYPE_REFRESH_TOKEN_REUSED
