@@ -55,6 +55,8 @@ if ! xcrun notarytool history --keychain-profile "$profile" > /dev/null 2>&1; th
   exit 2
 fi
 
+python3 -I "$root/packaging/release-notes.py" "$version" > /dev/null || exit 2 # before the long build: notes first
+
 echo "Signing as: $identity"
 out="$root/artifacts/release/$version"
 work="$(mktemp -d)"
@@ -75,8 +77,9 @@ done
 (cd "$out" && shasum -a 256 ./*.dmg > SHA256SUMS)
 if [[ "${DSX_DRAFT:-}" == 1 ]]; then
   # A draft only: invisible to installed apps until Jon publishes it (D-65, D-68).
-  gh release create "v$version" "$out"/*.dmg "$out"/appcast-*.xml "$out/SHA256SUMS" --draft --target main \
-    --title "DataSynx $version" --notes "Signed and notarised macOS builds for Apple Silicon (arm64) and Intel (x64), with their update feeds. Draft: check it, then publish."
+  python3 -I "$root/packaging/release-notes.py" "$version" > "$work/notes.md"
+  gh release create "v$version" "$out"/*.dmg "$out"/appcast-*.xml "$out/SHA256SUMS" --draft --target "$(git -C "$root" rev-parse HEAD)" \
+    --title "DataSynx $version" --notes-file "$work/notes.md"
 fi
 echo
 echo "Done. Signed and notarised:"

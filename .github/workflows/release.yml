@@ -136,6 +136,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4 # CHANGELOG.md: the release notes
       - uses: actions/download-artifact@v4
         with:
           path: dmgs
@@ -145,5 +146,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dmgs && shasum -a 256 *.dmg > SHA256SUMS)
+          python3 -I packaging/release-notes.py "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" dmgs/*.dmg dmgs/appcast-*.xml dmgs/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
-            --title "DataSynx ${GITHUB_REF_NAME#v}" --notes "Signed and notarised macOS builds for Apple Silicon (arm64) and Intel (x64), with their update feeds. Draft: check it, then publish."
+            --title "DataSynx ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"

@@ -8,6 +8,9 @@
 # The signing key: Sparkle's in the login keychain (generate_keys put it there), or DSX_SPARKLE_KEY_FILE (CI: the
 # SPARKLE_ED_PRIVATE_KEY secret, written to a file). DSX_RELEASE_BASE overrides where the DMG is downloaded from (the
 # end-to-end update test serves it locally).
+#
+# The update window shows the version's notes from CHANGELOG.md, carried in the feed (packaging/release-notes.py; or
+# DSX_RELEASE_NOTES), not the GitHub page, which would load the whole site; its "Version History" opens that page.
 set -euo pipefail
 
 dmg="${1:?the DMG}"
@@ -37,6 +40,8 @@ fi
 # sign_update prints: sparkle:edSignature="…" length="…"
 [[ "$attributes" =~ ^sparkle:edSignature=\"[A-Za-z0-9+/=]+\"\ length=\"[0-9]+\"$ ]] || { echo "sign_update said: $attributes" >&2; exit 1; }
 
+notes="$(python3 -I "$root/packaging/release-notes.py" "$version" --html)" || exit 1
+
 name="$(basename "$dmg")"
 date="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
 cat > "$out" <<XML
@@ -50,7 +55,8 @@ cat > "$out" <<XML
       <sparkle:version>$version</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/JonathanFarina/data-synx/releases/tag/v$version</sparkle:releaseNotesLink>
+      <description><![CDATA[$notes]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/JonathanFarina/data-synx/releases/tag/v$version</sparkle:fullReleaseNotesLink>
       <enclosure url="$base/$name" type="application/octet-stream" $attributes/>
     </item>
   </channel>

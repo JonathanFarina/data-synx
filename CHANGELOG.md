@@ -1,0 +1,19 @@
+# What's new in DataSynx
+
+Each release has a section here, headed `## <version> — <date>`. It's what the update window shows and what the
+GitHub release says (`packaging/release-notes.py`); a release can't be built without one. Write it for the people who
+use DataSynx: what they'll notice, not how it was done.
+
+## 0.9.6 — 2026-11-28
+
+Nothing new beyond 0.9.5: this release is the first one DataSynx installs by itself, to check that updating works.
+
+## 0.9.5 — 2026-11-28
+
+### Updates
+- DataSynx now keeps itself up to date. It checks once a day, or whenever you choose **Check for Updates…** in its
+  menu, and installs a new version when you quit or when you say so.
+- Settings › General has an **Updates** section: check automatically, download and install automatically, and when it
+  last checked.
+- Only updates signed by DataSynx are installed.
+- After an update, the background sync process restarts on the new version by itself.

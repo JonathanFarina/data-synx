@@ -110,13 +110,22 @@ echo "== building $old (installed) and $new (the update)"
 build "$old" "$work/app"
 build "$new" "$work/new"
 hdiutil create -quiet -srcfolder "$work/new/DataSynx.app" -volname DataSynx -format UDZO "$work/serve/DataSynx-$new-macos-$a.dmg"
+printf '### Test\n- The update test'"'"'s notes, with **bold** & `code`.\n' > "$work/notes.md"
 appcast() { # <key file> <output>: the feed for the update, signed with that key
-  DSX_RELEASE_BASE="http://127.0.0.1:$port" DSX_SPARKLE_KEY_FILE="$1" \
+  DSX_RELEASE_BASE="http://127.0.0.1:$port" DSX_SPARKLE_KEY_FILE="$1" DSX_RELEASE_NOTES="$work/notes.md" \
     "$root/packaging/macos/make-appcast.sh" "$work/serve/DataSynx-$new-macos-$a.dmg" "$new" "$a" "$2" > /dev/null
 }
 "$work/tools/keygen" "$work/forged.key" > /dev/null # another key: what someone without ours could sign with
 appcast "$work/test.key" "$work/appcast-good.xml"
 appcast "$work/forged.key" "$work/serve/appcast-$a.xml"
+# The update window shows the notes from the feed (not a web page): HTML in the item's description.
+python3 -I - "$work/appcast-good.xml" <<'PY2' || fail "the feed's release notes"
+import sys, xml.etree.ElementTree as ET
+item = ET.parse(sys.argv[1]).getroot().find("channel/item")
+notes = item.findtext("description") or ""
+assert "<li>The update test's notes, with <strong>bold</strong> &amp; <code>code</code>.</li>" in notes, notes
+assert item.find("{http://www.andymatuschak.org/xml-namespaces/sparkle}releaseNotesLink") is None
+PY2
 python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$work/serve" > "$work/server.log" 2>&1 &
 server=$!
 

@@ -156,6 +156,13 @@ public sealed class PackagingTests
         Assert.Contains("sparkle:edSignature", appcast, StringComparison.Ordinal);
         Assert.Contains("<sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>", appcast, StringComparison.Ordinal);
         Assert.Contains("releases/download/v$version", appcast, StringComparison.Ordinal);
+        // The update window shows the version's notes from CHANGELOG.md, not the whole GitHub page; the release says the same.
+        Assert.Contains("<description><![CDATA[$notes]]></description>", appcast, StringComparison.Ordinal);
+        Assert.Contains("release-notes.py\" \"$version\" --html", appcast, StringComparison.Ordinal);
+        Assert.DoesNotContain("sparkle:releaseNotesLink", appcast, StringComparison.Ordinal);
+        Assert.Contains("--notes-file", local, StringComparison.Ordinal);
+        Assert.Contains("--notes-file", workflow, StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^## \d+\.\d+\.\d+ ", File.ReadAllText(Path.Combine(Repo(), "CHANGELOG.md")));
     }
 
     [Fact]
