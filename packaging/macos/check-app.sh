@@ -57,7 +57,14 @@ entitlements "$appex" | grep -q "com.apple.security.network" && { echo "The exte
 # The native app needs no runtime exceptions (D-66); only the .NET agent has JIT.
 entitlements "$app" | grep -q "com.apple.security.cs.allow-jit" && { echo "The app mustn't have the JIT exception" >&2; exit 1; }
 entitlements "$app/Contents/MacOS/datasynx-agent" | grep -q "com.apple.security.cs.allow-jit" || { echo "The agent needs the JIT exception" >&2; exit 1; }
-grep -q '$(' "$app/Contents/Info.plist" "$appex/Contents/Info.plist" && { echo "A build setting wasn't filled in an Info.plist" >&2; exit 1; }
+# The Share extension (F-8.21): in Finder's Share sheet, sandboxed with nothing else (it only opens a datasynx: link).
+share="$app/Contents/PlugIns/DataSynxShare.appex"
+splist="$share/Contents/Info.plist"
+[[ "$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$splist")" == com.apple.share-services ]] || { echo "The Share extension isn't a share-services extension" >&2; exit 1; }
+file "$share/Contents/MacOS/DataSynxShare" | grep -q "Mach-O 64-bit executable" || { echo "The Share extension isn't a macOS executable" >&2; exit 1; }
+[[ "$(entitlements "$share" | grep -c '<key>')" == 1 ]] && entitlements "$share" | grep -q "com.apple.security.app-sandbox" \
+  || { echo "The Share extension must be sandboxed with no other entitlement" >&2; exit 1; }
+grep -q '$(' "$app/Contents/Info.plist" "$appex/Contents/Info.plist" "$splist" && { echo "A build setting wasn't filled in an Info.plist" >&2; exit 1; }
 
 codesign --verify --deep --strict "$app"
 echo "DataSynx.app looks right."

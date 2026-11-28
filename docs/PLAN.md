@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 4 |
-| 8 · Desktop apps | 18 | 9 |
+| 8 · Desktop apps | 19 | 9 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **104** (101 for v1.0) | **77** |
+| **Total** | **105** (102 for v1.0) | **77** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -520,6 +520,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Built:** the sidebar shell with badges; the five sections with tab strips; Share, Link, Password and Recovery-key dialogs; the Settings window applying changes as they're made (MB/s limits; refused changes put back); the tray menu with the Mac panel's contents; onboarding centred with progress dots; the theme; a title row drawn on Windows.
     - **Tests:** 74 desktop tests pass. They cover the new structure (the sidebar, one section at a time, badges, Settings, dialogs, the tray's "needs you" item). Mutation-checked: 8 of 8. Every screen was rendered to PNG headless (`SnapshotTests`) and checked against the mockup.
     - **Differences from the mockup:** onboarding stays inside the main window rather than a window of its own; the tray is a native menu, not a panel (the platforms' tray hosts only take menus); Linux keeps the desktop's own title bar.
+- [ ] **F-8.21 DataSynx in Finder's Share sheet** · deps: F-8.18, F-8.9
+  - Added Session 48 (Jon, 2026-11-28): he looked for DataSynx in Finder's Share sheet first. A Share extension (`native/macos/ShareExtension`, `com.datasynx.app.share`) offered for exactly one file or folder. It shows nothing itself: it opens `datasynx://share?path=…` in the app, as the Finder menu's Share with DataSynx… does (D-64), and closes. The app's share dialog now says when the item isn't in the DataSynx folder, rather than opening blank. Sandboxed with no other entitlement.
+  - *Status (Session 48):* built, not ticked. Tests: the extension's link rules (`ShareExtension/test.sh`, in `native/macos/test.sh`); the app's message for an item outside the folder (DataSynxKit, mutation-checked); packaging tests and `check-app.sh` for the plist, sandbox-only entitlements and signing. Needs Jon's check in Finder: Share › DataSynx opens the share dialog (it may first need turning on under Share › Edit Extensions).
 - [ ] **F-8.13 Auto-update (Velopack)** · deps: F-8.12
 - [x] **F-8.14 Opt-in crash reporting & telemetry** · deps: F-8.1
   - *Status (Session 44):* built and tested (ticked 2026-11-24 on batch run 45472896439, ce5aec1). D-63:

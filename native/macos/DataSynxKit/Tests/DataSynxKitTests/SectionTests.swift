@@ -223,6 +223,12 @@ struct SharingTests {
         #expect(m.error.contains("enter the address"))
         m.picked("/tmp/outside", forLink: false)
         #expect(m.error == "Choose a folder inside your DataSynx folder.")
+        // From Finder's Share sheet, which offers anything: an item outside the folder is explained, not left blank.
+        m.prepareShare(path: "/Users/test/Desktop/notes.txt")
+        #expect(m.shareSheetShown && m.sharePath.isEmpty)
+        #expect(m.error == "“notes.txt” isn't in your DataSynx folder, so it can't be shared. Move it there first, or choose something else.")
+        m.prepareShare(path: "/Users/test/DataSynx/Projects/Plans")
+        #expect(m.error.isEmpty && m.sharePath == "Projects/Plans")
         m.shareEmail = " ben@example.com "
         m.shareExpiry = .week
         await m.share()

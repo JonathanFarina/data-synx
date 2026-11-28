@@ -168,7 +168,7 @@ public final class SharingModel: AgentCalling {
         tab = .byMe
         sharePath = SyncPaths.relative(path, to: syncRoot) ?? ""
         shareEmail = ""
-        error = ""
+        error = Self.outside(path, sharePath, what: "shared")
         shareSheetShown = true
     }
 
@@ -177,8 +177,15 @@ public final class SharingModel: AgentCalling {
         linkPath = SyncPaths.relative(path, to: syncRoot) ?? ""
         linkPassword = ""
         newLinkURL = ""
-        error = ""
+        error = Self.outside(path, linkPath, what: "linked to")
         linkSheetShown = true
+    }
+
+    /// For an item handed over from Finder (its Share sheet offers anything): say why it isn't filled in.
+    private static func outside(_ path: String, _ relative: String, what: String) -> String {
+        guard !path.isEmpty, relative.isEmpty else { return "" }
+        let name = (path as NSString).lastPathComponent
+        return "“\(name.isEmpty ? path : name)” isn't in your DataSynx folder, so it can't be \(what). Move it there first, or choose something else."
     }
 
     /// A folder or file picked in a panel: relative to the sync folder, or an error if it's outside.

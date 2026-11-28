@@ -3,7 +3,7 @@
 #   1. the Swift agent API matches agent.proto (generate-protos.sh --check);
 #   2. DataSynx.xcodeproj matches project.yml (when XcodeGen is installed);
 #   3. DataSynxKit's tests, including the wire tests against the real agent (built here);
-#   4. the Finder extension's badge tests;
+#   4. the Finder extension's badge tests, and the Share extension's;
 #   5. the app builds (Release, unsigned).
 #
 #   native/macos/test.sh
@@ -20,7 +20,7 @@ echo "== Swift agent API"
 
 echo "== Xcode project"
 if command -v xcodegen > /dev/null; then
-  cp -R "$here/project.yml" "$here/App" "$here/FinderSync" "$work/"
+  cp -R "$here/project.yml" "$here/App" "$here/FinderSync" "$here/ShareExtension" "$work/"
   ln -s "$here/DataSynxKit" "$work/DataSynxKit"
   (cd "$work" && xcodegen generate --quiet --spec project.yml)
   diff -q "$here/DataSynx.xcodeproj/project.pbxproj" "$work/DataSynx.xcodeproj/project.pbxproj" > /dev/null \
@@ -37,6 +37,8 @@ DATASYNX_TEST_AGENT="$work/agent/DataSynx.Agent" swift test --package-path "$her
 
 echo "== Finder extension"
 "$here/FinderSync/test.sh"
+echo "== Share extension"
+"$here/ShareExtension/test.sh"
 
 echo "== App build"
 xcodebuild -project "$here/DataSynx.xcodeproj" -scheme DataSynx -configuration Release -derivedDataPath "$work/dd" \

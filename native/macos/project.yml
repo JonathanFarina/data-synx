@@ -45,16 +45,20 @@ targets:
       - target: DataSynxFinder
         embed: true
         codeSign: false
+      - target: DataSynxShare
+        embed: true
+        codeSign: false
     postCompileScripts:
-      # Running from Xcode (ad hoc): sign the embedded Finder extension with its sandbox entitlements, as make-app.sh
-      # does (the extension target itself isn't signed, so Xcode never asks for a provisioning profile).
-      - name: Sign the Finder extension (ad hoc)
+      # Running from Xcode (ad hoc): sign the embedded extensions with their sandbox entitlements, as make-app.sh does
+      # (the extension targets themselves aren't signed, so Xcode never asks for a provisioning profile).
+      - name: Sign the extensions (ad hoc)
         basedOnDependencyAnalysis: false
         script: |
           [ "${CODE_SIGNING_ALLOWED}" = "YES" ] && [ "${CODE_SIGN_IDENTITY}" = "-" ] || exit 0
-          appex="${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/DataSynxFinder.appex"
-          [ -d "$appex" ] || exit 0
-          codesign --force --sign - --entitlements "${PROJECT_DIR}/FinderSync/DataSynxFinder.entitlements" "$appex"
+          plugins="${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}"
+          [ -d "$plugins/DataSynxFinder.appex" ] && codesign --force --sign - --entitlements "${PROJECT_DIR}/FinderSync/DataSynxFinder.entitlements" "$plugins/DataSynxFinder.appex"
+          [ -d "$plugins/DataSynxShare.appex" ] && codesign --force --sign - --entitlements "${PROJECT_DIR}/ShareExtension/DataSynxShare.entitlements" "$plugins/DataSynxShare.appex"
+          exit 0
   DataSynxFinder:
     type: app-extension
     platform: macOS
@@ -74,6 +78,28 @@ targets:
         INFOPLIST_FILE: FinderSync/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         # Signed with FinderSync/DataSynxFinder.entitlements by the app target's script (dev) or make-app.sh (release).
+        CODE_SIGNING_ALLOWED: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  DataSynxShare:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: ShareExtension
+        excludes:
+          - "Tests/**"
+          - "test.sh"
+          - "*.entitlements"
+      - path: FinderSync/AppLinkURL.swift
+    settings:
+      base:
+        PRODUCT_NAME: DataSynxShare
+        PRODUCT_MODULE_NAME: DataSynxShare
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: com.datasynx.app.share
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        # Signed with ShareExtension/DataSynxShare.entitlements by the app target's script (dev) or make-app.sh (release).
         CODE_SIGNING_ALLOWED: NO
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

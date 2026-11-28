@@ -11,11 +11,16 @@
 		3B1919EAEE372004279C5952 /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 625426DDA2B6B25791D31E7D /* MainWindow.swift */; };
 		5AB12F79B727A00CDC6B15A7 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2555D475DB5BDDD65818B99 /* MenuBarView.swift */; };
 		5B65E9C346234CE12D770EB7 /* Snapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A3640D00CA2A1A30B467814 /* Snapshots.swift */; };
+		6393F0D0AC4EF45710E9B884 /* AppLinkURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 418EBA6683D247736169057E /* AppLinkURL.swift */; };
 		66FA44DF4EDF8F007B0748BF /* SecurityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DACEB7C39916CF77D3B28E8 /* SecurityView.swift */; };
 		6DAE6E1E963DA9E1719377B1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F724FF63D9B64E583D846D43 /* Assets.xcassets */; };
 		8A41604B468ACDA676B3D692 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D96BB0493C2C51915F2A1088 /* SettingsView.swift */; };
 		8BE562F8AE074229E1D4E4D3 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2729E088F414F8AFFCA88B /* OnboardingView.swift */; };
 		8FFE8679DBF9E356455E8428 /* BadgeFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED5EF84BF7C7AAFDB60E94FA /* BadgeFile.swift */; };
+		95947CF73E53F4B8E46A9D4E /* DataSynxShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F5C2009466FA3549C35E3FD /* DataSynxShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1AB7EE171DE237D25384516 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC35BF847A64F020D238629F /* ShareViewController.swift */; };
+		AE940BB235352802860E103C /* AppLinkURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 418EBA6683D247736169057E /* AppLinkURL.swift */; };
+		BE26FBFC1A3CF7ACD2B3CA5C /* ShareItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB64E8DE5E92CFC0788C2FE6 /* ShareItems.swift */; };
 		BFA7E78F535F95E89002AB5A /* DataSynxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4006C4CD04D929F473FBB73F /* DataSynxApp.swift */; };
 		E6BC8DC3E65479BF6E876289 /* DataSynxFinder.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AE080F74D71EA12739D37C51 /* DataSynxFinder.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E7ED0F9F4512DD618513C411 /* ProblemsAndHistoryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E15BF0703CAC70A02552CACC /* ProblemsAndHistoryViews.swift */; };
@@ -32,6 +37,13 @@
 			remoteGlobalIDString = 8521ABD95500F23FDEA6DE0E;
 			remoteInfo = DataSynxFinder;
 		};
+		545FF73B6FA2458776BB5D6C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6652D95F5B6554441BD519D7 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 25A7B4DEBEB3901860921056;
+			remoteInfo = DataSynxShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -42,6 +54,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				E6BC8DC3E65479BF6E876289 /* DataSynxFinder.appex in Embed Foundation Extensions */,
+				95947CF73E53F4B8E46A9D4E /* DataSynxShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -49,10 +62,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		175F3346A2BEB0F2124F21CD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1F7E1011EEF7AD0249D3B2E7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		251DE8790383391D24B8C222 /* DataSynx.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DataSynx.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3A3640D00CA2A1A30B467814 /* Snapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snapshots.swift; sourceTree = "<group>"; };
 		4006C4CD04D929F473FBB73F /* DataSynxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataSynxApp.swift; sourceTree = "<group>"; };
+		418EBA6683D247736169057E /* AppLinkURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLinkURL.swift; sourceTree = "<group>"; };
+		4F5C2009466FA3549C35E3FD /* DataSynxShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DataSynxShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		50A75C53C02277F990B2AE92 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		625426DDA2B6B25791D31E7D /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		6951D568D336BFD798E6E40C /* SharingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingView.swift; sourceTree = "<group>"; };
@@ -60,6 +76,7 @@
 		782795A268EDF09A65855CEF /* FinderSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderSync.swift; sourceTree = "<group>"; };
 		8DACEB7C39916CF77D3B28E8 /* SecurityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityView.swift; sourceTree = "<group>"; };
 		A828FB00788308E7F6E32E4A /* DataSynxKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DataSynxKit; path = DataSynxKit; sourceTree = SOURCE_ROOT; };
+		AC35BF847A64F020D238629F /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		AE080F74D71EA12739D37C51 /* DataSynxFinder.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DataSynxFinder.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C720C4C4F398240B384FFD82 /* Common.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common.swift; sourceTree = "<group>"; };
 		D96BB0493C2C51915F2A1088 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -67,6 +84,7 @@
 		ED5EF84BF7C7AAFDB60E94FA /* BadgeFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgeFile.swift; sourceTree = "<group>"; };
 		F2555D475DB5BDDD65818B99 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
 		F724FF63D9B64E583D846D43 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		FB64E8DE5E92CFC0788C2FE6 /* ShareItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareItems.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -116,11 +134,22 @@
 			name = Packages;
 			sourceTree = "<group>";
 		};
+		62F00F56C37A428C6C20BB58 /* ShareExtension */ = {
+			isa = PBXGroup;
+			children = (
+				175F3346A2BEB0F2124F21CD /* Info.plist */,
+				FB64E8DE5E92CFC0788C2FE6 /* ShareItems.swift */,
+				AC35BF847A64F020D238629F /* ShareViewController.swift */,
+			);
+			path = ShareExtension;
+			sourceTree = "<group>";
+		};
 		75916C222561CB25FB70FBF1 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				251DE8790383391D24B8C222 /* DataSynx.app */,
 				AE080F74D71EA12739D37C51 /* DataSynxFinder.appex */,
+				4F5C2009466FA3549C35E3FD /* DataSynxShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -139,6 +168,7 @@
 				58520DA1D26C002673A67410 /* App */,
 				D86B6B696C27982666C8F6DA /* FinderSync */,
 				59FCA3816098C4C564D62098 /* Packages */,
+				62F00F56C37A428C6C20BB58 /* ShareExtension */,
 				75916C222561CB25FB70FBF1 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -146,6 +176,7 @@
 		D86B6B696C27982666C8F6DA /* FinderSync */ = {
 			isa = PBXGroup;
 			children = (
+				418EBA6683D247736169057E /* AppLinkURL.swift */,
 				ED5EF84BF7C7AAFDB60E94FA /* BadgeFile.swift */,
 				782795A268EDF09A65855CEF /* FinderSync.swift */,
 				1F7E1011EEF7AD0249D3B2E7 /* Info.plist */,
@@ -161,7 +192,7 @@
 			buildConfigurationList = FAC92E3388CF13AFD3FAC2C5 /* Build configuration list for PBXNativeTarget "DataSynx" */;
 			buildPhases = (
 				23F23A3333AF133E012F7A05 /* Sources */,
-				E8865CEC5D2A8017157D85CE /* Sign the Finder extension (ad hoc) */,
+				18B6A883BE0DA7A1BE92CBD2 /* Sign the extensions (ad hoc) */,
 				D5D813A561CE10E4181B3E10 /* Resources */,
 				DF360799ED0E7CE0D2115E42 /* Frameworks */,
 				563058EB32FD964BF6FC0394 /* Embed Foundation Extensions */,
@@ -170,6 +201,7 @@
 			);
 			dependencies = (
 				8365FD8389D0112224E4F3C4 /* PBXTargetDependency */,
+				9A570495295B0FF84B4F47F0 /* PBXTargetDependency */,
 			);
 			name = DataSynx;
 			packageProductDependencies = (
@@ -178,6 +210,23 @@
 			productName = DataSynx;
 			productReference = 251DE8790383391D24B8C222 /* DataSynx.app */;
 			productType = "com.apple.product-type.application";
+		};
+		25A7B4DEBEB3901860921056 /* DataSynxShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3BD2CD20A4B0DF10F5A3DA4D /* Build configuration list for PBXNativeTarget "DataSynxShare" */;
+			buildPhases = (
+				D53882041C3521F38818F696 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DataSynxShare;
+			packageProductDependencies = (
+			);
+			productName = DataSynxShare;
+			productReference = 4F5C2009466FA3549C35E3FD /* DataSynxShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		8521ABD95500F23FDEA6DE0E /* DataSynxFinder */ = {
 			isa = PBXNativeTarget;
@@ -209,6 +258,10 @@
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
 					};
+					25A7B4DEBEB3901860921056 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
 					8521ABD95500F23FDEA6DE0E = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
@@ -234,6 +287,7 @@
 			targets = (
 				060FB55C131C79BA113321A5 /* DataSynx */,
 				8521ABD95500F23FDEA6DE0E /* DataSynxFinder */,
+				25A7B4DEBEB3901860921056 /* DataSynxShare */,
 			);
 		};
 /* End PBXProject section */
@@ -250,7 +304,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		E8865CEC5D2A8017157D85CE /* Sign the Finder extension (ad hoc) */ = {
+		18B6A883BE0DA7A1BE92CBD2 /* Sign the extensions (ad hoc) */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -260,14 +314,14 @@
 			);
 			inputPaths = (
 			);
-			name = "Sign the Finder extension (ad hoc)";
+			name = "Sign the extensions (ad hoc)";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "[ \"${CODE_SIGNING_ALLOWED}\" = \"YES\" ] && [ \"${CODE_SIGN_IDENTITY}\" = \"-\" ] || exit 0\nappex=\"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}/DataSynxFinder.appex\"\n[ -d \"$appex\" ] || exit 0\ncodesign --force --sign - --entitlements \"${PROJECT_DIR}/FinderSync/DataSynxFinder.entitlements\" \"$appex\"\n";
+			shellScript = "[ \"${CODE_SIGNING_ALLOWED}\" = \"YES\" ] && [ \"${CODE_SIGN_IDENTITY}\" = \"-\" ] || exit 0\nplugins=\"${TARGET_BUILD_DIR}/${PLUGINS_FOLDER_PATH}\"\n[ -d \"$plugins/DataSynxFinder.appex\" ] && codesign --force --sign - --entitlements \"${PROJECT_DIR}/FinderSync/DataSynxFinder.entitlements\" \"$plugins/DataSynxFinder.appex\"\n[ -d \"$plugins/DataSynxShare.appex\" ] && codesign --force --sign - --entitlements \"${PROJECT_DIR}/ShareExtension/DataSynxShare.entitlements\" \"$plugins/DataSynxShare.appex\"\nexit 0\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -293,8 +347,19 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6393F0D0AC4EF45710E9B884 /* AppLinkURL.swift in Sources */,
 				8FFE8679DBF9E356455E8428 /* BadgeFile.swift in Sources */,
 				10185A5B57AE22AD5C118ECE /* FinderSync.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D53882041C3521F38818F696 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AE940BB235352802860E103C /* AppLinkURL.swift in Sources */,
+				BE26FBFC1A3CF7ACD2B3CA5C /* ShareItems.swift in Sources */,
+				A1AB7EE171DE237D25384516 /* ShareViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -306,9 +371,36 @@
 			target = 8521ABD95500F23FDEA6DE0E /* DataSynxFinder */;
 			targetProxy = 17AFADE896EBF617E3D16632 /* PBXContainerItemProxy */;
 		};
+		9A570495295B0FF84B4F47F0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 25A7B4DEBEB3901860921056 /* DataSynxShare */;
+			targetProxy = 545FF73B6FA2458776BB5D6C /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		239A0B3EF19433EC61608DE5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.datasynx.app.share;
+				PRODUCT_MODULE_NAME = DataSynxShare;
+				PRODUCT_NAME = DataSynxShare;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
 		33ACBDA09C4C561E6AF7A670 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -348,6 +440,28 @@
 				SDKROOT = macosx;
 			};
 			name = Debug;
+		};
+		5878E9C29041657A2B714691 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.datasynx.app.share;
+				PRODUCT_MODULE_NAME = DataSynxShare;
+				PRODUCT_NAME = DataSynxShare;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
 		};
 		6E3AEAF9B09627DCDB5D3C8E /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -529,6 +643,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		3BD2CD20A4B0DF10F5A3DA4D /* Build configuration list for PBXNativeTarget "DataSynxShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				239A0B3EF19433EC61608DE5 /* Debug */,
+				5878E9C29041657A2B714691 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		679C16DA4F830A360D57D3DA /* Build configuration list for PBXNativeTarget "DataSynxFinder" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

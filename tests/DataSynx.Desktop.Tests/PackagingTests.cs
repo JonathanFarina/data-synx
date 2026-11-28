@@ -92,6 +92,24 @@ public sealed class PackagingTests
     }
 
     [Fact]
+    public void The_share_extension_is_in_finders_share_sheet_and_can_do_nothing_but_open_the_app()
+    {
+        var plist = File.ReadAllText(Path.Combine(Repo(), "native", "macos", "ShareExtension", "Info.plist"));
+        var entitlements = File.ReadAllText(Path.Combine(Repo(), "native", "macos", "ShareExtension", "DataSynxShare.entitlements"));
+        var script = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-app.sh"));
+        var project = ProjectYml();
+        Assert.Contains("<string>com.apple.share-services</string>", plist, StringComparison.Ordinal);
+        Assert.Contains("<string>DataSynxShare.ShareViewController</string>", plist, StringComparison.Ordinal); // module.class
+        Assert.Contains("<string>com.datasynx.app.share</string>", plist, StringComparison.Ordinal); // inside the app's ID
+        Assert.Contains("PRODUCT_MODULE_NAME: DataSynxShare", project, StringComparison.Ordinal);
+        Assert.Contains("@count == 1).@count == 1", plist, StringComparison.Ordinal); // one item only
+        // Sandboxed with nothing else: no files, no network (it passes a path to the app).
+        Assert.Contains("com.apple.security.app-sandbox", entitlements, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(entitlements, "<key>"));
+        Assert.Contains("--entitlements \"$stage/share.entitlements\" \"$share\"", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Each_bundle_carries_only_its_own_architecture()
     {
         // The Apple Silicon DMG had Intel slices in universal libraries (libsodium, Swift's back-deployment library).

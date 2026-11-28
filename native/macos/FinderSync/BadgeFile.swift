@@ -76,11 +76,3 @@ struct BadgeFile: Decodable, Equatable {
     }
 }
 
-/// The datasynx: link for a menu action on `path` (F-8.7 handles it in the app).
-func appLink(_ action: String, path: String) -> URL? {
-    var parts = URLComponents()
-    parts.scheme = "datasynx"
-    parts.host = action
-    parts.queryItems = [URLQueryItem(name: "path", value: path)]
-    return parts.url
-}

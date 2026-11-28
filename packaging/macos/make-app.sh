@@ -53,6 +53,9 @@ appex="$app/Contents/PlugIns/DataSynxFinder.appex"
 plutil -lint "$appex/Contents/Info.plist"
 # The entitlements each part is signed with.
 cp "$root/native/macos/FinderSync/DataSynxFinder.entitlements" "$stage/finder.entitlements"
+cp "$root/native/macos/ShareExtension/DataSynxShare.entitlements" "$stage/share.entitlements"
+share="$app/Contents/PlugIns/DataSynxShare.appex"
+plutil -lint "$share/Contents/Info.plist"
 cp "$root/packaging/macos/agent.entitlements" "$stage/agent.entitlements"
 cp "$root/packaging/macos/app.entitlements" "$stage/app.entitlements"
 
@@ -71,6 +74,7 @@ while IFS= read -r -d '' file; do
 done < <(find "$app/Contents/MacOS" -type f ! -name DataSynx ! -name datasynx-agent -print0)
 "${sign[@]}" --entitlements "$stage/agent.entitlements" "$app/Contents/MacOS/datasynx-agent"
 "${sign[@]}" --entitlements "$stage/finder.entitlements" "$appex"
+"${sign[@]}" --entitlements "$stage/share.entitlements" "$share"
 "${sign[@]}" --entitlements "$stage/app.entitlements" "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"
