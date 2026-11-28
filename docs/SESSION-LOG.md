@@ -996,3 +996,8 @@ Newest entry at the bottom. Template:
 - **Single-architecture bundles (b98489a):** the arm64 bundle had x86_64 slices in universal `libsodium.dylib` and `libswiftCompatibilitySpan.dylib`. `make-app.sh` now thins every Mach-O to the build's architecture and `check-app.sh` enforces it. Local CI and `release-local.sh 0.9.3` passed; the arm64 DMG holds 20 Mach-O files, all arm64.
 - **A13 done (2026-11-28):** Jon confirmed the Finder menu works: Control-click › Share with DataSynx… opens the app. He had first looked in Finder's Share sheet, where DataSynx doesn't appear (that would need a separate Share extension). **F-8.12 ticked**, at eb9b2e8 on the local checks above. Phase 8 is now 9 of 18; the total is 77 of 104.
 - **Next:** the next unticked PLAN item whose deps are met. Possible follow-up for Jon: a Share-sheet extension.
+- **F-8.21 Share sheet (f108dd9), built, not ticked:** a Share extension opens `datasynx://share?path=…` in the app, and the app's share and link dialogs explain items outside the DataSynx folder. It needs Jon's check in Finder.
+- **Two flaky tests fixed on the way to green:**
+  - The missing-folder recovery test (8aa1355): a 60 s wait, and the last state on a timeout. It passed 10 of 10 alone.
+  - A race in my own access-token tests (b481408): they read the token before the loop had stored it. 30 of 30 passed under load.
+- Third full local run green: Linux, macOS and `release-local.sh 0.9.4` (both DMGs notarised; the arm64 one has both extensions and 21 Mach-O files, all arm64).
