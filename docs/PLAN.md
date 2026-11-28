@@ -18,11 +18,11 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 4 · Namespace, journal & transfer coordination | 10 | 10 |
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
-| 7 · Web (link viewer + admin console) | 5 | 4 |
+| 7 · Web (link viewer + admin console) | 5 | 5 |
 | 8 · Desktop apps | 19 | 10 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **105** (102 for v1.0) | **78** |
+| **Total** | **105** (102 for v1.0) | **79** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -420,9 +420,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Tests:** server tests, the viewer's browser test (a report carries only the link's ID), the console's browser test (a reported link taken down from the queue), and Node checks of the built pages. Mutation-checked: 14 of 14 caught.
   - **→ M2** (with Phase 6)
 
-- [ ] **F-7.5 Email verification page** · deps: F-7.1, F-3.2
+- [x] **F-7.5 Email verification page** · deps: F-7.1, F-3.2 · ✅ 2026-11-28 · b984877 · local CI (Jon: no GitHub run)
   - Found in Session 47: the verification email links to `<web>/verify-email#<token>`, but the web host has no such page, so the link gives a 404. Add the page: it reads the token from the fragment (never sent to the server in the URL), calls `VerifyEmail`, and says what happened (verified, expired, already used). The app's paste-the-link step keeps working.
-  - *Status (Session 48):* built, not ticked (it ticks with the next full check). `/verify-email` is now a web-host page (`web/src/verify`, `static/verify.html`) with SRI and the host's policy. It reads the token from the fragment, clears it from the address bar, and posts it to the API's existing `/api/verify-email`, which now allows the web origins (CORS policy `web`). The API's own inline copy of the page is gone. Outcomes: confirmed; expired or already used (the API deliberately doesn't say which, so neither does the page, unlike this item's first wording); too many tries or unreachable, with a Try again button that keeps the token in memory; an incomplete link. A link pasted into a tab already on the page is handled too (found by the browser test).
+  - *Status (Session 48):* ticked on the local checks (Linux; macOS `check.sh --full` with Playwright, so the browser tests ran). `/verify-email` is now a web-host page (`web/src/verify`, `static/verify.html`) with SRI and the host's policy. It reads the token from the fragment, clears it from the address bar, and posts it to the API's existing `/api/verify-email`, which now allows the web origins (CORS policy `web`). The API's own inline copy of the page is gone. Outcomes: confirmed; expired or already used (the API deliberately doesn't say which, so neither does the page, unlike this item's first wording); too many tries or unreachable, with a Try again button that keeps the token in memory; an incomplete link. A link pasted into a tab already on the page is handled too (found by the browser test).
     - **Tests:** unit tests of the page's rules (Node); the web host serves it with `no-store` and a policy that allows calls to the API only; the API refuses the page itself and allows the web origin but not another (mutation-checked); and a browser test (Chromium, the real API and web host) runs a fresh sign-up's emailed link, then a reused link, a link pasted into the open tab, and a bare link, and checks the address is confirmed in the database. Mutation-checked in the browser: dropping the same-tab handling or the CORS grant fails it.
 
 ## Phase 8 — Desktop apps (`DataSynx.Desktop` + native)

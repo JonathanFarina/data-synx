@@ -8,7 +8,7 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 *Default (applied, D-26):* **per-node key tree.** Say if you'd rather optimise for storage dedup.
 
 **Q22. Where app updates come from (F-8.13).** Auto-update (Velopack) needs a feed of signed releases. It could be GitHub Releases on the repository, one place for everyone. Or it could be hosted beside each operator's server, so a self-hosted install updates from its own operator. Either way, publishing a release needs Jon's go-ahead, and the releases need signing (F-8.12, A3).
-*No default yet: F-8.13 waits for this and for A3.*
+**Answer (Jon, 2026-11-28): GitHub Releases** on the repository, one feed for everyone (D-68).
 
 ## Actions waiting on Jon
 
@@ -29,6 +29,7 @@ New questions go under *Open*, each with a recommended default. **Jon's rule (20
 | A12 | **Turn on the nightly real-GCS test.** Create a test bucket and a service account with access to that bucket only, store its JSON key as the GitHub secret `DSX_GCS_SA_JSON`, and set the variable `DSX_GCS_BUCKET`. Steps: [runbooks/real-cloud-nightly.md](runbooks/real-cloud-nightly.md#google-cloud-storage-f-25-action-a12). | F-2.5 (tick gate, D-36) | Waiting |
 | A13 | **Check the signed app on your Mac** (F-8.12). First stop the old agent (quit DataSynx, then `pkill -f "datasynx-agent serve"`). Open `artifacts/release/0.9.4/DataSynx-0.9.4-macos-arm64.dmg`, drag DataSynx to Applications (it replaces the Avalonia build there), open it, then: System Settings › General › Login Items & Extensions › File Providers / Finder: turn on DataSynx; in Finder, check your DataSynx folder shows badges and that Control-click › Share with DataSynx… opens the app. Tell Claude what you saw. **Done (2026-11-28):** with 0.9.2, badges show and Control-click › Share with DataSynx… opens the app. | F-8.12 | ✅ Done (2026-11-28) |
 | A14 | *(Optional)* Delete the old local `master` branch in your clone (`git branch -D master`). It's the pre-purge history (deleted on GitHub, A7; keys rotated, A1) and makes a local `gitleaks --all` scan report 3 old findings. | — | Optional |
+| A15 | **Make the repository public** (D-68: installed apps fetch updates from its GitHub Releases, which GitHub serves only to signed-in users while it's private). Every pushed branch was scanned for secrets first: `main` and `legacy-2022` are clean. The old leaked keys are only on your local `master`, so don't push it (A14 deletes it). On GitHub: Settings › General › Danger Zone › Change visibility › Public. | F-8.13 | Waiting |
 
 ## Answered
 

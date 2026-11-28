@@ -20,7 +20,7 @@ To change a decision, add a new entry that supersedes it. Never edit history.
 | D-11 | gRPC (HTTP/2) for the client↔server control plane | Accepted |
 | D-12 | Three-tree sync model, optimistic concurrency, conflicted copies | Accepted |
 | D-13 | Headless agent + separate UI process | Accepted |
-| D-14 | Velopack for installers and auto-update | Accepted |
+| D-14 | Velopack for installers and auto-update | Accepted (macOS: Sparkle, D-68) |
 | D-15 | Symlinks are not followed or synced in v1 | Accepted |
 | D-16 | v1 = full-sync folder + selective sync; on-demand files in a later phase | Accepted (Q3) |
 | D-17 | Namespaces `DataSynx.*` (no `Wckdrzr.` prefix) | Accepted |
@@ -479,3 +479,10 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - **Why:** with 0.9.1 on Jon's Mac (macOS 27), the agent couldn't write into `~/Library/Group Containers/642GVV48WY.com.datasynx`, so there were no badges. macOS protects group containers and refused it (`TCC denied kTCCServiceSystemPolicyAppDataDetailed`, "requires indirect object have an associated app bundle": the container's owner is the extension). Probes signed with the Developer ID, hardened runtime and the group entitlement were refused too, even notarised, as an app's child and as the app itself. Only a provisioning profile would authorise the claim, and the agent is a bare executable, which can't carry one.
 - **Safety:** the exception is read-only and covers one folder, which holds only the badges (paths relative to the sync folder, and the sync state). A probe with the same exception read `Finder/badges.json` but was refused the `agent-ipc-token` beside it. The extension still has no network and no access to the user's files. The file stays readable by the user alone (mode 600).
 - **Rejected:** a Developer ID provisioning profile for the group (the agent couldn't use it, and it adds a portal step to every build); having the Swift app write the file (it has the same container problem); talking to the agent over IPC from the extension (D-64 chose no second way into the agent).
+
+### D-68 App updates come from GitHub Releases
+**Decision (Jon, Session 48, Q22, for F-8.13):** desktop apps look for updates in the repository's GitHub Releases: one feed for every install, whichever server it uses. Not a feed hosted beside each operator's server.
+- **Only published releases count.** `release.yml` and `release-local.sh` make drafts (D-65), which the update check never sees, so nothing reaches users until Jon publishes a release.
+- **Signed twice:** each download is signed and notarised for the OS (F-8.12), and the update feed's own signature is checked before an update is applied, so a changed feed or file is refused.
+- **The repository goes public (Jon, 2026-11-28).** GitHub serves a private repository's releases only to signed-in users, so installed apps couldn't reach them. Jon chose to make `data-synx` public rather than keep a separate public releases repository. Jon flips the visibility himself (A15). Before that, every pushed branch was scanned: `main` and `legacy-2022` have no secrets; the old leaked keys (rotated in A1) survive only on Jon's local `master`, which is never pushed (A14).
+- **macOS uses Sparkle, not Velopack (Jon, 2026-11-28).** Amends D-14 for macOS. The Mac app is native Swift (D-66) and Velopack has no Swift library; Sparkle 2 (MIT) is the standard updater for native Mac apps, with an EdDSA-signed feed. Windows and Linux keep Velopack (D-14).
