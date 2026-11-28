@@ -1001,3 +1001,5 @@ Newest entry at the bottom. Template:
   - The missing-folder recovery test (8aa1355): a 60 s wait, and the last state on a timeout. It passed 10 of 10 alone.
   - A race in my own access-token tests (b481408): they read the token before the loop had stored it. 30 of 30 passed under load.
 - Third full local run green: Linux, macOS and `release-local.sh 0.9.4` (both DMGs notarised; the arm64 one has both extensions and 21 Mach-O files, all arm64).
+- **The "App Update Required … will not open in macOS 28" notification** (Jon's screenshot): it came from `check-app.sh` running the Intel bundle's agent under Rosetta during `release-local.sh`, not from the installed arm64 app. Fixed in c1a5072: the agent's run check happens only for the host's architecture. Verified on the 0.9.4 Intel DMG.
+- **F-8.21 ticked** (2026-11-28): Jon confirmed Share › DataSynx works with 0.9.4. Phase 8 is now 10 of 19; the total is 78 of 105.
