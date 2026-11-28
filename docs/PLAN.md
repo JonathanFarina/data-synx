@@ -14,7 +14,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 0 · Foundations | 6 | 6 |
 | 1 · Core formats & crypto | 10 | 10 |
 | 2 · Storage & multi-cloud | 10 | 5 |
-| 3 · Accounts, auth & admin | 10 | 9 |
+| 3 · Accounts, auth & admin | 10 | 10 |
 | 4 · Namespace, journal & transfer coordination | 10 | 10 |
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 20 | 11 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **106** (103 for v1.0) | **80** |
+| **Total** | **106** (103 for v1.0) | **81** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -144,12 +144,12 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [x] **F-3.8 Tiers, quotas & usage metering** · deps: F-3.1
   - Daily per-account snapshots of stored bytes (logical and physical after dedup), plus upload/download bytes and link-download bytes. Retained 24 months and exportable (CSV/JSON) for future billing (D-31).
   - *Status (Session 24):* built and tested: tiers (quota, basis, file-size limit, version retention), account overrides, quota check with row locking, transfer recording, daily snapshots in Workers (catch-up, 24-month purge), CSV/JSON export (`export-usage` command; admin API in F-3.10), `QuotaService.GetUsage` (D-44). Keeping the live counters exact is F-4.8; recording transfers is wired in by F-4.4 and F-6.
-- [ ] **F-3.9 Account deletion** · deps: F-4.7, F-6.6
+- [x] **F-3.9 Account deletion** · deps: F-4.7, F-6.6 · ✅ 2026-11-28 · dc3b53b, f8e4968 · local CI (Jon: no GitHub run)
   - 7-day window, then shares revoked, metadata purged and blobs GC'd (verified empty).
-  - *Status (Session 48):* built, not ticked (D-69; Jon approved the mockup, https://claude.ai/artifact/Jns2pKW7KXUc52mXYDjEPp).
+  - *Status (Session 48):* ticked 2026-11-28 on the local checks (D-69; Jon approved the mockup, https://claude.ai/artifact/Jns2pKW7KXUc52mXYDjEPp).
     - **Server:** `DeleteAccount` (password and code again) signs every device out and pauses the account's shares and links. Signing in within 7 days returns the date and a single-use keep token (`KeepAccount`); support can cancel at the user's request. The Workers' pass sends the day-6 reminder, then on day 7 ends the shares as a revoke does, queues every stored object, deletes the rows, sends recipients' mounts to their trash, and checks nothing is left in the database, the deletion queue or any store before the last email. HTML emails with the icon embedded.
     - **Agent and apps:** `DeleteAccount` and `KeepAccount` through the agent; paused shares stop syncing and keep their files. Mac and Avalonia: Settings › Account › Delete Account… (what happens, a box to tick, then the password and code), Keep My Account / Continue Deleting at sign-in, the deletion date on the welcome screen, paused shares under Shared with me. Admin console: the date in the user list and page, and Cancel deletion with a reason.
-    - **Tests:** API end to end against PostgreSQL and a real file store (asking, signing out, pausing, keeping, admin cancel, the purge with its check, a stray object holding the check back); the real agent (delete, sign in, leave or keep; a recipient's agent pausing and resuming a share); Swift model tests; Avalonia view tests; the admin console in a browser.
+    - **Tests:** API end to end against PostgreSQL and a real file store (asking, signing out, pausing, keeping, admin cancel, the purge with its check, a stray object holding the check back); the real agent (delete, sign in, leave or keep; a recipient's agent pausing and resuming a share); Swift model tests; Avalonia view tests; the admin console in a browser. Mutation-checked: 8 of 9 server guards caught; the 9th (a link's owner leaving) is also caught by the check on its maker.
 - [x] **F-3.10 Admin accounts, roles & admin API** · deps: F-3.3
   - System admins are separate from end users, with mandatory MFA. Roles: `owner`, `operator`, `support`.
   - Covers stores and profiles, tiers and quotas, users (search, suspend, quota override, usage), feature flags, link takedown, usage export. Every admin action is audited.

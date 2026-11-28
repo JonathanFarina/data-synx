@@ -1020,3 +1020,9 @@ Newest entry at the bottom. Template:
 - Local CI on b745282 green (Linux; macOS 1,513 tests, 0 failed), after a first run ran out of disk. `test-update.sh` passed once its notes check expected the feed's escaped apostrophe (35fac0f).
 - **0.9.6 published** (Jon's go-ahead), tag `v0.9.6` on 9215159. **F-8.13 ticked** (2026-11-28): Jon's installed 0.9.5 updated itself to 0.9.6 from the published release, and the new app restarted the agent. Phase 8 is 11 of 20; the total is 80 of 106.
 - **Next:** F-8.22 (Velopack) waits for F-8.16 and F-8.17; the next unticked PLAN item with its dependencies met.
+- **F-3.9 account deletion built and ticked** (dc3b53b, 5496628, f8e4968; D-69). Jon approved the mockup (https://claude.ai/artifact/Jns2pKW7KXUc52mXYDjEPp), with colour and the icon in the emails.
+  - Asking (password and code) signs every device out and pauses shares and links; signing in within 7 days offers Keep My Account (a hashed, single-use token); support can cancel with a reason. Day 6 reminder; day 7 the Workers end the shares as a revoke does, delete every object and row, and check nothing is left before the last email.
+  - The server can't read folder names, so the email to people the account shares with doesn't name the folder (the mockup did); the apps' notice does.
+  - Apps: Mac and Avalonia Settings › Account › Delete Account…, the keep/leave screens at sign-in, the date on the welcome screen, paused shares under Shared with me. Admin console: the date, and Cancel deletion.
+  - Local CI green: Linux in Docker; macOS 1,524 tests (0 failed), native tests and the browser tests. Mutation checks found one gap (exports of a deleted account); a test now covers it.
+- **Next:** with Phases 1–7 complete, the open items are F-2.4/F-2.5 (A11, A12), F-2.8–F-2.10, Phase 8's Windows and Linux items, and Phase 9.

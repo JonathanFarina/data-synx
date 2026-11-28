@@ -184,6 +184,14 @@ public sealed partial class SignInTests
         await ShareAsync(theirsAuth, theirFolder, WithGrant(received, GrantFor(theirs, owner, received, theirFolder)));
         Assert.True(await Count("SELECT count(*) FROM pack_locations WHERE account_id = @a", ("a", owner.AccountId)) > 0);
 
+        // A disaster-recovery export of it (F-4.10), in the store: it goes too.
+        var storeDir = await ScalarOf<string>("SELECT settings->>'root' FROM stores WHERE id = @s", ("s", store));
+        var exportFile = Path.Combine(storeDir, "objects", "d_exports_", $"d_{owner.AccountId:N}_", "o_20261128-000000-1.dsxe_");
+        Directory.CreateDirectory(Path.GetDirectoryName(exportFile)!);
+        await File.WriteAllBytesAsync(exportFile, [1, 2, 3, 4], Ct);
+        await Exec("INSERT INTO namespace_exports (account_id, export_id, store_id, object_key, seq, schema, rows, size_bytes, created_at) VALUES (@a, @e, @s, @k, 1, 1, 1, 4, now())",
+            ("a", owner.AccountId), ("e", Guid.CreateVersion7()), ("s", store), ("k", $"exports/{owner.AccountId:N}/20261128-000000-1.dsxe"));
+
         await DeleteAsync(ownerAuth, owner);
         var maintenance = new MaintenanceService(_db.DataSource,
             new RegistryMaintenanceStores(_factory.Services.GetRequiredService<StoreRegistry>()), _factory.Services.GetRequiredService<ServerSecretProtector>(),
@@ -207,6 +215,8 @@ public sealed partial class SignInTests
         Assert.Equal(0L, await Count("SELECT count(*) FROM shares WHERE @a IN (owner_account_id, granter_account_id, recipient_account_id)", ("a", owner.AccountId)));
         Assert.True(await TrashedAsync(shared.Recipient.AccountId, shared.Mount));
         Assert.Equal(0L, await Count("SELECT count(*) FROM object_deletions"));
+        Assert.Equal(0L, await Count("SELECT count(*) FROM namespace_exports WHERE account_id = @a", ("a", owner.AccountId)));
+        Assert.False(File.Exists(exportFile));
         var storeRoot = await ScalarOf<string>("SELECT settings->>'root' FROM stores WHERE id = @s", ("s", store));
         Assert.DoesNotContain(Directory.EnumerateFiles(storeRoot, "*", SearchOption.AllDirectories), f => f.Contains(owner.AccountId.ToString("N"), StringComparison.Ordinal));
         Assert.Equal(1L, await Count("SELECT count(*) FROM account_deletions WHERE account_id = @a AND verified_at IS NOT NULL AND email IS NULL", ("a", owner.AccountId)));
