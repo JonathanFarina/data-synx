@@ -125,7 +125,7 @@ public sealed class AccessTokensTests : IDisposable
         account.FailNext(new HttpRequestException("connection reset"));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var running = tokens.RunAsync(stop.Token); // no token yet: refreshes at once
-        await Until(() => tokens.Current is not null, "a token after the failures");
+        await Until(() => tokens.Current == "access-4", "a token after the failures");
         Assert.Equal(4, account.Calls);
         Assert.Equal("access-4", tokens.Current);
         Assert.False(running.IsCompleted);
@@ -144,8 +144,9 @@ public sealed class AccessTokensTests : IDisposable
         Assert.Equal(0, account.Calls); // 13 minutes to go: nothing to do
 
         time.Jump(TimeSpan.FromHours(1)); // asleep for an hour: the timers didn't count it
-        await Until(() => account.Calls == 1, "a refresh soon after waking");
-        Assert.Equal("access-1", tokens.Current);
+        // The new token itself, not the call count: the fake counts the call before the loop stores what it returned.
+        await Until(() => tokens.Current == "access-1", "a refresh soon after waking");
+        Assert.Equal(1, account.Calls);
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
     }
