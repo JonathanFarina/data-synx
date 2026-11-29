@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 16 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
-| 8 · Desktop apps | 20 | 11 |
+| 8 · Desktop apps | 20 | 12 |
 | 9 · Production readiness & v1.0 | 8 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **106** (103 for v1.0) | **81** |
+| **Total** | **106** (103 for v1.0) | **82** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -505,9 +505,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Ticked 2026-11-28 (eb9b2e8, local CI per Jon: Linux, macOS `check.sh --full`, native tests, `release-local.sh 0.9.3`).* Jon's Finder check (A13): with 0.9.2 the extension loads, the sync folder shows badges, and Control-click › Share with DataSynx… opens the app. Along the way: the app group was dropped for a one-folder read-only exception (D-67), and each DMG now holds only its own architecture. The workflow's app group line above is out of date (D-67).
 - [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
   - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Deferred with the Windows client (D-53, D-61); needs A3's Windows signing identity.*
-- [ ] **F-8.17 Linux packages** · deps: F-8.15
+- [x] **F-8.17 Linux packages** · deps: F-8.15 · ✅ 2026-11-29 · 2077896 · local CI (Jon: no GitHub run)
   - Split from F-8.12 (Session 46). An AppImage and a tarball from the release workflow, with the desktop entry and icon (F-8.15). No signing identity needed.
-  - *Status (Session 50):* built, not ticked (D-71). `packaging/linux/make-linux.sh` builds both for x64 and arm64 (pinned tools); `release.yml` builds and checks them on native runners and adds them to the draft; `release-local.sh` builds and checks them in Docker. The agent is started through the AppImage (a mount of its own), the menu entry and login items name the `.AppImage` file, the icon is copied out of the mount, and the app no longer hands its open files to programs it starts (the agent kept the app's mount alive). `check-linux.sh` runs the packages as a desktop would on both architectures (FUSE, Xvfb, keyring, no .NET): green. Unit tests for the paths, the agent's command, the icon copy and close-on-exec; mutation-checked: 5 of 5 caught. Ticked at the stage's end (D-62).
+  - *Status (Session 50):* built, not ticked (D-71). `packaging/linux/make-linux.sh` builds both for x64 and arm64 (pinned tools); `release.yml` builds and checks them on native runners and adds them to the draft; `release-local.sh` builds and checks them in Docker. The agent is started through the AppImage (a mount of its own), the menu entry and login items name the `.AppImage` file, the icon is copied out of the mount, and the app no longer hands its open files to programs it starts (the agent kept the app's mount alive). `check-linux.sh` runs the packages as a desktop would on both architectures (FUSE, Xvfb, keyring, no .NET): green. Unit tests for the paths, the agent's command, the icon copy and close-on-exec; mutation-checked: 5 of 5 caught. Ticked 2026-11-29 on the stage's local runs (macOS `check.sh --full`, CI's Linux job in Docker).
 - [x] **F-8.18 Native macOS app (SwiftUI)** · deps: F-8.1–F-8.9, F-8.14 · ✅ 2026-11-27 · 482aa0c · local CI (Jon: no GitHub run)
   - Added with D-66 (Session 48). The approved layout: a menu-bar popover; a main window with a sidebar (Overview, Sharing, Problems, History & Trash, Security) and segmented tabs inside sections; a tabbed Settings window (⌘,) whose changes apply at once. Onboarding in its own window: sign in (with two-step code or approval from another device), create an account (recovery key shown, then three words checked, then email confirmed), choose the folder, choose what to sync.
   - Everything the Avalonia app does on macOS: every agent call it makes, `datasynx:` links (and links that arrive before setup is finished), starting the agent if it isn't running, `--background` at login, setting `app_path` for the login item, and app crash reports in the agent's format (F-8.14).
