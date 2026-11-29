@@ -71,4 +71,48 @@ public sealed class DesktopEntryTests : IDisposable
         Assert.False(File.Exists(entry.EntryPath));
         Assert.Contains("x-scheme-handler/datasynx=com.datasynx.app.desktop;", File.ReadAllText(entry.MimeAppsPath), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_entry_names_a_lasting_copy_of_the_icon_kept_current()
+    {
+        // The app's own icon may be inside an AppImage's mount, gone once the app quits (F-8.17).
+        var entry = Entry();
+        var mount = Path.Combine(_root, "mount");
+        Directory.CreateDirectory(mount);
+        var icon = Path.Combine(mount, "datasynx.png");
+        File.WriteAllBytes(icon, [0x89, (byte)'P', (byte)'N', (byte)'G', 1]);
+
+        Assert.True(entry.Register("/home/me/DataSynx.AppImage", icon));
+        Assert.Equal(Path.Combine(_root, "data", "icons", "hicolor", "256x256", "apps", "com.datasynx.app.png"), entry.IconCopyPath);
+        Assert.Equal(File.ReadAllBytes(icon), File.ReadAllBytes(entry.IconCopyPath));
+        Assert.Contains($"Icon={entry.IconCopyPath}\n", File.ReadAllText(entry.EntryPath), StringComparison.Ordinal);
+
+        Directory.Delete(mount, recursive: true); // the app quit
+        Assert.True(File.Exists(entry.IconCopyPath));
+
+        Directory.CreateDirectory(mount); // a new version with a new icon
+        File.WriteAllBytes(icon, [0x89, (byte)'P', (byte)'N', (byte)'G', 2]);
+        Assert.True(entry.Register("/home/me/DataSynx.AppImage", icon));
+        Assert.Equal(2, File.ReadAllBytes(entry.IconCopyPath)[^1]);
+        Assert.False(entry.Register("/home/me/DataSynx.AppImage", icon)); // nothing to change
+    }
+
+    [Fact]
+    public void An_icon_that_is_missing_relative_or_too_big_isnt_copied()
+    {
+        var entry = Entry();
+        Directory.CreateDirectory(_root);
+        var big = Path.Combine(_root, "big.png");
+        using (var f = File.Create(big))
+        {
+            f.SetLength(DesktopEntry.MaxIconBytes + 1);
+        }
+
+        foreach (var icon in new[] { big, Path.Combine(_root, "none.png"), "datasynx.png" })
+        {
+            entry.Register("/opt/datasynx/datasynx", icon);
+            Assert.Contains("Icon=folder-sync\n", File.ReadAllText(entry.EntryPath), StringComparison.Ordinal);
+            Assert.False(File.Exists(entry.IconCopyPath));
+        }
+    }
 }

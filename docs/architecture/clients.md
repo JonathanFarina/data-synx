@@ -115,6 +115,15 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 - **Long paths** enabled in the app manifest. `\\?\` prefixes are used internally.
 - **Packaging:** Velopack `Setup.exe` (per-user install, no admin), code-signed with Azure Trusted Signing (D-25).
 
+## 4a. Linux packages (F-8.17, D-71)
+
+- **Two downloads per architecture (x64, arm64), unsigned:** `DataSynx-<v>-linux-<x86_64|aarch64>.AppImage` and `DataSynx-<v>-linux-<x64|arm64>.tar.gz`. Both hold the same folder: the Avalonia app (`datasynx`), its icon, a README, and the self-contained agent in `agent/` (two of its .NET libraries differ from the app's, so they can't share a folder). Built by `packaging/linux/make-linux.sh`; appimagetool and the AppImage runtime are pinned by version and SHA-256.
+- **The tarball runs in place.** The first start adds the menu entry and the `datasynx:` handler (F-8.15); moving the folder is followed at the next start.
+- **The AppImage** mounts itself at a new temporary folder each run and unmounts it when the app quits, so nothing lasting points inside it: the menu entry and the app's login item run the `.AppImage` file, and the agent is started (by the app, and at login) as `DataSynx.AppImage agent serve …`, which `AppRun` routes to the agent. The agent thus has a mount of its own and outlives the app. The menu entry's icon is a copy in `~/.local/share/icons/hicolor/256x256/apps/`.
+- **Open files stay with the app:** before it starts another program (the agent, `xdg-open`) the app marks its descriptors close-on-exec. Otherwise the agent inherited, among others, the AppImage runtime's keep-alive pipe and kept the app's mount alive for as long as it ran.
+- **Needs** a distribution .NET 10 supports (glibc), libicu, fontconfig, X11 or XWayland, FUSE for the AppImage, and a Secret Service (F-5.16). No auto-update yet (Velopack, F-8.22).
+- **Proof:** `packaging/linux/check-linux.sh` runs the packages on their own architecture as a desktop would (FUSE, Xvfb, a throwaway keyring, no .NET installed): the app starts the agent through the AppImage, both entries point at the `.AppImage` file, and the agent still answers once the app has quit and its mount is gone. It runs in CI (x64), in `release.yml` (x64 and arm64 on native runners), and from a Mac in Docker (`packaging/linux/in-docker.sh`, which `release-local.sh` calls).
+
 ## 5. Updates, crash reporting, telemetry
 - Velopack update channels: `stable` and `beta`. Delta updates. Signature verification before applying.
 - Crash reports and telemetry are **opt-in** and contain **no file names, paths or content**. Only counts, timings, error codes and versions. They go through the same OpenTelemetry pipeline.

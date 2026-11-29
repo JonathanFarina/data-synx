@@ -12,6 +12,9 @@ public sealed class DesktopEntry(string dataHome, string configHome, IReadOnlyLi
     /// <summary>The entry's file name (its desktop file ID).</summary>
     public const string FileName = LoginItems.AppId + ".desktop";
 
+    /// <summary>The largest icon file copied (the app's is under 10 KB).</summary>
+    public const int MaxIconBytes = 1 << 20;
+
     /// <summary>The MIME type desktops use for a URL scheme's handler.</summary>
     public const string SchemeType = "x-scheme-handler/datasynx";
 
@@ -32,12 +35,19 @@ public sealed class DesktopEntry(string dataHome, string configHome, IReadOnlyLi
     /// <summary>The user's MIME defaults.</summary>
     public string MimeAppsPath => Path.Combine(configHome, "mimeapps.list");
 
+    /// <summary>
+    /// The user's copy of the app's icon, which the entry names: the app's own copy may vanish when it quits (an
+    /// AppImage's mount, F-8.17) or move with it.
+    /// </summary>
+    public string IconCopyPath => Path.Combine(dataHome, "icons", "hicolor", "256x256", "apps", LoginItems.AppId + ".png");
+
     /// <summary>Whether a package installed the entry system-wide.</summary>
     public bool InstalledSystemWide => systemDataDirs.Any(d => File.Exists(Path.Combine(d, "applications", FileName)));
 
     /// <summary>
-    /// Writes the entry for the app at <paramref name="appPath"/> (unless a package installed one) and makes it the
-    /// <c>datasynx:</c> handler. Returns whether anything changed.
+    /// Writes the entry for the app at <paramref name="appPath"/> (unless a package installed one), with a copy of the
+    /// icon at <paramref name="iconPath"/> (a 256×256 PNG) if it's there, and makes it the <c>datasynx:</c> handler.
+    /// Returns whether anything changed.
     /// </summary>
     public bool Register(string appPath, string? iconPath)
     {
@@ -50,7 +60,14 @@ public sealed class DesktopEntry(string dataHome, string configHome, IReadOnlyLi
         var changed = false;
         if (!InstalledSystemWide)
         {
-            changed |= WriteIfChanged(EntryPath, Entry(appPath, iconPath));
+            string? icon = null;
+            if (iconPath is { Length: > 0 } && Path.IsPathFullyQualified(iconPath) && new FileInfo(iconPath) is { Exists: true, Length: <= MaxIconBytes })
+            {
+                changed |= WriteIfChanged(IconCopyPath, File.ReadAllBytes(iconPath));
+                icon = IconCopyPath;
+            }
+
+            changed |= WriteIfChanged(EntryPath, Entry(appPath, icon));
         }
 
         var mimeApps = File.Exists(MimeAppsPath) ? File.ReadAllText(MimeAppsPath) : string.Empty;
@@ -129,16 +146,18 @@ public sealed class DesktopEntry(string dataHome, string configHome, IReadOnlyLi
         return string.Join('\n', lines) + "\n";
     }
 
-    private static bool WriteIfChanged(string path, string text)
+    private static bool WriteIfChanged(string path, string text) => WriteIfChanged(path, new UTF8Encoding(false).GetBytes(text));
+
+    private static bool WriteIfChanged(string path, byte[] bytes)
     {
-        if (File.Exists(path) && File.ReadAllText(path) == text)
+        if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
         {
             return false;
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
-        File.WriteAllText(temp, text, new UTF8Encoding(false));
+        File.WriteAllBytes(temp, bytes);
         File.Move(temp, path, overwrite: true);
         return true;
     }

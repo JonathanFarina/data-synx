@@ -1,8 +1,9 @@
 name: release
 
-# Signed, notarised macOS DMGs (F-8.12). Nothing is published automatically:
-#   - pushing a tag vX.Y.Z builds both architectures and creates a DRAFT release with them; Jon publishes it by hand;
-#   - running it by hand (gh workflow run release -f version=X.Y.Z) builds, signs and notarises, keeping the DMGs as
+# Signed, notarised macOS DMGs (F-8.12) and the Linux AppImages and tarballs (F-8.17, unsigned: no identity needed).
+# Nothing is published automatically:
+#   - pushing a tag vX.Y.Z builds every architecture and creates a DRAFT release with them; Jon publishes it by hand;
+#   - running it by hand (gh workflow run release -f version=X.Y.Z) builds, signs and notarises, keeping the packages as
 #     the run's artifacts only.
 #
 # Secrets (repository → Settings → Secrets and variables → Actions), set by Jon:
@@ -128,9 +129,52 @@ jobs:
           [[ -n "${KEYCHAIN:-}" ]] && security delete-keychain "$KEYCHAIN" || true
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/sparkle.key"
 
+  linux:
+    name: linux (${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { rid: linux-x64, runner: ubuntu-24.04, tar: x64, image: x86_64 }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm, tar: arm64, image: aarch64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore DataSynx.slnx --locked-mode
+
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; else version="$INPUT_VERSION"; fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$version' isn't a version like 1.2.3"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build the AppImage and the tarball
+        run: packaging/linux/make-linux.sh "${{ matrix.rid }}" "$VERSION" "$RUNNER_TEMP/out"
+
+      - name: Run them as a desktop would (FUSE, Xvfb, a throwaway keyring)
+        run: |
+          sudo apt-get install -y -q --no-install-recommends xvfb fuse3 dbus gnome-keyring > /dev/null
+          scripts/with-keyring.sh packaging/linux/check-linux.sh "$RUNNER_TEMP/out/DataSynx-$VERSION-linux-${{ matrix.tar }}.tar.gz" \
+            "$RUNNER_TEMP/out/DataSynx-$VERSION-linux-${{ matrix.image }}.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DataSynx-${{ env.VERSION }}-${{ matrix.rid }}
+          path: |
+            ${{ runner.temp }}/out/*.AppImage
+            ${{ runner.temp }}/out/*.tar.gz
+          if-no-files-found: error
+
   draft:
     name: draft release
-    needs: macos
+    needs: [macos, linux]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -139,13 +183,13 @@ jobs:
       - uses: actions/checkout@v4 # CHANGELOG.md: the release notes
       - uses: actions/download-artifact@v4
         with:
-          path: dmgs
+          path: packages
           merge-multiple: true
       - name: Create the draft (Jon publishes it)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd dmgs && shasum -a 256 *.dmg > SHA256SUMS)
+          (cd packages && shasum -a 256 *.dmg *.AppImage *.tar.gz > SHA256SUMS)
           python3 -I packaging/release-notes.py "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" dmgs/*.dmg dmgs/appcast-*.xml dmgs/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
+          gh release create "$GITHUB_REF_NAME" packages/*.dmg packages/*.AppImage packages/*.tar.gz packages/appcast-*.xml packages/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
             --title "DataSynx ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"

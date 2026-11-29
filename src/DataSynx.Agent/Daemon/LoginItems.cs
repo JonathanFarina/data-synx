@@ -131,9 +131,19 @@ public sealed class LoginItems(string home)
         return escaped.Append('"').ToString();
     }
 
-    /// <summary>How this agent was started: the executable (and the assembly, under <c>dotnet</c>).</summary>
-    public static IReadOnlyList<string> CurrentAgentCommand()
+    /// <summary>
+    /// How this agent was started: the executable (and the assembly, under <c>dotnet</c>); from an AppImage, the
+    /// <c>.AppImage</c> file and <see cref="AppImage.AgentArgument"/> (its mount is gone at the next login, F-8.17).
+    /// </summary>
+    public static IReadOnlyList<string> CurrentAgentCommand() => CommandFor(AppImage.Current());
+
+    internal static IReadOnlyList<string> CommandFor(string? appImage)
     {
+        if (appImage is not null)
+        {
+            return [appImage, AppImage.AgentArgument];
+        }
+
         var process = Environment.ProcessPath ?? throw new InvalidOperationException("The agent's executable isn't known.");
         return Path.GetFileNameWithoutExtension(process).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
             ? [process, typeof(LoginItems).Assembly.Location]

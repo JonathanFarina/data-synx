@@ -147,7 +147,7 @@ public sealed class PackagingTests
         var local = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "release-local.sh"));
         var appcast = File.ReadAllText(Path.Combine(Repo(), "packaging", "macos", "make-appcast.sh"));
         Assert.Contains("secrets.SPARKLE_ED_PRIVATE_KEY", workflow, StringComparison.Ordinal);
-        Assert.Contains("dmgs/appcast-*.xml", workflow, StringComparison.Ordinal);
+        Assert.Contains("packages/appcast-*.xml", workflow, StringComparison.Ordinal);
         Assert.Contains("rm -f \"$DSX_SPARKLE_KEY_FILE\"", workflow, StringComparison.Ordinal); // the key file doesn't outlive the step
         Assert.DoesNotContain("echo \"$SPARKLE_KEY", workflow, StringComparison.Ordinal);
         Assert.Contains("make-appcast.sh", local, StringComparison.Ordinal);

@@ -146,8 +146,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>The first load of the badges (tests wait on it).</summary>
     public Task Badges { get; private set; } = Task.CompletedTask;
 
-    /// <summary>This app's executable (started at login with the agent).</summary>
-    public string? AppPath { get; init; } = Environment.ProcessPath;
+    /// <summary>This app's executable, or its <c>.AppImage</c> file (started at login with the agent; in the menu entry).</summary>
+    public string? AppPath { get; init; } = DataSynx.Desktop.Agent.AppImage.Current() ?? Environment.ProcessPath;
 
     /// <summary>The sections, once set up; null during onboarding.</summary>
     [ObservableProperty]

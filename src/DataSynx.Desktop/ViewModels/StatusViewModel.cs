@@ -294,7 +294,7 @@ public sealed partial class StatusViewModel : ViewModelBase
         start.ArgumentList.Add(path);
         try
         {
-            using var _ = System.Diagnostics.Process.Start(start);
+            using var _ = Agent.ChildProcess.Start(start);
         }
         catch (System.ComponentModel.Win32Exception)
         {

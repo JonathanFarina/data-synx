@@ -243,6 +243,26 @@ jobs:
           packaging/macos/make-app.sh osx-arm64 0.8.0 "$RUNNER_TEMP/app"
           packaging/macos/check-app.sh "$RUNNER_TEMP/app/DataSynx.app"
 
+  # The Linux packages (F-8.17), built and run as a desktop would (FUSE, Xvfb, a throwaway keyring). x64 here; the
+  # release workflow builds and checks arm64 too, each on its own architecture. A job of its own for the disk space.
+  linux-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore (locked)
+        run: dotnet restore DataSynx.slnx --locked-mode
+      - name: Build the AppImage and the tarball
+        run: packaging/linux/make-linux.sh linux-x64 0.8.0 "$RUNNER_TEMP/out"
+      - name: Run them
+        run: |
+          sudo apt-get install -y -q --no-install-recommends xvfb fuse3 dbus gnome-keyring > /dev/null
+          scripts/with-keyring.sh packaging/linux/check-linux.sh "$RUNNER_TEMP/out/DataSynx-0.8.0-linux-x64.tar.gz" \
+            "$RUNNER_TEMP/out/DataSynx-0.8.0-linux-x86_64.AppImage"
+
   # The web client's formats in every browser engine (D-55): Chromium, Firefox, WebKit (Safari's engine) and Edge.
   web:
     # Pinned: Playwright 1.55's browser builds don't support ubuntu-latest (26.04) yet.

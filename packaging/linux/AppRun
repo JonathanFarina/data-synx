@@ -1,0 +1,13 @@
+#!/bin/sh
+# The AppImage's entry point (F-8.17). The runtime mounts the image at $APPDIR and runs this; the mount goes when this
+# process exits. "agent" as the first argument starts the background agent (it runs as long as the user is signed in,
+# so it needs a mount of its own: the app starts it, and its login item runs it, as `DataSynx.AppImage agent serve …`);
+# anything else is the app's (a datasynx: link, --background).
+set -e
+here="$(dirname "$(readlink -f "$0")")"
+lib="$here/usr/lib/datasynx"
+if [ "${1:-}" = agent ]; then
+  shift
+  exec "$lib/agent/datasynx-agent" "$@"
+fi
+exec "$lib/datasynx" "$@"

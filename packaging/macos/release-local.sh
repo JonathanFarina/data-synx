@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One command on a Mac (F-8.12, F-8.19): runs the native app's checks, then builds, signs and notarises the Apple Silicon
-# and Intel DMGs, without GitHub Actions, with their update feeds (F-8.13). They land in artifacts/release/<version>.
+# and Intel DMGs, without GitHub Actions, with their update feeds (F-8.13), and builds and checks the Linux AppImages and
+# tarballs in Docker (F-8.17). They land in artifacts/release/<version>.
 # Nothing is published: with DSX_DRAFT=1 it also makes a DRAFT GitHub release with them (gh), which Jon publishes.
 #
 #   packaging/macos/release-local.sh <version>          e.g. 0.8.0
@@ -13,7 +14,8 @@
 #       xcrun notarytool store-credentials datasynx-notary --key ~/Downloads/AuthKey_XXXXXXXXXX.p8 \
 #         --key-id XXXXXXXXXX --issuer <issuer id>
 #     (after that the .p8 file can be deleted);
-#   - Sparkle's signing key in the login keychain (generate_keys, D-68): it signs each DMG for the update feed.
+#   - Sparkle's signing key in the login keychain (generate_keys, D-68): it signs each DMG for the update feed;
+#   - Docker (OrbStack or Docker Desktop) for the Linux packages.
 set -euo pipefail
 
 version="${1:?version, e.g. 0.8.0}"
@@ -26,6 +28,7 @@ missing=()
 command -v dotnet > /dev/null || missing+=(".NET 10 SDK (https://dotnet.microsoft.com/download)")
 xcodebuild -version > /dev/null 2>&1 || missing+=("Xcode 26 or later (from the App Store), then: sudo xcode-select -s /Applications/Xcode.app")
 command -v protoc-gen-grpc-swift-2 > /dev/null || missing+=("the Swift code generators: brew install protobuf swift-protobuf protoc-gen-grpc-swift")
+docker info > /dev/null 2>&1 || missing+=("Docker, running (OrbStack or Docker Desktop), for the Linux packages")
 [[ ${#missing[@]} -eq 0 ]] || { printf 'Missing: %s\n' "${missing[@]}" >&2; exit 2; }
 
 identity="$(security find-identity -v -p codesigning | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"' || true)"
@@ -74,13 +77,16 @@ for rid in osx-arm64 osx-x64; do
   "$root/packaging/macos/make-appcast.sh" "$out/DataSynx-$version-macos-${rid#osx-}.dmg" "$version" "${rid#osx-}" "$out/appcast-${rid#osx-}.xml"
 done
 
-(cd "$out" && shasum -a 256 ./*.dmg > SHA256SUMS)
+echo "== Linux =="
+"$root/packaging/linux/in-docker.sh" "$version" "$out"
+
+(cd "$out" && shasum -a 256 ./*.dmg ./*.AppImage ./*.tar.gz > SHA256SUMS)
 if [[ "${DSX_DRAFT:-}" == 1 ]]; then
   # A draft only: invisible to installed apps until Jon publishes it (D-65, D-68).
   python3 -I "$root/packaging/release-notes.py" "$version" > "$work/notes.md"
-  gh release create "v$version" "$out"/*.dmg "$out"/appcast-*.xml "$out/SHA256SUMS" --draft --target "$(git -C "$root" rev-parse HEAD)" \
+  gh release create "v$version" "$out"/*.dmg "$out"/*.AppImage "$out"/*.tar.gz "$out"/appcast-*.xml "$out/SHA256SUMS" --draft --target "$(git -C "$root" rev-parse HEAD)" \
     --title "DataSynx $version" --notes-file "$work/notes.md"
 fi
 echo
-echo "Done. Signed and notarised:"
+echo "Done (the DMGs signed and notarised):"
 ls -1 "$out"

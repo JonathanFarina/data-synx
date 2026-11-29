@@ -83,20 +83,33 @@ public sealed class AgentConnection : IDisposable
 /// <summary>Starts the background agent when it isn't running (it normally starts at login).</summary>
 public static class AgentLauncher
 {
-    /// <summary>The agent's executable: <c>DATASYNX_AGENT</c>, else <c>datasynx-agent</c> beside the app.</summary>
-    public static string? AgentExecutable()
+    /// <summary>
+    /// The agent's command, before its own arguments: <c>DATASYNX_AGENT</c>; else, from an AppImage, the <c>.AppImage</c>
+    /// file and <see cref="AppImage.AgentArgument"/> (the agent then has its own mount, which outlives the app's);
+    /// else <c>datasynx-agent</c> beside the app, or in its <c>agent</c> folder (the Linux packages: the agent's .NET
+    /// libraries differ from the app's, so they can't share a folder). Null when there's none.
+    /// </summary>
+    public static IReadOnlyList<string>? AgentCommand() =>
+        AgentCommand(Environment.GetEnvironmentVariable("DATASYNX_AGENT"), AppImage.Current(), AppContext.BaseDirectory);
+
+    internal static IReadOnlyList<string>? AgentCommand(string? configured, string? appImage, string baseDirectory)
     {
-        if (Environment.GetEnvironmentVariable("DATASYNX_AGENT") is { Length: > 0 } configured)
+        if (configured is { Length: > 0 })
         {
-            return configured;
+            return [configured];
         }
 
-        foreach (var name in new[] { "datasynx-agent", "DataSynx.Agent" })
+        if (appImage is not null)
         {
-            var path = Path.Combine(AppContext.BaseDirectory, name);
+            return [appImage, AppImage.AgentArgument];
+        }
+
+        foreach (var name in new[] { "datasynx-agent", "DataSynx.Agent", Path.Combine("agent", "datasynx-agent") })
+        {
+            var path = Path.Combine(baseDirectory, name);
             if (File.Exists(path))
             {
-                return path;
+                return [path];
             }
         }
 
@@ -113,16 +126,21 @@ public static class AgentLauncher
             return true;
         }
 
-        if (AgentExecutable() is not { } agent)
+        if (AgentCommand() is not { } agent)
         {
             return false;
         }
 
-        var start = new ProcessStartInfo(agent) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = false, RedirectStandardError = false };
+        var start = new ProcessStartInfo(agent[0]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = false, RedirectStandardError = false };
+        foreach (var arg in agent.Skip(1))
+        {
+            start.ArgumentList.Add(arg);
+        }
+
         start.ArgumentList.Add("serve");
         start.ArgumentList.Add("--data");
         start.ArgumentList.Add(connection.Location.DataDirectory);
-        using (Process.Start(start))
+        using (ChildProcess.Start(start))
         {
             // runs on its own; it outlives the app
         }

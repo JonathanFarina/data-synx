@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=DataSynx
+GenericName=File sync
+Comment=End-to-end encrypted file sync
+Exec=datasynx %u
+Icon=datasynx
+Terminal=false
+Categories=Network;FileTransfer;
+MimeType=x-scheme-handler/datasynx;
+StartupWMClass=DataSynx
+Keywords=sync;files;share;encrypted;
