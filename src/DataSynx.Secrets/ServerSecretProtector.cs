@@ -47,16 +47,48 @@ public static class SecretPurposes
 /// <item>rotation re-wraps only the data key (<see cref="RewrapAsync"/>); the sealed payload is untouched.</item>
 /// </list>
 /// Envelope v1: <c>"DSXS" | 1 | providerLen u8 | provider | keyIdLen u8 | keyId | wrappedLen u16 | wrapped | nonce | ciphertext | tag</c>.
+/// <para>
+/// Moving to another provider (F-2.10): the new one is <see cref="Provider"/> and the old one <see cref="Previous"/>.
+/// Envelopes from either open; new ones, and re-wrapped ones, use the new provider. Once every stored secret has been
+/// re-wrapped (the maintenance step <c>SecretRewrapper</c>), the previous provider is removed.
+/// </para>
 /// </summary>
-public sealed partial class ServerSecretProtector(IServerKeyProvider provider)
+public sealed partial class ServerSecretProtector
 {
     private const byte Version = 1;
     private const int MaxSecretBytes = 64 * 1024;
 
+    /// <summary>Protects with <paramref name="provider"/> only.</summary>
+    public ServerSecretProtector(IServerKeyProvider provider)
+        : this(provider, null)
+    {
+    }
+
+    /// <summary>Protects with <paramref name="provider"/>; envelopes from <paramref name="previous"/> still open, and re-wrap onto <paramref name="provider"/>.</summary>
+    public ServerSecretProtector(IServerKeyProvider provider, IServerKeyProvider? previous)
+    {
+        Provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        Previous = previous;
+    }
+
     private static ReadOnlySpan<byte> Magic => "DSXS"u8;
 
     /// <summary>The provider in use.</summary>
-    public IServerKeyProvider Provider { get; } = provider ?? throw new ArgumentNullException(nameof(provider));
+    public IServerKeyProvider Provider { get; }
+
+    /// <summary>The provider being moved away from, if any: its envelopes still open, but nothing new uses it.</summary>
+    public IServerKeyProvider? Previous { get; }
+
+    /// <summary>
+    /// The envelope prefix every current envelope starts with (magic, version, provider and active key), so the
+    /// re-wrap step can find the others in the database without opening each one.
+    /// </summary>
+    public byte[] CurrentPrefix()
+    {
+        var p = Encoding.ASCII.GetBytes(Provider.Name);
+        var k = Encoding.ASCII.GetBytes(Provider.ActiveKeyId);
+        return [.. Magic, Version, (byte)p.Length, .. p, (byte)k.Length, .. k];
+    }
 
     /// <summary>Encrypts <paramref name="plaintext"/> for <paramref name="purpose"/>.</summary>
     public async ValueTask<byte[]> ProtectAsync(string purpose, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken = default)
@@ -84,12 +116,7 @@ public sealed partial class ServerSecretProtector(IServerKeyProvider provider)
     {
         ValidatePurpose(purpose);
         var e = Decode(envelope);
-        if (e.Provider != Provider.Name)
-        {
-            throw new ServerSecretException($"Secret was protected by key provider '{e.Provider}', but '{Provider.Name}' is configured.");
-        }
-
-        using var dataKey = await Provider.UnwrapAsync(e.Wrapped, purpose, cancellationToken).ConfigureAwait(false);
+        using var dataKey = await ProviderFor(e).UnwrapAsync(e.Wrapped, purpose, cancellationToken).ConfigureAwait(false);
         if (!Aes256Gcm.TryOpenSecret(dataKey, envelope.Span[e.PayloadOffset..], PayloadAad(purpose), out var plaintext))
         {
             throw new ServerSecretException("Secret failed authentication (wrong purpose, or tampered).");
@@ -113,25 +140,46 @@ public sealed partial class ServerSecretProtector(IServerKeyProvider provider)
     }
 
     /// <summary>
-    /// Re-wraps the envelope's data key under the active master key (key rotation). The sealed payload is
-    /// copied unchanged; the secret is never decrypted.
+    /// Re-wraps the envelope's data key under the active master key (key rotation, or moving from
+    /// <see cref="Previous"/>). The sealed payload is copied unchanged; the secret is never decrypted.
     /// </summary>
     public async ValueTask<byte[]> RewrapAsync(string purpose, ReadOnlyMemory<byte> envelope, CancellationToken cancellationToken = default)
     {
         ValidatePurpose(purpose);
         var e = Decode(envelope);
-        if (e.Provider != Provider.Name)
-        {
-            throw new ServerSecretException($"Secret was protected by key provider '{e.Provider}', but '{Provider.Name}' is configured.");
-        }
-
-        using var dataKey = await Provider.UnwrapAsync(e.Wrapped, purpose, cancellationToken).ConfigureAwait(false);
+        using var dataKey = await ProviderFor(e).UnwrapAsync(e.Wrapped, purpose, cancellationToken).ConfigureAwait(false);
         var rewrapped = await Provider.WrapAsync(dataKey, purpose, cancellationToken).ConfigureAwait(false);
         return Encode(Provider.Name, rewrapped, envelope.Span[e.PayloadOffset..]);
     }
 
     /// <summary>The master key an envelope's data key is wrapped with (for rotation reports).</summary>
     public static string KeyIdOf(ReadOnlyMemory<byte> envelope) => Decode(envelope).Wrapped.KeyId;
+
+    /// <summary>The provider that protected an envelope (for reports).</summary>
+    public static string ProviderOf(ReadOnlyMemory<byte> envelope) => Decode(envelope).Provider;
+
+    // The configured provider whose envelope this is: the current one, or the one being moved away from. With the same
+    // name on both (say two AWS keys), the one that owns the key ID; the current one otherwise, which explains the miss.
+    private IServerKeyProvider ProviderFor((string Provider, WrappedDataKey Wrapped, int PayloadOffset) e)
+    {
+        if (e.Provider == Provider.Name && Provider.Owns(e.Wrapped.KeyId))
+        {
+            return Provider;
+        }
+
+        if (Previous is { } previous && e.Provider == previous.Name && previous.Owns(e.Wrapped.KeyId))
+        {
+            return previous;
+        }
+
+        if (e.Provider == Provider.Name)
+        {
+            return Provider;
+        }
+
+        var configured = Previous is null ? $"'{Provider.Name}' is configured" : $"'{Provider.Name}' and '{Previous.Name}' are configured";
+        throw new ServerSecretException($"Secret was protected by key provider '{e.Provider}', but {configured}.");
+    }
 
     private static byte[] PayloadAad(string purpose) => [.. "dsx/server-secret/v1\0"u8, .. Encoding.UTF8.GetBytes(purpose)];
 

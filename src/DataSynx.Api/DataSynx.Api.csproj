@@ -11,6 +11,9 @@
     <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />
     <ProjectReference Include="../DataSynx.Mail/DataSynx.Mail.csproj" />
     <ProjectReference Include="../DataSynx.Secrets/DataSynx.Secrets.csproj" />
+    <ProjectReference Include="../DataSynx.Secrets.Adapters.Aws/DataSynx.Secrets.Adapters.Aws.csproj" />
+    <ProjectReference Include="../DataSynx.Secrets.Adapters.Azure/DataSynx.Secrets.Adapters.Azure.csproj" />
+    <ProjectReference Include="../DataSynx.Secrets.Adapters.Gcp/DataSynx.Secrets.Adapters.Gcp.csproj" />
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
     <ProjectReference Include="../DataSynx.Storage/DataSynx.Storage.csproj" />
     <ProjectReference Include="../DataSynx.Storage.Registry/DataSynx.Storage.Registry.csproj" />

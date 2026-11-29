@@ -30,6 +30,9 @@ public sealed partial class LocalKeyringProvider : IServerKeyProvider, IDisposab
     /// <inheritdoc />
     public string ActiveKeyId { get; }
 
+    /// <inheritdoc />
+    public bool Owns(string keyId) => _keys.ContainsKey(keyId);
+
     /// <summary>IDs of all keys in the ring.</summary>
     public IReadOnlyCollection<string> KeyIds => _keys.Keys;
 

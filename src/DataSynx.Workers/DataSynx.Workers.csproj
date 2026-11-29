@@ -4,6 +4,9 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../DataSynx.Secrets.Adapters.Aws/DataSynx.Secrets.Adapters.Aws.csproj" />
+    <ProjectReference Include="../DataSynx.Secrets.Adapters.Azure/DataSynx.Secrets.Adapters.Azure.csproj" />
+    <ProjectReference Include="../DataSynx.Secrets.Adapters.Gcp/DataSynx.Secrets.Adapters.Gcp.csproj" />
     <ProjectReference Include="../DataSynx.Hosting/DataSynx.Hosting.csproj" />
     <ProjectReference Include="../DataSynx.Core/DataSynx.Core.csproj" />
     <ProjectReference Include="../DataSynx.Data/DataSynx.Data.csproj" />

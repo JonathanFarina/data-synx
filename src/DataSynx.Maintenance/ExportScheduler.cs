@@ -87,8 +87,8 @@ public static partial class ExportScheduler
         await using var c = await db.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using (var record = new NpgsqlCommand("""
-            INSERT INTO namespace_exports (account_id, export_id, store_id, object_key, seq, schema, rows, size_bytes, created_at)
-            VALUES (@a, @e, @s, @k, @seq, @schema, @rows, @size, @now);
+            INSERT INTO namespace_exports (account_id, export_id, store_id, object_key, seq, schema, rows, size_bytes, created_at, key_provider, key_id)
+            VALUES (@a, @e, @s, @k, @seq, @schema, @rows, @size, @now, @kp, @kid);
             WITH old AS (
                 DELETE FROM namespace_exports WHERE account_id = @a AND export_id IN (
                     SELECT export_id FROM namespace_exports WHERE account_id = @a ORDER BY created_at DESC, export_id DESC OFFSET @kept)
@@ -106,6 +106,8 @@ public static partial class ExportScheduler
             record.Parameters.AddWithValue("size", size);
             record.Parameters.AddWithValue("now", now);
             record.Parameters.AddWithValue("kept", Math.Max(1, options.ExportsKept));
+            record.Parameters.AddWithValue("kp", summary.KeyProvider!);
+            record.Parameters.AddWithValue("kid", summary.KeyId!);
             await record.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 

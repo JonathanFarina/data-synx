@@ -87,3 +87,71 @@ project or service account** that can reach nothing but the test bucket.
 5. Run the **ci** workflow manually. The `gcs-real` job must show 12 conformance checks passed with **none
    skipped**; tell Claude, and F-2.5 gets ticked.
 
+
+## Master-key adapters (F-2.10)
+
+The key-provider suite runs on every check against emulators: OpenBao's dev server for Vault's Transit API,
+local-kms for AWS KMS and Lowkey Vault for Azure Key Vault. Cloud KMS has no emulator, so an in-process stand-in
+runs instead (D-36). Two emulator gaps are declared rather than faked: local-kms doesn't authenticate the key ARN in
+its ciphertext header, and Lowkey Vault checks the encrypt and decrypt operations where Key Vault checks wrapKey and
+unwrapKey. The real-service jobs below run every check with no gaps, and **F-2.10 is ticked when all four are green**.
+Each test makes its own data keys and leaves nothing behind; the keys themselves are never deleted by the tests.
+
+- **HashiCorp Vault** needs nothing from you: the `vault-hashicorp` job runs HashiCorp's own dev server (2.2.2) on
+  every manual run.
+
+### AWS KMS (action A17)
+
+Reuses A10's OIDC role, so still no AWS keys in GitHub.
+
+1. In the same region as A10, **create two symmetric KMS keys** (*Encrypt and decrypt*, single-region), e.g. aliases
+   `alias/datasynx-ci-primary` and `alias/datasynx-ci-other`. Two, so the suite can prove each refuses the other's
+   data keys. Leave automatic rotation as you like; it changes nothing for DataSynx.
+2. **Add an inline policy** to the role `datasynx-ci-s3-conformance` (these two keys only):
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Action": ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"],
+       "Resource": ["arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<PRIMARY_KEY_ID>", "arn:aws:kms:<REGION>:<ACCOUNT_ID>:key/<OTHER_KEY_ID>"]
+     }]
+   }
+   ```
+3. **Set two repository variables:** `DSX_AWS_KMS_KEY` = the primary key's ARN, `DSX_AWS_KMS_OTHER_KEY` = the other's.
+4. Run the **ci** workflow manually; the `kms-aws` job must pass with nothing skipped.
+
+### Azure Key Vault (action A18)
+
+Signs in with **GitHub OIDC** (a federated credential), so no Azure secret is stored in GitHub.
+
+1. **Create a key vault** for testing (Standard, any region), with the **Azure RBAC** permission model.
+2. **Create two keys** in it: RSA, 2048 bits, e.g. `datasynx-ci-primary` and `datasynx-ci-other`.
+3. **Create an app registration** `datasynx-ci-kms` (Microsoft Entra ID → App registrations). Under *Certificates &
+   secrets → Federated credentials*, add *GitHub Actions deploying Azure resources*: organisation `JonathanFarina`,
+   repository `data-synx`, entity *Branch*, branch `main`.
+4. On the **two keys only** (each key → Access control), give the app the role **Key Vault Crypto Service
+   Encryption User** (get, wrap key, unwrap key; nothing else).
+5. **Set four repository variables:** `DSX_AZURE_CLIENT_ID` (the app's client ID), `DSX_AZURE_TENANT_ID`,
+   `DSX_AZURE_KV_KEY` = `https://<vault>.vault.azure.net/keys/datasynx-ci-primary`, `DSX_AZURE_KV_OTHER_KEY` = the
+   other key's URL (no versions).
+6. Run the **ci** workflow manually; the `kms-azure` job must pass with nothing skipped.
+
+### Google Cloud KMS (action A19)
+
+Signs in with **Workload Identity Federation**, so no service-account key is created at all.
+
+1. **Create a key ring** `datasynx-ci` (any location) with two keys, purpose *Symmetric encrypt/decrypt*:
+   `primary` and `other`.
+2. **Create a service account** `datasynx-ci-kms` with no project roles. On **each of the two keys**, grant it
+   *Cloud KMS CryptoKey Encrypter/Decrypter* (`roles/cloudkms.cryptoKeyEncrypterDecrypter`).
+3. **Create a workload identity pool** `github` with an OIDC provider for `https://token.actions.githubusercontent.com`,
+   attribute mapping `google.subject = assertion.sub`, `attribute.repository = assertion.repository`, and the condition
+   `assertion.repository == 'JonathanFarina/data-synx' && assertion.ref == 'refs/heads/main'`. Then on the service
+   account, grant *Workload Identity User* to `principalSet://iam.googleapis.com/<POOL_RESOURCE>/attribute.repository/JonathanFarina/data-synx`.
+4. **Set four repository variables:** `DSX_GCP_WIF_PROVIDER` (the provider's full resource name,
+   `projects/<number>/locations/global/workloadIdentityPools/github/providers/<provider>`), `DSX_GCP_KMS_SERVICE_ACCOUNT`
+   (its email), `DSX_GCP_KMS_KEY` = `projects/<project>/locations/<location>/keyRings/datasynx-ci/cryptoKeys/primary`,
+   `DSX_GCP_KMS_OTHER_KEY` = the same for `other`.
+5. Run the **ci** workflow manually; the `kms-gcp` job must pass with nothing skipped. This is the only real proof
+   of the Cloud KMS adapter: CI's stand-in only shows it speaks the API as documented.

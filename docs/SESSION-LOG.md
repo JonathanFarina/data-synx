@@ -1026,3 +1026,13 @@ Newest entry at the bottom. Template:
   - Apps: Mac and Avalonia Settings › Account › Delete Account…, the keep/leave screens at sign-in, the date on the welcome screen, paused shares under Shared with me. Admin console: the date, and Cancel deletion.
   - Local CI green: Linux in Docker; macOS 1,524 tests (0 failed), native tests and the browser tests. Mutation checks found one gap (exports of a deleted account); a test now covers it.
 - **Next:** with Phases 1–7 complete, the open items are F-2.4/F-2.5 (A11, A12), F-2.8–F-2.10, Phase 8's Windows and Linux items, and Phase 9.
+
+## Session 49 — 2026-11-29 — F-2.10 master keys in a key service (D-70)
+- **Built, not ticked:** F-2.10 waits on the real-service runs (A17–A19, new).
+  - Adapters: Vault/OpenBao Transit in `DataSynx.Secrets`; AWS KMS, Azure Key Vault and Cloud KMS (REST) in `DataSynx.Secrets.Adapters.*`, registered by the API and Workers. The cloud SDKs first went into `DataSynx.Secrets`; the architecture test (G3.1/G3.6) caught it.
+  - Moving: `ServerKeys:Previous`, and `SecretRewrapper` in the maintenance pass for every envelope column and every export header (migration 0027). This also finishes keyring rotation, whose re-wrap job F-2.6 had left for later.
+  - A start-up check (connect, then wrap and unwrap a test key); unknown settings refused.
+- **Found along the way:** Transit creates a missing key on encrypt when the token may `create` (the runbook's policy grants only `update`); local-kms doesn't authenticate the key ARN in its ciphertext header, and Lowkey Vault checks encrypt/decrypt instead of wrapKey/unwrapKey (both declared gaps, D-36); an export's frames aren't bound to its wrapped key, so headers can be re-wrapped without decrypting. A restored pre-move export's TOTP secret stays on the old key (backup codes still work); documented.
+- **Tests:** one conformance suite for all providers, green against OpenBao 2.7.3, HashiCorp Vault 2.2.2, local-kms 3.12.0, Lowkey Vault 7.4.30 and a Cloud KMS stand-in; configuration tests; re-wrap tests on a real database and store, including a schema check that no envelope column is missed. Mutation-checked: 11 of 11 caught. Not exercised: the re-wrap's compare-and-swap against a concurrent change.
+- **CI:** the Linux job starts the three emulators with `DSX_REQUIRE_KMS=1`; dormant `vault-hashicorp`, `kms-aws`, `kms-azure` and `kms-gcp` jobs, all keyless (OIDC).
+- The disk filled mid-session; Jon freed space and OrbStack was restarted.

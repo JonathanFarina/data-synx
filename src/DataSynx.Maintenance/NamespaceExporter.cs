@@ -12,7 +12,14 @@ namespace DataSynx.Maintenance;
 /// <param name="Seq">Its journal position when exported.</param>
 /// <param name="Schema">The database schema version the rows are in.</param>
 /// <param name="Rows">Rows exported.</param>
-public sealed record ExportSummary(Guid AccountId, long Seq, int Schema, long Rows);
+public sealed record ExportSummary(Guid AccountId, long Seq, int Schema, long Rows)
+{
+    /// <summary>The key provider that wraps the export's data key (set when exporting).</summary>
+    public string? KeyProvider { get; init; }
+
+    /// <summary>The master key that wraps it.</summary>
+    public string? KeyId { get; init; }
+}
 
 /// <summary>
 /// Encrypted per-account exports of the namespace and the account's durable state, for disaster recovery (F-4.10,
@@ -113,7 +120,7 @@ public static class NamespaceExporter
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new ExportSummary(accountId, seq, schema, rows);
+        return new ExportSummary(accountId, seq, schema, rows) { KeyProvider = ServerSecretProtector.ProviderOf(wrapped), KeyId = ServerSecretProtector.KeyIdOf(wrapped) };
     }
 
     /// <summary>
@@ -217,7 +224,7 @@ public static class NamespaceExporter
             }
 
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return new ExportSummary(accountId, h.GetProperty("seq").GetInt64(), exportSchema, rows);
+            return new ExportSummary(accountId, h.GetProperty("seq").GetInt64(), exportSchema, rows) { KeyProvider = ServerSecretProtector.ProviderOf(wrapped), KeyId = ServerSecretProtector.KeyIdOf(wrapped) };
         }
     }
 

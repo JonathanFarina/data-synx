@@ -5,6 +5,9 @@ using DataSynx.Hosting;
 using DataSynx.Mail;
 using DataSynx.Maintenance;
 using DataSynx.Secrets;
+using DataSynx.Secrets.Adapters.Aws;
+using DataSynx.Secrets.Adapters.Azure;
+using DataSynx.Secrets.Adapters.Gcp;
 using DataSynx.Storage.Registry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,7 +43,8 @@ if (args.Length > 0 && args[0] is "add-store" or "set-default-profile")
 {
     var storeBuilder = Host.CreateApplicationBuilder([]);
     storeBuilder.Services.AddDataSynxDatabase(storeBuilder.Configuration.GetSection("Database"));
-    storeBuilder.Services.AddServerSecrets(storeBuilder.Configuration.GetSection("ServerKeys"));
+    storeBuilder.Services.AddServerSecrets(storeBuilder.Configuration.GetSection("ServerKeys"))
+        .AddAwsKmsKeyProvider().AddAzureKeyVaultKeyProvider().AddGcpKmsKeyProvider(); // the optional cloud KMS adapters (F-2.10)
     storeBuilder.Services.AddStoreRegistry();
     using var storeHost = storeBuilder.Build();
     return await StoreCommandLine.RunAsync(args, storeHost.Services.GetRequiredService<StoreAdministration>(), storeHost.Services.GetRequiredService<Npgsql.NpgsqlDataSource>(),
@@ -56,7 +60,8 @@ builder.Services.AddDataSynxDatabase(builder.Configuration.GetSection("Database"
 builder.Services.AddDataSynxMail(builder.Configuration.GetSection("Email"), runDispatcher: true);
 builder.Services.AddDataSynxUsageMetering(builder.Configuration.GetSection("Usage"), runSnapshots: true);
 builder.Services.AddDataSynxRetention(builder.Configuration.GetSection("Retention"));
-builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"));
+builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"))
+    .AddAwsKmsKeyProvider().AddAzureKeyVaultKeyProvider().AddGcpKmsKeyProvider(); // the optional cloud KMS adapters (F-2.10)
 builder.Services.AddStoreRegistry(); // the same stores as the API, hot-reloaded (F-2.7)
 builder.Services.AddDataSynxMaintenance(builder.Configuration.GetSection("Maintenance"));
 
@@ -179,7 +184,8 @@ internal static class RestoreNamespaceCommand
 
         var builder = Host.CreateApplicationBuilder([]);
         builder.Services.AddDataSynxDatabase(builder.Configuration.GetSection("Database"));
-        builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"));
+        builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"))
+            .AddAwsKmsKeyProvider().AddAzureKeyVaultKeyProvider().AddGcpKmsKeyProvider(); // the optional cloud KMS adapters (F-2.10)
         builder.Services.AddStoreRegistry();
         using var host = builder.Build();
         var db = host.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
@@ -194,7 +200,7 @@ internal static class RestoreNamespaceCommand
             Console.WriteLine($"Restored account {restored.AccountId} at journal position {restored.Seq} ({restored.Rows} rows).");
             return 0;
         }
-        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or StoreUnavailableException or DataSynx.Storage.BlobStoreException or IOException)
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or ServerSecretException or StoreUnavailableException or DataSynx.Storage.BlobStoreException or IOException)
         {
             await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
             return 1;

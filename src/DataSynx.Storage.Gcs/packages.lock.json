@@ -45,16 +45,6 @@
           "Google.Apis.Core": "1.76.0"
         }
       },
-      "Google.Apis.Auth": {
-        "type": "Transitive",
-        "resolved": "1.76.0",
-        "contentHash": "WzRCykQ0OApOEFdUYYBJ6riIxs+xk635s0KsGb83zJcABa66DCgaAXiWZuZjSqnwA3hjm7u8mmzR4EUHpJ1UfQ==",
-        "dependencies": {
-          "Google.Apis": "1.76.0",
-          "Google.Apis.Core": "1.76.0",
-          "System.Management": "7.0.2"
-        }
-      },
       "Google.Apis.Core": {
         "type": "Transitive",
         "resolved": "1.76.0",
@@ -125,6 +115,17 @@
         "requested": "[3.0.2, )",
         "resolved": "3.0.2",
         "contentHash": "THvWhdj8ErSdrGamTqjshCU1ImANfr7ieKY6eFqeMsRenvXEKut9qGm5/MA4SUk8IYvAahf67jSh0yVj9jTPzg=="
+      },
+      "Google.Apis.Auth": {
+        "type": "CentralTransitive",
+        "requested": "[1.76.0, )",
+        "resolved": "1.76.0",
+        "contentHash": "WzRCykQ0OApOEFdUYYBJ6riIxs+xk635s0KsGb83zJcABa66DCgaAXiWZuZjSqnwA3hjm7u8mmzR4EUHpJ1UfQ==",
+        "dependencies": {
+          "Google.Apis": "1.76.0",
+          "Google.Apis.Core": "1.76.0",
+          "System.Management": "7.0.2"
+        }
       },
       "NSec.Cryptography": {
         "type": "CentralTransitive",

@@ -1,13 +1,16 @@
-using Grpc.AspNetCore.Web;
 using DataSynx.Api.Accounts;
 using DataSynx.Api.Admin;
 using DataSynx.Data;
 using DataSynx.Data.Usage;
 using DataSynx.Hosting;
 using DataSynx.Mail;
-using DataSynx.Storage.Registry;
 using DataSynx.Secrets;
+using DataSynx.Secrets.Adapters.Aws;
+using DataSynx.Secrets.Adapters.Azure;
+using DataSynx.Secrets.Adapters.Gcp;
 using DataSynx.Storage.FileSystem;
+using DataSynx.Storage.Registry;
+using Grpc.AspNetCore.Web;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Trace;
 
@@ -17,7 +20,8 @@ builder.AddDataSynxDefaults("datasynx-api", tracing => tracing.AddAspNetCoreInst
 // Infrastructure: PostgreSQL (F-3.1), server secrets under the master key (F-2.6), email via the outbox (F-3.2). The
 // Workers host sends queued email; set Email:DispatchInProcess for a single-host install.
 builder.Services.AddDataSynxDatabase(builder.Configuration.GetSection("Database"));
-builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"));
+builder.Services.AddServerSecrets(builder.Configuration.GetSection("ServerKeys"))
+    .AddAwsKmsKeyProvider().AddAzureKeyVaultKeyProvider().AddGcpKmsKeyProvider(); // the optional cloud KMS adapters (F-2.10)
 builder.Services.AddDataSynxMail(builder.Configuration.GetSection("Email"), runDispatcher: () => builder.Configuration.GetValue<bool>("Email:DispatchInProcess"));
 
 // File-system stores (development and self-hosting) from configuration. The admin-managed store

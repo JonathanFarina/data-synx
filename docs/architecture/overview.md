@@ -163,7 +163,7 @@ The full rationale is in [DECISIONS.md](../DECISIONS.md).
 | Auto-update | **Velopack** (macOS + Windows) |
 | Observability | OpenTelemetry (OTLP, vendor-neutral) |
 | Deployment | OCI containers · Helm chart (any Kubernetes) · docker compose (single host / on-prem) |
-| Server secrets | `IServerKeyProvider`: file/env/K8s secrets, optional Vault / cloud KMS adapters |
+| Server secrets | `IServerKeyProvider`: file/env/K8s secrets or Vault / OpenBao Transit; optional AWS KMS, Azure Key Vault and Cloud KMS adapters (F-2.10) |
 | Email | SMTP (any provider) |
 | Web | Link viewer + admin console; Blazor WASM vs TypeScript decided in F-7.1 |
 | CI | GitHub Actions (Linux for core/server; macOS and Windows runners for clients) |

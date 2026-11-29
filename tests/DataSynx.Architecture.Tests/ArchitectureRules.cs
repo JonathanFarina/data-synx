@@ -19,6 +19,10 @@ public static partial class ArchitectureRules
     private const string Data = "DataSynx.Data";
     private const string Mail = "DataSynx.Mail";
 
+    // Optional master-key adapters (F-2.10, G3.6): each holds one cloud SDK, and only the composition roots use them.
+    private static readonly string[] KeyAdapters =
+        ["DataSynx.Secrets.Adapters.Aws", "DataSynx.Secrets.Adapters.Azure", "DataSynx.Secrets.Adapters.Gcp"];
+
     private static readonly string[] StorageProviders =
         ["DataSynx.Storage.S3", "DataSynx.Storage.Azure", "DataSynx.Storage.Gcs", "DataSynx.Storage.FileSystem"];
 
@@ -36,6 +40,9 @@ public static partial class ArchitectureRules
             [Protocol] = Set(),
             [Hosting] = Set(),
             [Secrets] = Set(Core), // server-only: master keys and envelope-encrypted server secrets (F-2.6)
+            ["DataSynx.Secrets.Adapters.Aws"] = Set(Core, Secrets),
+            ["DataSynx.Secrets.Adapters.Azure"] = Set(Core, Secrets),
+            ["DataSynx.Secrets.Adapters.Gcp"] = Set(Core, Secrets),
             [Data] = Set(Core), // server-only: PostgreSQL schema, migrations and data access (F-3.1)
             [Mail] = Set(Core, Data), // server-only: SMTP email via a transactional outbox (F-3.2)
             [Storage] = Set(Core),
@@ -51,14 +58,14 @@ public static partial class ArchitectureRules
             ["DataSynx.Agent"] = Set(Core, Keys, Protocol, Sync, Transfer, Hosting),
             ["DataSynx.Desktop"] = Set(Protocol),
             // Server side (composition roots may reference storage providers)
-            ["DataSynx.Api"] = Set([Core, Protocol, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", .. StorageProviders]),
-            ["DataSynx.Workers"] = Set([Core, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", "DataSynx.Maintenance", .. StorageProviders]),
+            ["DataSynx.Api"] = Set([Core, Protocol, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", .. StorageProviders, .. KeyAdapters]),
+            ["DataSynx.Workers"] = Set([Core, Hosting, Secrets, Data, Mail, Storage, "DataSynx.Storage.Registry", "DataSynx.Maintenance", .. StorageProviders, .. KeyAdapters]),
             ["DataSynx.Web"] = Set(Core, Protocol, Hosting), // Core only for SHA-256 of the served assets (F-7.4)
         };
 
     /// <summary>Server-side projects (G1.2): must never reach the user key hierarchy.</summary>
     public static IReadOnlySet<string> ServerSideProjects { get; } =
-        Set("DataSynx.Api", "DataSynx.Workers", "DataSynx.Web", "DataSynx.Storage.Registry", "DataSynx.Maintenance");
+        Set(["DataSynx.Api", "DataSynx.Workers", "DataSynx.Web", "DataSynx.Storage.Registry", "DataSynx.Maintenance", .. KeyAdapters]);
 
     /// <summary>Client-side projects (G3.2): must never know which storage provider is in use.</summary>
     public static IReadOnlySet<string> ClientSideProjects { get; } =

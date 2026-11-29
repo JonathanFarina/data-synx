@@ -29,6 +29,12 @@
     <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
   </ItemGroup>
+  <ItemGroup Label="External master-key providers (DataSynx.Secrets, F-2.10)">
+    <PackageVersion Include="AWSSDK.KeyManagementService" Version="4.0.101.5" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
+    <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <PackageVersion Include="Google.Apis.Auth" Version="1.76.0" />
+  </ItemGroup>
   <ItemGroup Label="Client local state (DataSynx.Sync)">
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
   </ItemGroup>

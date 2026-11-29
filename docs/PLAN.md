@@ -116,6 +116,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-2.10 External key-provider adapters** · deps: F-2.6
   - Optional `IServerKeyProvider` adapters: HashiCorp Vault / OpenBao Transit, Azure Key Vault, AWS KMS, GCP KMS. The master key never leaves the KMS; it only wraps and unwraps data keys.
   - Each is proven against an emulator in CI where one exists (Vault dev server, a KMS emulator for AWS, Lowkey Vault for Azure) and against the real service nightly (👤). Migrating from the local keyring to an adapter (re-wrap every secret) is tested.
+  - *Status (Session 49):* built, not ticked (D-70). The adapters, a `Previous` provider for moves, a start-up check, and the Workers' re-wrap step (every envelope column and every export header; migration 0027). The one conformance suite passes against OpenBao, local-kms, Lowkey Vault and a Cloud KMS stand-in on every check, and against HashiCorp Vault 2.2.2; moving to another provider and keyring rotation are tested end to end on a real database and store. Mutation-checked: 11 of 11. **Waits on** the real AWS KMS, Azure Key Vault and Cloud KMS runs (actions A17–A19).
 
 ## Phase 3 — Accounts, auth & admin (`DataSynx.Api`)
 

@@ -307,7 +307,7 @@ The control plane runs **anywhere containers and PostgreSQL run**: any public cl
 | Packaging | **Helm chart** (any Kubernetes incl. on-prem k3s/RKE) and **docker compose** (single host) | — |
 | Database | PostgreSQL 16+ (self-hosted or managed) | Azure Flexible Server, RDS, Cloud SQL |
 | Notifications fan-out | Postgres LISTEN/NOTIFY | — |
-| Secrets & master key | `IServerKeyProvider`: file / env / K8s secret | HashiCorp Vault, Azure Key Vault, AWS KMS, GCP KMS |
+| Secrets & master key | `IServerKeyProvider`: file / env / K8s secret, or Vault / OpenBao Transit | AWS KMS, Azure Key Vault, GCP KMS (`DataSynx.Secrets.Adapters.*`) |
 | Email | SMTP | any SMTP relay (SES, ACS, SendGrid, Postfix…) |
 | TLS / ingress | Any reverse proxy or ingress with HTTP/2 (nginx, Traefik, Caddy, cloud LB) | — |
 | Telemetry | OTLP | any OTLP backend |
@@ -316,8 +316,8 @@ The control plane runs **anywhere containers and PostgreSQL run**: any public cl
 - **Server secrets (F-2.6):** store credentials, the auth pepper and token-signing keys are envelope-encrypted by `DataSynx.Secrets.ServerSecretProtector`, a server-only project that clients can't reference (architecture tests).
   - Each secret gets a fresh 256-bit data key and is sealed with AES-256-GCM, with AAD = purpose (e.g. `store-credentials:<storeId>`).
   - The data key is wrapped by the `IServerKeyProvider` master key, with the purpose as context, so neither part can be moved to another row.
-  - Rotation re-wraps data keys only.
-  - The default provider is a local keyring (file, Kubernetes secret or environment); KMS adapters are F-2.10.
+  - Rotation re-wraps data keys only, in the Workers' maintenance pass (`SecretRewrapper`): every envelope column, and the headers of disaster-recovery exports (migration 0027 records which key each export is on). A test checks the step's column list against the schema.
+  - The default provider is a local keyring (file, Kubernetes secret or environment). Vault / OpenBao Transit is built in; AWS KMS, Azure Key Vault and Cloud KMS are optional adapter assemblies the hosts register (G3.6, D-70). A `Previous` provider keeps old envelopes opening during a move.
   - Operations: [runbooks/server-master-keys.md](../runbooks/server-master-keys.md).
 - Dev: `make up` (docker compose) with Postgres, SeaweedFS (S3), Azurite, fake-gcs-server and Mailpit. One command brings up a working stack, and `make smoke` proves it.
 - Reference Terraform for one managed Kubernetes + Postgres per major cloud. These are examples, not requirements.

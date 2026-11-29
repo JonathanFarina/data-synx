@@ -27,6 +27,7 @@ internal sealed class MaintenanceHarness : IMaintenanceStores, IAsyncDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "dsx-gc-" + Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, byte[]> _envelopes = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
+    private ServerSecretProtector? _protector;
 
     private MaintenanceHarness(PostgresTestDatabase db, Guid account, Ed25519KeyPair author)
     {
@@ -62,7 +63,10 @@ internal sealed class MaintenanceHarness : IMaintenanceStores, IAsyncDisposable
     public FileSystemBlobStore OtherStore { get; }
 
     /// <summary>The server master keyring's protector (for exports).</summary>
-    public ServerSecretProtector Protector { get; } = new(LocalKeyringProvider.FromJson(LocalKeyringProvider.NewKeyringJson("k1")));
+    public ServerSecretProtector Protector => _protector ??= new(LocalKeyringProvider.FromJson(KeyringJson));
+
+    /// <summary>Its keyring (key <c>k1</c>).</summary>
+    public string KeyringJson { get; } = LocalKeyringProvider.NewKeyringJson("k1");
 
     /// <summary>Store IDs that fail as if unavailable.</summary>
     public HashSet<string> Broken { get; } = new(StringComparer.Ordinal);

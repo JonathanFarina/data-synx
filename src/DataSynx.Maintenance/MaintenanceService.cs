@@ -61,12 +61,12 @@ public sealed class MaintenanceOptions
 
 /// <summary>What one maintenance pass did.</summary>
 public sealed record MaintenancePass(int Chunks, int PacksRetired, int Compactions, int PacksForgotten, int PlannedPacks, int Sessions, int IdempotencyKeys, int ManifestPages, int ObjectsDeleted, int DeleteFailures, int Scrubbed = 0, int ScrubProblems = 0, int Exports = 0,
-    int AccountsReminded = 0, int AccountsPurged = 0, int AccountsConfirmedGone = 0);
+    int AccountsReminded = 0, int AccountsPurged = 0, int AccountsConfirmedGone = 0, int SecretsRewrapped = 0, long SecretsLeft = 0);
 
 /// <summary>
 /// Runs in the Workers host (F-4.7): garbage collection, compaction and the upload janitor, then deletes the objects
-/// those steps queued, then scrubs a batch of stored packs (F-4.9) and writes due disaster-recovery exports (F-4.10).
-/// Every step is safe on several workers at once.
+/// those steps queued, then scrubs a batch of stored packs (F-4.9), writes due disaster-recovery exports (F-4.10), and
+/// moves server secrets onto the active master key (F-2.10). Every step is safe on several workers at once.
 /// </summary>
 public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenanceStores stores, ServerSecretProtector protector, MaintenanceOptions options, AccountDeletionEmails deletionEmails, TimeProvider time, ILogger<MaintenanceService> logger) : BackgroundService
 {
@@ -151,8 +151,10 @@ public sealed partial class MaintenanceService(NpgsqlDataSource db, IMaintenance
         var exports = options.ExportBatchSize > 0
             ? await ExportScheduler.ExportDueAsync(db, protector, stores, options, time.GetUtcNow(), logger, cancellationToken).ConfigureAwait(false)
             : 0;
-        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures, scrub.Checked, scrub.Problems, exports, reminded, purged, gone);
-        if (pass with { Scrubbed = 0, Exports = 0, AccountsReminded = 0, AccountsPurged = 0, AccountsConfirmedGone = 0 } != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        // After exports, so ones just made are already current. A rotation or provider move finishes over a few passes.
+        var rewrap = await SecretRewrapper.RewrapAsync(db, protector, stores, batch, time.GetUtcNow(), logger, cancellationToken).ConfigureAwait(false);
+        var pass = new MaintenancePass(chunks, retired, compactions, forgotten, planned, sessions, keys, pages, deleted, failures, scrub.Checked, scrub.Problems, exports, reminded, purged, gone, rewrap.Rewrapped, rewrap.Left);
+        if (pass with { Scrubbed = 0, Exports = 0, AccountsReminded = 0, AccountsPurged = 0, AccountsConfirmedGone = 0, SecretsRewrapped = 0, SecretsLeft = 0 } != new MaintenancePass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
         {
             LogPass(logger, chunks, compactions, forgotten, planned, pages, deleted, failures);
         }

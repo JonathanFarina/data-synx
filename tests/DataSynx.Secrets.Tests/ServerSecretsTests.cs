@@ -231,7 +231,7 @@ public sealed class ServerSecretsTests
         { "/nonexistent/keyring.json", "{}", null, "only one of" },
         { "/nonexistent/keyring.json", null, null, "Can't read the master keyring" },
         { null, "{}", null, "needs \"active\"" },
-        { null, null, "aws-kms", "Unknown server key provider" },
+        { null, null, "nonesuch", "Unknown server key provider" },
     };
 
     [Theory]

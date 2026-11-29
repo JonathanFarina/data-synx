@@ -96,6 +96,13 @@ jobs:
       DSX_E2E_LARGE_GB: "1"
       DSX_REQUIRE_PG: "1"
       DSX_TEST_PG: Host=127.0.0.1;Port=5432;Username=datasynx;Password=datasynx-dev-only;Database=postgres
+      # The master-key adapters (F-2.10) against emulators: OpenBao's dev server (Vault's Transit API), local-kms (AWS
+      # KMS) and Lowkey Vault (Azure Key Vault). Cloud KMS has no emulator; its in-process stand-in always runs (D-36).
+      DSX_REQUIRE_KMS: "1"
+      DSX_TEST_VAULT_ADDR: http://127.0.0.1:8200
+      DSX_TEST_VAULT_TOKEN: dev-root
+      DSX_TEST_AWS_KMS_URL: http://127.0.0.1:8090
+      DSX_TEST_AZURE_KV_URL: https://localhost:8443
     steps:
       # The full check and the coverage run each build everything, and the 1 GB multi-device test keeps several copies
       # of its data; with the desktop app's projects that outgrew the runner's free space (run 45404296684 ran out of
@@ -161,6 +168,20 @@ jobs:
           done
           docker logs fake-gcs | tail -50
           exit 1
+      - name: Start the key-service emulators (F-2.10)
+        run: |
+          docker run -d --name openbao -p 127.0.0.1:8200:8200 -e BAO_DEV_ROOT_TOKEN_ID=dev-root openbao/openbao:2.7.3 server -dev -dev-listen-address=0.0.0.0:8200
+          docker run -d --name local-kms -p 127.0.0.1:8090:8080 nsmithuk/local-kms:3.12.0
+          docker run -d --name lowkey-vault -p 127.0.0.1:8443:8443 nagyesta/lowkey-vault:7.4.30-ubi10-minimal
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:8200/v1/sys/health && curl -sk -f -o /dev/null https://localhost:8443/ping \
+              && curl -s -o /dev/null -X POST -H 'X-Amz-Target: TrentService.ListKeys' -H 'Content-Type: application/x-amz-json-1.1' -d '{}' http://127.0.0.1:8090/; then
+              echo "key services ready"; exit 0
+            fi
+            sleep 2
+          done
+          docker logs openbao | tail -30; docker logs local-kms | tail -30; docker logs lowkey-vault | tail -30
+          exit 1
       - name: GNOME Keyring for the agent's Linux secret store (F-5.16)
         run: sudo apt-get install -y -q --no-install-recommends gnome-keyring dbus
       - name: Restore (locked), build, test, vulnerability + secret checks
@@ -174,6 +195,9 @@ jobs:
           docker logs azurite 2>&1 | tail -100
           docker logs fake-gcs 2>&1 | tail -100
           docker logs postgres 2>&1 | tail -100
+          docker logs openbao 2>&1 | tail -50
+          docker logs local-kms 2>&1 | tail -50
+          docker logs lowkey-vault 2>&1 | tail -50
       - name: Disk before the coverage run
         run: df -h / /tmp
       - name: Test with coverage
@@ -325,3 +349,91 @@ jobs:
       - name: GCS conformance against real Google Cloud Storage
         run: dotnet test --project tests/DataSynx.Storage.Gcs.Tests -c Release
 
+  # The master-key adapters (F-2.10) against the real services, nightly or on manual runs. Each is dormant until Jon sets
+  # it up: see docs/runbooks/real-cloud-nightly.md (actions A17–A19). None stores a long-lived key here: AWS, Azure and
+  # Google Cloud sign in through GitHub OIDC, and HashiCorp Vault runs as its own dev server.
+  vault-hashicorp:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      DSX_REQUIRE_KMS: "1"
+      DSX_TEST_VAULT_ADDR: http://127.0.0.1:8200
+      DSX_TEST_VAULT_TOKEN: dev-root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: HashiCorp Vault dev server (the original Transit, besides CI's OpenBao)
+        run: |
+          docker run -d --name vault --cap-add IPC_LOCK -p 127.0.0.1:8200:8200 -e VAULT_DEV_ROOT_TOKEN_ID=dev-root -e VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200 hashicorp/vault:2.2.2
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8200/v1/sys/health && exit 0; sleep 1; done; docker logs vault; exit 1
+      - name: Transit tests against HashiCorp Vault
+        run: dotnet test --project tests/DataSynx.Secrets.Tests -c Release -- --filter-class "*Transit*"
+
+  kms-aws:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.DSX_AWS_KMS_KEY != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DSX_TEST_AWS_KMS_KEY: ${{ vars.DSX_AWS_KMS_KEY }}
+      DSX_TEST_AWS_KMS_OTHER_KEY: ${{ vars.DSX_AWS_KMS_OTHER_KEY }}
+      AWS_REGION: ${{ vars.DSX_AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DSX_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.DSX_AWS_REGION }}
+          role-session-name: datasynx-ci-kms-conformance
+      - name: Key-provider conformance against real AWS KMS
+        run: dotnet test --project tests/DataSynx.Secrets.Tests -c Release -- --filter-class "*AwsKms*"
+
+  kms-azure:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.DSX_AZURE_KV_KEY != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DSX_TEST_AZURE_KV_KEY: ${{ vars.DSX_AZURE_KV_KEY }}
+      DSX_TEST_AZURE_KV_OTHER_KEY: ${{ vars.DSX_AZURE_KV_OTHER_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.DSX_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.DSX_AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Key-provider conformance against real Azure Key Vault
+        run: dotnet test --project tests/DataSynx.Secrets.Tests -c Release -- --filter-class "*AzureKeyVault*"
+
+  kms-gcp:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.DSX_GCP_KMS_KEY != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DSX_REQUIRE_GCP_KMS: "1"
+      DSX_TEST_GCP_KMS_KEY: ${{ vars.DSX_GCP_KMS_KEY }}
+      DSX_TEST_GCP_KMS_OTHER_KEY: ${{ vars.DSX_GCP_KMS_OTHER_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.DSX_GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.DSX_GCP_KMS_SERVICE_ACCOUNT }}
+      - name: Key-provider conformance against real Cloud KMS
+        run: dotnet test --project tests/DataSynx.Secrets.Tests -c Release -- --filter-class "*GcpKms*"

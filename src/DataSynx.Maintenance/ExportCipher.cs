@@ -66,6 +66,29 @@ public static class ExportCipher
         return (new Guid(header.AsSpan(5, 16), bigEndian: true), wrapped);
     }
 
+    /// <summary>
+    /// Copies an export with its wrapped data key replaced (moving to another master key, F-2.10). Only the header changes:
+    /// the frames are bound to the account and their positions, not to the wrapped key, so they're copied as they are and
+    /// the export is never decrypted. Returns the old wrapped key.
+    /// </summary>
+    /// <exception cref="InvalidDataException">Not a DSXE v1 file.</exception>
+    public static async Task<byte[]> CopyWithKeyAsync(Stream input, Stream output, Func<byte[], ValueTask<byte[]>> rewrap, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(rewrap);
+        var (accountId, wrapped) = await ReadHeaderAsync(input, cancellationToken).ConfigureAwait(false);
+        var rewrapped = await rewrap(wrapped).ConfigureAwait(false);
+        var header = new byte[4 + 1 + 16 + 4];
+        Magic.CopyTo(header);
+        header[4] = Version;
+        accountId.TryWriteBytes(header.AsSpan(5, 16), bigEndian: true, out _);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(21), (uint)rewrapped.Length);
+        await output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        await output.WriteAsync(rewrapped, cancellationToken).ConfigureAwait(false);
+        await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+        return wrapped;
+    }
+
     /// <summary>A stream of the plaintext, read from the frames that follow the header.</summary>
     public static Stream Decrypt(Stream input, Guid accountId, SecretBytes dataKey) => new DecryptingStream(input, accountId, dataKey);
 

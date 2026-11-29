@@ -9,7 +9,7 @@ DataSynx keeps two independent ways back from losing the database:
 
 Each maintenance pass exports up to 20 accounts (`Maintenance:ExportBatchSize`, 0 turns exports off). An account is exported when its namespace changed since its last export and that export is at least `Maintenance:ExportInterval` old (a day). Exports go to `Maintenance:ExportStoreId`. **Set this to a store separate from the data stores**: another bucket, ideally another provider or region, with its own credentials and object versioning or retention lock. Without it, each account's export goes to its own write store.
 
-- **Keys:** `exports/<account id without dashes>/<yyyyMMdd-HHmmss>-<journal position>.dsxe`, so listing an account's prefix and taking the last key finds its newest export.
+- **Keys:** `exports/<account id without dashes>/<yyyyMMdd-HHmmss>-<journal position>.dsxe`, so listing an account's prefix and taking the last key finds its newest export. After the server's master key is rotated or moved to another provider (F-2.10), the Workers rewrite each export's header under the new key as `…-<journal position>-rw<unix ms>.dsxe` and delete the original; the order is unchanged.
 - **Retention:** the newest `Maintenance:ExportsKept` (7) per account are kept; older ones are deleted through the deletion queue.
 - **Tracking:** the `namespace_exports` table records each export, for monitoring. The store listing doesn't need it.
 - **Failures:** a failed export is logged (event 4207) and retried at the next pass.

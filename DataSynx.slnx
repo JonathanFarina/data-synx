@@ -16,6 +16,9 @@
     <Project Path="src/DataSynx.Mail/DataSynx.Mail.csproj" />
     <Project Path="src/DataSynx.Maintenance/DataSynx.Maintenance.csproj" />
     <Project Path="src/DataSynx.Secrets/DataSynx.Secrets.csproj" />
+    <Project Path="src/DataSynx.Secrets.Adapters.Aws/DataSynx.Secrets.Adapters.Aws.csproj" />
+    <Project Path="src/DataSynx.Secrets.Adapters.Azure/DataSynx.Secrets.Adapters.Azure.csproj" />
+    <Project Path="src/DataSynx.Secrets.Adapters.Gcp/DataSynx.Secrets.Adapters.Gcp.csproj" />
     <Project Path="src/DataSynx.Storage/DataSynx.Storage.csproj" />
     <Project Path="src/DataSynx.Sync/DataSynx.Sync.csproj" />
     <Project Path="src/DataSynx.Transfer/DataSynx.Transfer.csproj" />
