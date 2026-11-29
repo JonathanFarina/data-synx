@@ -251,6 +251,11 @@ The code is C# on .NET 10 (server, sync agent, Linux app), Swift (macOS app) and
 console). Before contributing, read [docs/GUARDRAILS.md](docs/GUARDRAILS.md): the rules every change must follow,
 starting with *plaintext never leaves the client*. [docs/README.md](docs/README.md) maps the rest of the documentation.
 
+## License
+
+DataSynx is open source under the [MIT License](LICENSE): use it, change it and share it freely, commercially or not.
+Keep the copyright notice, and note that it comes without warranty.
+
 ## Security
 
 If you find a security problem, please don't open a public issue. Report it privately through

@@ -515,3 +515,8 @@ From Jon's edit to Q1: *"no billing in v1 but recording the amount of data store
 - **Children don't inherit the app's descriptors** (close-on-exec before each start, Linux). Found by the package check: the agent held the runtime's keep-alive pipe, so the app's mount never went away.
 - **Pinned tools:** appimagetool 1.9.1 and the type-2 runtime 20251108 by SHA-256, never the moving `continuous` tag.
 - **Rejected:** one shared folder for the app and agent (two `Microsoft.Extensions.*.Abstractions` assemblies differ); starting the agent straight from the app's mount (it would lose its files when the app quits); `.deb`/`.rpm` packages and Flatpak (more formats to keep working; Flatpak's sandbox would need portals for the sync folder); signing (AppImage signatures aren't checked by desktops).
+
+### D-72 Open source under the MIT License
+**Decision (Jon, 2026-11-29: "make this a very permissive license"):** the repository is licensed under MIT, copyright WCKDRZR Ltd (`LICENSE`). Anyone may use, modify, redistribute and sell it, provided the notice is kept; there is no warranty.
+- **Why MIT:** among the most permissive standard licenses, short and widely understood, and the same family as the dependencies G6 allows (MIT, Apache-2.0, BSD), so there are no compatibility problems.
+- **Rejected:** Apache-2.0 (permissive too, but longer, with patent and notice conditions); public-domain dedications such as the Unlicense or 0BSD (not recognised in every country, and no notice requirement at all).
