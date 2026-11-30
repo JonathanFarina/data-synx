@@ -20,9 +20,9 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
 | 8 · Desktop apps | 20 | 12 |
-| 9 · Production readiness & v1.0 | 9 | 0 |
+| 9 · Production readiness & v1.0 | 9 | 1 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **107** (104 for v1.0) | **82** |
+| **Total** | **107** (104 for v1.0) | **83** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -559,7 +559,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 
 ## Phase 9 — Production readiness & v1.0
 
-- [ ] **F-9.1 Cloud-agnostic deployment artifacts** · deps: M1
+- [x] **F-9.1 Cloud-agnostic deployment artifacts** · deps: M1 · ✅ 2026-11-30 · 1706875 · local CI (Jon: no GitHub run)
   - OCI images for the API, Workers and web host; a **Helm chart** for any Kubernetes (AKS, EKS, GKE, on-prem k3s/RKE); **docker compose** for single-host or on-prem installs, with TLS and optional bundled S3-compatible storage.
   - A deployed-stack E2E suite (two devices: sync, rename/move/delete, conflict, offline and catching up, kill and resume, the mass-delete hold, sharing between accounts, a public link served) passes against the compose install and an on-prem **k3s** install (D-29).
   - *Split (Session 51):* the reference Terraform and the two-cloud runs are F-9.1b, because they need Jon's environments (A2).
