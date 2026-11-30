@@ -119,6 +119,9 @@ message ListChangesResponse {
   bool has_more = 3;                                           // call again at once
   bool reset_required = 4;                                     // the cursor is too old or invalid: start again with GetSnapshot
   repeated datasynx.transfer.v1.DownloadRange small_file_downloads = 5;   // when asked for
+  // With reset_required: the cursor names history this server doesn't have (restored from a backup). What the device
+  // synced after it may be missing here, so it keeps its own copies and sends them again rather than deleting them.
+  bool rewound = 6;
 }
 
 message WatchChangesRequest {

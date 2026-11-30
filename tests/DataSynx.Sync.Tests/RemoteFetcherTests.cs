@@ -154,6 +154,41 @@ public sealed class RemoteFetcherTests : IDisposable
     }
 
     [Fact]
+    public async Task After_a_server_restore_the_merge_base_it_no_longer_confirms_is_forgotten_and_only_then()
+    {
+        // F-9.6, G2.1: a base the restored server doesn't have would make the planner delete or revert newer local work.
+        var folder = _server.Folder(_server.Root.NodeId, "Docs");
+        var same = _server.File(folder, "same.txt", "kept"u8.ToArray());
+        var edited = _server.File(folder, "edited.txt", "v1"u8.ToArray());
+        await _fetcher.FetchAsync(Ct);
+        var afterBackup = Guid.CreateVersion7();   // made on this device after the backup: the server never had it
+        using (var tx = _state.Begin())
+        {
+            foreach (var id in new[] { folder, same, edited })
+            {
+                var r = Remote(id);
+                tx.UpsertSynced(new SyncedNode(r.NodeId, r.ParentId, r.Kind, r.Name, id == edited ? Guid.CreateVersion7() : r.VersionId, r.Size, r.ContentHash, r.ModifiedAt, null));
+            }
+
+            tx.UpsertSynced(new SyncedNode(afterBackup, folder, DataSynx.Sync.State.NodeKind.File, "new.txt", Guid.CreateVersion7(), 3, null, 0, null));
+            tx.Commit();
+        }
+
+        _server.ResetNext = true; // an ordinary reset (history compacted): the base is trusted as it is
+        var plain = await _fetcher.FetchAsync(Ct);
+        Assert.Equal((true, false, 0), (plain.Reset, plain.Rewound, plain.BaseForgotten));
+        Assert.NotNull(_state.GetSynced(afterBackup));
+
+        _server.RewindNext = true;
+        var rewound = await _fetcher.FetchAsync(Ct);
+        Assert.Equal((true, true, 2), (rewound.Reset, rewound.Rewound, rewound.BaseForgotten));
+        Assert.Null(_state.GetSynced(afterBackup));   // only here now: will be uploaded
+        Assert.Null(_state.GetSynced(edited));        // differs from the server's: a conflicted copy, not a revert
+        Assert.NotNull(_state.GetSynced(same));       // confirmed: nothing to do
+        Assert.NotNull(_state.GetSynced(folder));
+    }
+
+    [Fact]
     public async Task Mounts_are_kept_with_their_name_and_share_and_what_is_below_them_is_left_to_sharing()
     {
         var mount = _server.Mount(_server.Root.NodeId);
@@ -304,6 +339,9 @@ public sealed class RemoteFetcherTests : IDisposable
         public int ManifestFetches { get; private set; }
 
         public bool ResetNext { get; set; }
+
+        /// <summary>The next change-feed call says the server was restored from a backup (F-9.6).</summary>
+        public bool RewindNext { get; set; }
 
         public void Dispose()
         {
@@ -481,10 +519,11 @@ public sealed class RemoteFetcherTests : IDisposable
 
         public Task<ListChangesResponse> ListChangesAsync(ListChangesRequest request, CancellationToken cancellationToken)
         {
-            if (ResetNext)
+            if (ResetNext || RewindNext)
             {
-                ResetNext = false;
-                return Task.FromResult(new ListChangesResponse { ResetRequired = true });
+                var rewound = RewindNext;
+                ResetNext = RewindNext = false;
+                return Task.FromResult(new ListChangesResponse { ResetRequired = true, Rewound = rewound });
             }
 
             var after = (ulong)long.Parse(request.Cursor[1..], System.Globalization.CultureInfo.InvariantCulture);

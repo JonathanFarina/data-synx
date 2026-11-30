@@ -264,20 +264,21 @@ jobs:
             "$RUNNER_TEMP/out/DataSynx-0.8.0-linux-x86_64.AppImage"
 
   # The server installed as people install it (F-9.1, D-73), then the deployed-stack E2E suite against it with real
-  # agents over TLS: docker compose (Caddy, bundled store) and the Helm chart on k3s (in a container, Traefik).
+  # agents over TLS: docker compose (Caddy, bundled store) and the Helm chart on k3s (in a container, Traefik); and the
+  # disaster-recovery drills on the compose install (F-9.6, D-74).
   deployment:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        install: [compose, k3s]
+        run: [compose-e2e, k3s-e2e, compose-dr]
     steps:
       - uses: actions/checkout@v4
-      - name: Install and run the E2E suite (${{ matrix.install }})
+      - name: Install and run ${{ matrix.run }}
         env:
           DSX_E2E_LARGE_MB: "1024"
-        run: deploy/test/${{ matrix.install }}-e2e.sh
+        run: deploy/test/${{ matrix.run }}.sh
 
   # The web client's formats in every browser engine (D-55): Chromium, Firefox, WebKit (Safari's engine) and Edge.
   web:

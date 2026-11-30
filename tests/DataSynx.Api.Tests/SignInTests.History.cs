@@ -99,7 +99,7 @@ public sealed partial class SignInTests
         purge.NodeIds.Add(IdOf(folders[0].Id));
         purge.NodeIds.Add(IdOf(folders[1].Id));
         var purged = await Namespace.PurgeFromTrashAsync(purge, auth, cancellationToken: Ct);
-        Assert.Equal(ulong.Parse(cursor[3..], System.Globalization.CultureInfo.InvariantCulture) + 2, purged.Seq);
+        Assert.Equal((ulong)PositionOf(cursor) + 2, purged.Seq);
         var changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = cursor }, auth, cancellationToken: Ct);
         Assert.Equal([folders[0].Id, folders[1].Id], changes.Changes.Select(n => FromId(n.NodeId)));
         Assert.All(changes.Changes, n => Assert.NotEqual(0, n.DeletedUnixSeconds));

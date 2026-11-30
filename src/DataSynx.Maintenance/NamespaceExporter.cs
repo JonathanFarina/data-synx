@@ -34,16 +34,23 @@ public sealed record ExportSummary(Guid AccountId, long Seq, int Schema, long Ro
 /// Restoring needs a database at the same schema version with the referenced tiers, storage profiles and stores in
 /// place (admin configuration, restored with the database or recreated), and the same keyring.
 /// </para>
+/// <para>
+/// Format 2 (F-9.6) also carries the server's own secrets (<c>server_secrets</c>: the auth pepper, the PreLogin salt key,
+/// token-signing keys), still sealed under the master key as they are in the database. Without them a restored account's
+/// password verifier is useless on a fresh database, which makes its own. Format 1 exports are still read.
+/// </para>
 /// </summary>
 public static class NamespaceExporter
 {
-    /// <summary>The export format version.</summary>
-    public const int Format = 1;
+    /// <summary>The export format version written.</summary>
+    public const int Format = 2;
 
     // Account-scoped durable state, in insert order. Sessions, challenges, upload sessions, idempotency keys and other
     // short-lived rows are left out: they're meaningless after a restore.
     private static readonly (string Table, string Query)[] Tables =
     [
+        // The server's secrets first: the account's verifiers are only usable with them (format 2).
+        (ServerSecretsTable, "SELECT row_to_json(t)::text FROM server_secrets t ORDER BY t.purpose"),
         ("accounts", "SELECT row_to_json(t)::text FROM accounts t WHERE t.id = @a"),
         ("identity_key_history", "SELECT row_to_json(t)::text FROM identity_key_history t WHERE t.account_id = @a ORDER BY t.valid_from"),
         ("devices", "SELECT row_to_json(t)::text FROM devices t WHERE t.account_id = @a ORDER BY t.id"),
@@ -67,6 +74,8 @@ public static class NamespaceExporter
         ("chunks", "SELECT row_to_json(t)::text FROM chunks t WHERE t.account_id = @a ORDER BY t.chunk_id"),
         ("manifest_pages", "SELECT row_to_json(t)::text FROM manifest_pages t WHERE t.account_id = @a ORDER BY t.version_id, t.page_index"),
     ];
+
+    private const string ServerSecretsTable = "server_secrets";
 
     private static readonly HashSet<string> TableNames = [.. Tables.Select(t => t.Table)];
 
@@ -169,7 +178,8 @@ public static class NamespaceExporter
             }
 
             var h = header.Row.RootElement;
-            if (h.GetProperty("format").GetInt32() != Format || h.GetProperty("account").GetGuid() != accountId)
+            var format = h.GetProperty("format").GetInt32();
+            if (format is not (1 or Format) || h.GetProperty("account").GetGuid() != accountId)
             {
                 throw new InvalidDataException("The export's header doesn't match its envelope.");
             }
@@ -203,9 +213,17 @@ public static class NamespaceExporter
                         break;
                     }
 
-                    if (!TableNames.Contains(name))
+                    if (!TableNames.Contains(name) || (name == ServerSecretsTable && format < 2))
                     {
                         throw new InvalidDataException($"The export holds rows for an unexpected table '{name}'.");
+                    }
+
+                    if (name == ServerSecretsTable)
+                    {
+                        await RestoreServerSecretAsync(c, tx, protector, row.RootElement, cancellationToken).ConfigureAwait(false);
+                        table = null;
+                        rows++;
+                        continue;
                     }
 
                     table = name;
@@ -225,6 +243,84 @@ public static class NamespaceExporter
 
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new ExportSummary(accountId, h.GetProperty("seq").GetInt64(), exportSchema, rows) { KeyProvider = ServerSecretProtector.ProviderOf(wrapped), KeyId = ServerSecretProtector.KeyIdOf(wrapped) };
+        }
+    }
+
+    /// <summary>
+    /// Puts one of the server's secrets from an export in place: added if missing, accepted if this server holds the same
+    /// value (compared opened, in constant time: a key move re-seals the same secret differently). A different value is
+    /// replaced only while no account exists here (a fresh database made its own before the restore); with accounts
+    /// here, it's refused: their verifiers depend on this server's value.
+    /// </summary>
+    private static async Task RestoreServerSecretAsync(NpgsqlConnection c, NpgsqlTransaction tx, ServerSecretProtector protector, JsonElement row, CancellationToken ct)
+    {
+        var purpose = row.GetProperty("purpose").GetString() ?? throw new InvalidDataException("A server secret in the export has no purpose.");
+        // row_to_json writes bytea as "\\x" and hex.
+        var envelope = row.GetProperty("envelope").GetString() is { } hex && hex.StartsWith("\\x", StringComparison.Ordinal)
+            ? Convert.FromHexString(hex.AsSpan(2))
+            : throw new InvalidDataException($"The export's server secret '{purpose}' has no envelope.");
+        byte[]? current;
+        await using (var select = new NpgsqlCommand("SELECT envelope FROM server_secrets WHERE purpose = @p FOR UPDATE", c, tx))
+        {
+            select.Parameters.AddWithValue("p", purpose);
+            current = await select.ExecuteScalarAsync(ct).ConfigureAwait(false) as byte[];
+        }
+
+        SecretBytes exported;
+        try
+        {
+            exported = await protector.UnprotectAsync(purpose, envelope, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            if (current is not null)
+            {
+                return; // sealed under a master key since moved away from (F-2.10): this server's own copy stands
+            }
+
+            throw new InvalidDataException($"The export's server secret '{purpose}' can't be opened with this keyring. If the master key has moved since the export, configure the old one as ServerKeys:Previous.", e);
+        }
+
+        using (exported)
+        {
+            if (current is not null)
+            {
+                using var here = await protector.UnprotectAsync(purpose, current, ct).ConfigureAwait(false);
+                if (here.FixedTimeEquals(exported.Span))
+                {
+                    return;
+                }
+
+                await using (var any = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM accounts)", c, tx))
+                {
+                    if (await any.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
+                    {
+                        throw new InvalidDataException($"This server's secret '{purpose}' differs from the export's, and accounts here depend on it: restore into a fresh database, before any account is created.");
+                    }
+                }
+            }
+
+            // Sealed again under the current master key (the export's envelope may be under one only Previous opens).
+            var plain = exported.Span.ToArray();
+            byte[] sealedNow;
+            try
+            {
+                sealedNow = await protector.ProtectAsync(purpose, plain, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                Array.Clear(plain);
+            }
+
+            await using var upsert = new NpgsqlCommand("""
+                INSERT INTO server_secrets (purpose, envelope, created_at, rotated_at) VALUES (@p, @e, @c, @r)
+                ON CONFLICT (purpose) DO UPDATE SET envelope = EXCLUDED.envelope, created_at = EXCLUDED.created_at, rotated_at = EXCLUDED.rotated_at
+                """, c, tx);
+            upsert.Parameters.AddWithValue("p", purpose);
+            upsert.Parameters.AddWithValue("e", sealedNow);
+            upsert.Parameters.AddWithValue("c", row.GetProperty("created_at").GetDateTimeOffset());
+            upsert.Parameters.Add(new NpgsqlParameter<DateTimeOffset?>("r", row.TryGetProperty("rotated_at", out var r) && r.ValueKind != JsonValueKind.Null ? r.GetDateTimeOffset() : null) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.TimestampTz });
+            await upsert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
     }
 

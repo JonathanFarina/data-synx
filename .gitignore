@@ -44,3 +44,4 @@ src/DataSynx.Web/wwwroot/
 deploy/compose/.env
 deploy/compose/secrets.env
 deploy/compose/storage/
+deploy/compose/backups/

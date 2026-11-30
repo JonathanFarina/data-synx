@@ -29,7 +29,8 @@ if (args.Length > 0 && args[0] == "create-admin")
     return await CreateAdminCommand.RunAsync(args[1..]).ConfigureAwait(false);
 }
 
-// `DataSynx.Workers restore-namespace (--file <path> | --store <id> --key <key>)` restores one account from an encrypted
+// `DataSynx.Workers restore-namespace (--file <path> | --store <id> (--key <key> | --all))` restores an account (with --all,
+// every account's newest export in a store) from an encrypted
 // disaster-recovery export (F-4.10) into this database, which must not have the account and must be at the export's
 // schema version. Uses the same configuration (database, keyring, stores) as the service.
 if (args.Length > 0 && args[0] == "restore-namespace")
@@ -166,6 +167,46 @@ internal static class CreateAdminCommand
 /// <summary>The <c>restore-namespace</c> command.</summary>
 internal static class RestoreNamespaceCommand
 {
+    /// <summary>
+    /// Every account's newest export in the store (F-9.6: after losing the database, nobody knows the account IDs). An
+    /// account that's already here is skipped, so it can run again after a partial failure. Exit code 1 if any failed.
+    /// </summary>
+    private static async Task<int> RestoreAllAsync(IHost host, Npgsql.NpgsqlDataSource db, ServerSecretProtector protector, string storeId)
+    {
+        var store = await host.Services.GetRequiredService<StoreRegistry>().GetAsync(storeId, CancellationToken.None).ConfigureAwait(false);
+        var keys = new List<string>();
+        await foreach (var blob in store.ListAsync(DataSynx.Maintenance.ExportCatalog.Prefix, CancellationToken.None).ConfigureAwait(false))
+        {
+            keys.Add(blob.Key.Value);
+        }
+
+        var newest = DataSynx.Maintenance.ExportCatalog.NewestPerAccount(keys);
+        var (restored, skipped, failed) = (0, 0, 0);
+        foreach (var (account, exportKey) in newest.OrderBy(e => e.Value, StringComparer.Ordinal))
+        {
+            try
+            {
+                await using var input = await store.OpenReadAsync(new DataSynx.Storage.BlobKey(exportKey), null, CancellationToken.None).ConfigureAwait(false);
+                var summary = await NamespaceExporter.RestoreAsync(db, protector, input, CancellationToken.None).ConfigureAwait(false);
+                Console.WriteLine($"Restored account {summary.AccountId} at journal position {summary.Seq} ({summary.Rows} rows) from {exportKey}.");
+                restored++;
+            }
+            catch (InvalidOperationException)
+            {
+                Console.WriteLine($"Skipped account {account}: it's already here.");
+                skipped++;
+            }
+            catch (Exception e) when (e is InvalidDataException or ServerSecretException or DataSynx.Storage.BlobStoreException or IOException)
+            {
+                await Console.Error.WriteLineAsync($"Account {account} ({exportKey}): {e.Message}").ConfigureAwait(false);
+                failed++;
+            }
+        }
+
+        Console.WriteLine($"{newest.Count} account(s) found: {restored} restored, {skipped} already here, {failed} failed.");
+        return failed == 0 ? 0 : 1;
+    }
+
     public static async Task<int> RunAsync(string[] args)
     {
         string? Opt(string name)
@@ -176,9 +217,10 @@ internal static class RestoreNamespaceCommand
 
         var path = Opt("--file");
         var (storeId, key) = (Opt("--store"), Opt("--key"));
-        if ((path is null) == (storeId is null || key is null))
+        var all = args.Contains("--all");
+        if (path is not null ? storeId is not null || all : storeId is null || (key is null) == !all)
         {
-            await Console.Error.WriteLineAsync("Usage: restore-namespace (--file <path> | --store <store id> --key <object key>)").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("Usage: restore-namespace (--file <path> | --store <store id> (--key <object key> | --all))").ConfigureAwait(false);
             return 2;
         }
 
@@ -190,6 +232,11 @@ internal static class RestoreNamespaceCommand
         using var host = builder.Build();
         var db = host.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
         var protector = host.Services.GetRequiredService<ServerSecretProtector>();
+        if (all)
+        {
+            return await RestoreAllAsync(host, db, protector, storeId!).ConfigureAwait(false);
+        }
+
         try
         {
             await using var input = path is not null

@@ -173,9 +173,11 @@ anyone's files.
 Install the app on each computer, choose **Create account**, and enter `https://api.example.com` as the server. Confirm
 your email, choose the folder, and you're syncing.
 
-**Keep it safe:** back up the database, `secrets.env`, and the storage (or your bucket). To upgrade: `git pull`,
-`docker compose build`, then the same `up -d` command. Everything else, including Kubernetes, your own bucket, a key
-service for the master key, and disaster recovery, is in [docs/runbooks/deploy.md](docs/runbooks/deploy.md).
+**Keep it safe:** run `./backup.sh` daily (it saves the database, the bundled storage and `secrets.env`) and copy the
+result off the server; `./restore.sh` brings it back. Devices that changed files after a backup send them again by
+themselves. To upgrade: `git pull`, `docker compose build`, then the same `up -d` command. Everything else, including
+Kubernetes, your own bucket and a key service for the master key, is in [docs/runbooks/deploy.md](docs/runbooks/deploy.md)
+and [docs/runbooks/disaster-recovery.md](docs/runbooks/disaster-recovery.md).
 
 ---
 

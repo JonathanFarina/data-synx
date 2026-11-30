@@ -56,7 +56,7 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
         }
         else
         {
-            response.Cursor = Cursor(position);
+            response.Cursor = await CursorAsync(account, position, null, context.CancellationToken).ConfigureAwait(false);
         }
 
         return response;
@@ -72,11 +72,18 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
         var head = await NamespaceReader.HeadAsync(db, account, context.CancellationToken).ConfigureAwait(false)
             ?? throw new RpcException(new Status(StatusCode.NotFound, "No namespace."));
 
-        // A cursor from before the floor (history compacted), from the future, or that isn't ours to read can't be trusted
-        // to resume from: the client starts again from a snapshot.
-        if (!TryParseCursor(request.Cursor, out var after, out var since) || since < head.FloorSeq || after > head.Seq)
+        // A cursor from before the floor (history compacted), or that isn't ours to read, can't be trusted to resume from:
+        // the client starts again from a snapshot. One from a history this server doesn't have (past the head, or naming
+        // another entry at its position: the database was restored from a backup) is "rewound" too, so the client knows
+        // the server may be missing what it synced since, and keeps its own copies (F-9.6, G2.1).
+        if (!NamespaceCursor.TryParse(request.Cursor, out var after, out var since, out var fingerprint) || since < head.FloorSeq)
         {
             return new ListChangesResponse { ResetRequired = true };
+        }
+
+        if (after > head.Seq || (fingerprint is not null && !await MatchesAsync(account, after, fingerprint, context.CancellationToken).ConfigureAwait(false)))
+        {
+            return new ListChangesResponse { ResetRequired = true, Rewound = true };
         }
 
         var batch = access.Root is { } root
@@ -84,7 +91,11 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
             : await NamespaceReader.ChangesAsync(db, account, after, limit, context.CancellationToken).ConfigureAwait(false);
 
         // Through a share, a page that isn't the last carries where its paging run started (see SharedChangesAsync).
-        var response = new ListChangesResponse { Cursor = access.Root is not null && batch.HasMore ? Cursor(batch.Position, since) : Cursor(batch.Position), HasMore = batch.HasMore };
+        var response = new ListChangesResponse
+        {
+            Cursor = await CursorAsync(account, batch.Position, access.Root is not null && batch.HasMore ? since : null, context.CancellationToken).ConfigureAwait(false),
+            HasMore = batch.HasMore,
+        };
         response.Changes.AddRange(batch.Nodes.Select(ToProto));
 
         // Small files come with their download tickets, so the device can fetch them without another round trip
@@ -326,7 +337,8 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
 
             var head = await NamespaceReader.HeadAsync(db, access.Owner, context.CancellationToken).ConfigureAwait(false)
                 ?? throw new RpcException(new Status(StatusCode.NotFound, "No namespace."));
-            if (!TryParseCursor(cursor, out var at) || at != head.Seq)
+            if (!NamespaceCursor.TryParse(cursor, out var at, out _, out var fingerprint) || at != head.Seq
+                || (fingerprint is not null && !await MatchesAsync(access.Owner, at, fingerprint, context.CancellationToken).ConfigureAwait(false)))
             {
                 await responseStream.WriteAsync(new ChangeSignal { Scope = scope }, context.CancellationToken).ConfigureAwait(false);
             }
@@ -528,32 +540,25 @@ public sealed class NamespaceGrpcService(NpgsqlDataSource db, TransferCoordinato
         _ => throw new RpcException(new Status(StatusCode.InvalidArgument, $"At most {MaxPage} per page.")),
     };
 
-    private static string Cursor(long seq) => FormattableString.Invariant($"c1.{seq}");
-
-    /// <summary>A cursor in the middle of a paging run through a share: its position, then where the run started.</summary>
-    private static string Cursor(long seq, long since) => since < seq ? FormattableString.Invariant($"c1.{seq}.{since}") : Cursor(seq);
-
-    private static bool TryParseCursor(string cursor, out long seq) => TryParseCursor(cursor, out seq, out _);
-
-    private static bool TryParseCursor(string cursor, out long seq, out long since)
+    /// <summary>A cursor at <paramref name="seq"/> in <paramref name="account"/>'s journal (with a paging run's start).</summary>
+    private async Task<string> CursorAsync(Guid account, long seq, long? since, CancellationToken cancellationToken)
     {
-        seq = since = 0;
-        if (!cursor.StartsWith("c1.", StringComparison.Ordinal))
+        if (seq == 0)
         {
-            return false;
+            return NamespaceCursor.Format(0, NamespaceCursor.Origin);
         }
 
-        var parts = cursor.AsSpan(3);
-        var dot = parts.IndexOf('.');
-        if (dot < 0)
-        {
-            return long.TryParse(parts, NumberStyles.None, CultureInfo.InvariantCulture, out seq) && (since = seq) >= 0;
-        }
-
-        return long.TryParse(parts[..dot], NumberStyles.None, CultureInfo.InvariantCulture, out seq)
-            && long.TryParse(parts[(dot + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out since)
-            && since <= seq;
+        var entry = await NamespaceReader.JournalEntryAsync(db, account, seq, cancellationToken).ConfigureAwait(false)
+            ?? throw new RpcException(new Status(StatusCode.Internal, "The journal has no entry at a position it handed out."));
+        return NamespaceCursor.Format(seq, NamespaceCursor.Fingerprint(entry.At, entry.NodeId), since);
     }
+
+    /// <summary>Whether the journal entry at <paramref name="seq"/> is the one <paramref name="fingerprint"/> names.</summary>
+    private async Task<bool> MatchesAsync(Guid account, long seq, string fingerprint, CancellationToken cancellationToken) =>
+        seq == 0
+            ? fingerprint == NamespaceCursor.Origin
+            : await NamespaceReader.JournalEntryAsync(db, account, seq, cancellationToken).ConfigureAwait(false) is { } entry
+              && NamespaceCursor.Fingerprint(entry.At, entry.NodeId) == fingerprint;
 
     private static (long Position, Guid After) ParsePageToken(string token)
     {

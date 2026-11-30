@@ -246,6 +246,9 @@ public sealed class SyncStateDb : IDisposable
     public SyncedNode? GetSynced(Guid nodeId) => QuerySynced("WHERE node_id = $id", ("$id", Bytes(nodeId))).FirstOrDefault();
 
     /// <summary>The Synced tree's children of a folder.</summary>
+    public IReadOnlyList<SyncedNode> AllSynced() => QuerySynced(string.Empty);
+
+    /// <summary>The Synced entries under a parent.</summary>
     public IReadOnlyList<SyncedNode> SyncedChildren(Guid parentId) => QuerySynced("WHERE parent_id = $p ORDER BY node_id", ("$p", Bytes(parentId)));
 
     /// <summary>The Local tree's entry at a path, or null.</summary>

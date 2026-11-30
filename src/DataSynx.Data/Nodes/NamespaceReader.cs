@@ -77,6 +77,20 @@ public static class NamespaceReader
     }
 
     /// <summary>
+    /// When the journal entry at <paramref name="seq"/> was written and for which node (F-9.6: a cursor's fingerprint),
+    /// or null if there's none. Every position from 1 to the head has an entry.
+    /// </summary>
+    public static async Task<(DateTimeOffset At, Guid NodeId)?> JournalEntryAsync(NpgsqlDataSource db, Guid accountId, long seq, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        await using var cmd = db.CreateCommand("SELECT at, node_id FROM journal WHERE account_id = @a AND seq = @s");
+        cmd.Parameters.AddWithValue("a", accountId);
+        cmd.Parameters.AddWithValue("s", seq);
+        await using var r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await r.ReadAsync(cancellationToken).ConfigureAwait(false) ? (r.GetFieldValue<DateTimeOffset>(0), r.GetGuid(1)) : null;
+    }
+
+    /// <summary>
     /// Live nodes after <paramref name="after"/> in node-ID order. Pages read the current state; a client takes the head
     /// position before the first page and continues with <see cref="ChangesAsync"/> from it, which brings in anything
     /// that changed while it was paging.

@@ -16,13 +16,13 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 2 · Storage & multi-cloud | 10 | 5 |
 | 3 · Accounts, auth & admin | 10 | 10 |
 | 4 · Namespace, journal & transfer coordination | 10 | 10 |
-| 5 · Sync agent | 16 | 16 |
+| 5 · Sync agent | 17 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
 | 8 · Desktop apps | 20 | 12 |
 | 9 · Production readiness & v1.0 | 9 | 1 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **107** (104 for v1.0) | **83** |
+| **Total** | **108** (105 for v1.0) | **83** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -334,6 +334,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **`LibSecretSecretStore`:** schema `com.wckdrzr.datasynx` with `scope` and `name`, values base64 in native memory cleared before freeing, failures as `SecretStoreException`; `SecretStores.ForCurrentPlatform` returns it on Linux.
     - **Tests:** a real GNOME Keyring in a D-Bus session (`scripts/with-keyring.sh`), run in CI's Linux job and required there. A machine with no keyring skips cleanly.
     - **Ticked Session 41:** required and passing in CI's Linux job, both the checks and the coverage re-run (batch run 45380488718; the coverage step had been running outside the keyring).
+- [ ] **F-5.17 Identical conflicted copies made on two devices merge** · deps: F-5.6
+  - Found by the DR drill (Session 52): when two devices each keep the same local version as a conflicted copy (e.g. after a server restore), the second sees the first's copy arrive under the same name and makes a "conflicted copy of a conflicted copy". A local file with no node and a remote one with the same name and the same content should be linked, not renamed. Proven by a planner test and the DR drill showing one copy.
 
 ## Phase 6 — Sharing & public links
 
@@ -576,6 +578,11 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-9.5 Load, soak & chaos testing** · deps: F-9.2
   - Many agents, a 1M-file account, heavy sharing fan-out, instance kills, DB failover, store outage.
 - [ ] **F-9.6 Backup & DR drill** · deps: F-4.10, F-9.1
+  - *Criteria (Session 51):* backup and restore tools for the compose install (database, secrets, bundled store, in an order that keeps them consistent) and guidance for Kubernetes.
+  - **Drill 1, database restored from backup**, on a real install with real agents: changes made after the backup (new, edited and deleted files) are never lost or overwritten on the devices (G2.1), the devices bring the server back up to date, and a new device then gets every file intact. RTO and RPO measured and written down.
+  - **Drill 2, database and backups lost:** a fresh database, the accounts restored from their encrypted exports (F-4.10), devices sign in again, and a new device gets every file intact.
+  - Both drills run by script on demand (CI's deployment job and locally); the runbook says how often to run them by hand.
+  - *Status (Session 52):* built (D-74). `backup.sh`/`restore.sh` for compose; `deploy/test/compose-dr.sh` runs both drills, green: drill 1 RTO 13 s, nothing lost; drill 2 recovers both accounts in 8 s. The drills found two data-safety bugs, both fixed: a restored database made devices revert or delete their newer work (fingerprinted cursors, `rewound`, the agent forgets an unconfirmed merge base), and accounts restored from exports couldn't sign in (exports now carry the server's secrets, format 2). `restore-namespace --all`. Runbook rewritten. Mutation-checked: 10 of 10.
 - [ ] **F-9.7 User help, admin & install guide, ops runbook, privacy notice** · deps: M3
   - The privacy notice states the metadata the server can see, and how sharing and links work.
 - [ ] **F-9.8 Beta → v1.0 release** 👤 · deps: Phases 0–8 and F-9.1–F-9.7

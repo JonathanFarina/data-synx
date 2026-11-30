@@ -373,7 +373,11 @@ public sealed partial class SyncEngine : IDisposable
             RevertLocalChanges();
         }
 
-        await _fetcher.FetchAsync(cancellationToken).ConfigureAwait(false);
+        if (await _fetcher.FetchAsync(cancellationToken).ConfigureAwait(false) is { Rewound: true } fetched)
+        {
+            LogServerRewound(_log, fetched.BaseForgotten);
+        }
+
         var plan = PlanAndApply();
         _current = plan;
         var busy = !plan.IsQuiet;
@@ -1087,6 +1091,9 @@ public sealed partial class SyncEngine : IDisposable
 
     [LoggerMessage(EventId = 5009, Level = LogLevel.Warning, Message = "Couldn't put back {Path} after a local move was cut short")]
     private static partial void LogRecoveryFailed(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(EventId = 5013, Level = LogLevel.Warning, Message = "The server was restored from a backup and is behind this device: {Count} items will be checked and sent again; nothing here is deleted for it")]
+    private static partial void LogServerRewound(ILogger logger, int count);
 
     [LoggerMessage(EventId = 5004, Level = LogLevel.Information, Message = "Commit refused ({Reason}); re-planning")]
     private static partial void LogCommitConflict(ILogger logger, ConflictReason reason);

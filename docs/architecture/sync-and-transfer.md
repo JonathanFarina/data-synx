@@ -74,6 +74,7 @@ Both versions are kept. The incoming remote version takes the original name. The
 - Local deletes caused by sync go to a **local DataSynx cache/trash** (kept 7 days), not straight to oblivion.
 - **Mass-delete guard:** if a local change set would delete more than 1,000 files or more than 25% of the namespace, sync pauses and the UI asks the user to confirm. This protects against an unmounted drive or a script gone wrong.
 - Downloads are written to a temp file on the same volume, verified against the manifest's whole-file hash, then swapped in atomically (`rename`/`ReplaceFile`).
+- **A server restored from a backup (F-9.6, D-74):** cursors name the journal entry they stand at (`c2.<position>.<fingerprint>`), so a device whose history the server no longer has is told `rewound` (not just "reset"). It then forgets every merge-base entry the fresh snapshot doesn't confirm, so its newer files are sent again and a file the server has in an older version is kept as a conflicted copy. Without this, the base said "the server had this", the safety rule above passed, and the restore reverted or deleted the devices' newest work (found by the DR drill).
 
 - **As built (F-5.9):**
   - **Conflict log:** conflicts the planner resolves go into the state database's `conflicts` table once their local move is done.

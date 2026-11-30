@@ -683,6 +683,7 @@ field datasynx.namespace.v1.ListChangesResponse 2 name=cursor type=string label=
 field datasynx.namespace.v1.ListChangesResponse 3 name=has_more type=bool label=singular oneof=-
 field datasynx.namespace.v1.ListChangesResponse 4 name=reset_required type=bool label=singular oneof=-
 field datasynx.namespace.v1.ListChangesResponse 5 name=small_file_downloads type=datasynx.transfer.v1.DownloadRange label=repeated oneof=-
+field datasynx.namespace.v1.ListChangesResponse 6 name=rewound type=bool label=singular oneof=-
 field datasynx.namespace.v1.ListTrashRequest 1 name=scope type=datasynx.namespace.v1.NamespaceScope label=singular oneof=-
 field datasynx.namespace.v1.ListTrashRequest 2 name=page_size type=uint32 label=singular oneof=-
 field datasynx.namespace.v1.ListTrashRequest 3 name=page_token type=string label=singular oneof=-

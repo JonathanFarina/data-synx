@@ -27,11 +27,11 @@ public sealed partial class SignInTests
         var node = Assert.Single(snap.Nodes);
         Assert.Equal((root, NodeKind.Folder, 0UL, 0, 0), (FromId(node.NodeId), node.Kind, node.Seq, node.ParentId.Length, node.EncName.Length));
         Assert.Equal(a.Keys.Material.WrappedRootFolderKey, node.WrappedKey.ToByteArray());
-        Assert.Equal("c1.0", snap.Cursor);
+        Assert.Equal(0, PositionOf(snap.Cursor));
         Assert.Empty(snap.NextPageToken);
 
         var changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = snap.Cursor }, auth, cancellationToken: Ct);
-        Assert.Equal((0, "c1.0", false, false), (changes.Changes.Count, changes.Cursor, changes.HasMore, changes.ResetRequired));
+        Assert.Equal((0, 0L, false, false), (changes.Changes.Count, PositionOf(changes.Cursor), changes.HasMore, changes.ResetRequired));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed partial class SignInTests
             cursor = page.Cursor;
         }
 
-        Assert.Equal("c1.10", cursor); // the position when the snapshot began
+        Assert.Equal(10, PositionOf(cursor)); // the position when the snapshot began
         var changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = cursor, Limit = 1 }, auth, cancellationToken: Ct);
         Assert.True(changes.HasMore);
         var all = new List<Node>(changes.Changes);
@@ -92,7 +92,7 @@ public sealed partial class SignInTests
         }
 
         Assert.Equal([late, folder], all.Select(n => FromId(n.NodeId)));
-        Assert.Equal("c1.12", changes.Cursor);
+        Assert.Equal(12, PositionOf(changes.Cursor));
         Assert.Equal(12, nodes.Count); // root, folder, two files, seven subfolders, and the late one
         Assert.DoesNotContain(nodes.Values, n => FromId(n.NodeId) == otherRoot);
 
@@ -128,7 +128,7 @@ public sealed partial class SignInTests
         await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root);
         await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root);
 
-        foreach (var bad in new[] { "", "c1.", "c1.-1", "c1.x", "c2.1", "c1.3", "c1.99999999999999999999" })
+        foreach (var bad in new[] { "", "c1.", "c1.-1", "c1.x", "c2.1", "c1.3", "c1.99999999999999999999", "c2.1.zz", "c3.1" })
         {
             var r = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = bad }, auth, cancellationToken: Ct);
             Assert.True(r.ResetRequired, bad);
@@ -146,5 +146,44 @@ public sealed partial class SignInTests
         Assert.Equal(StatusCode.InvalidArgument, await Status(() => Namespace.GetSnapshotAsync(new GetSnapshotRequest { Scope = new NamespaceScope { ShareId = ByteString.CopyFrom(new byte[16]) } }, auth, cancellationToken: Ct).ResponseAsync));
         Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.GetSnapshotAsync(new GetSnapshotRequest(), cancellationToken: Ct).ResponseAsync));
         Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.ListChangesAsync(new ListChangesRequest(), cancellationToken: Ct).ResponseAsync));
+    }
+
+    /// <summary>The position a cursor the server issued stands at (always the fingerprinted form now, F-9.6).</summary>
+    private static long PositionOf(string cursor)
+    {
+        Assert.StartsWith("c2.", cursor, StringComparison.Ordinal);
+        Assert.True(DataSynx.Api.Nodes.NamespaceCursor.TryParse(cursor, out var seq, out _, out var fingerprint) && fingerprint is not null, cursor);
+        return seq;
+    }
+
+    [Fact]
+    public async Task A_cursor_from_a_history_the_server_no_longer_has_is_reported_as_rewound()
+    {
+        // F-9.6: after a restore from backup, a device's cursor may point past the head, or (once others have committed
+        // since) at a position now holding another entry. Either way it's "rewound", unlike a merely stale or bad one.
+        var (a, auth, root) = await NamespaceUserAsync("rewound@example.com");
+        await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root);
+        await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root);
+        var at2 = (await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c1.0" }, auth, cancellationToken: Ct)).Cursor;
+        Assert.Equal(2, PositionOf(at2));
+
+        var resumed = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = at2 }, auth, cancellationToken: Ct);
+        Assert.Equal((false, false, 0), (resumed.ResetRequired, resumed.Rewound, resumed.Changes.Count));
+
+        // "Restore": position 2's entry is gone and the head is back at 1; then a new commit takes position 2 again.
+        await Exec("DELETE FROM journal WHERE account_id = @a AND seq = 2", ("a", a.AccountId));
+        await Exec("UPDATE namespace_heads SET seq = 1 WHERE account_id = @a", ("a", a.AccountId));
+        var ahead = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = at2 }, auth, cancellationToken: Ct);
+        Assert.Equal((true, true), (ahead.ResetRequired, ahead.Rewound));
+        await TestNamespace.AddFolderAsync(_db.DataSource, a.AccountId, root); // position 2 again, another entry
+        var reused = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = at2 }, auth, cancellationToken: Ct);
+        Assert.Equal((true, true, 0), (reused.ResetRequired, reused.Rewound, reused.Changes.Count));
+
+        // A cursor of this history resumes; an old fingerprint-less one past the head is rewound; a bad one only resets.
+        var fresh = (await Namespace.GetSnapshotAsync(new GetSnapshotRequest(), auth, cancellationToken: Ct)).Cursor;
+        Assert.False((await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = fresh }, auth, cancellationToken: Ct)).ResetRequired);
+        Assert.True((await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c1.9" }, auth, cancellationToken: Ct)).Rewound);
+        var bad = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c2.1.zz" }, auth, cancellationToken: Ct);
+        Assert.Equal((true, false), (bad.ResetRequired, bad.Rewound));
     }
 }

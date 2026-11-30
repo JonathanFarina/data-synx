@@ -12,7 +12,13 @@ namespace DataSynx.Sync.Remote;
 /// <summary>What a fetch did.</summary>
 /// <param name="Changes">Nodes received.</param>
 /// <param name="Reset">The Remote tree was rebuilt from a fresh snapshot.</param>
-public sealed record FetchResult(int Changes, bool Reset);
+/// <param name="Rewound">
+/// The server no longer had this device's position (its database was restored from a backup, F-9.6): the merge base
+/// entries it doesn't confirm were forgotten (<paramref name="BaseForgotten"/>), so local changes are sent again or kept
+/// as conflicted copies instead of being taken for deletes or older edits made there (G2.1).
+/// </param>
+/// <param name="BaseForgotten">How many merge base entries were forgotten.</param>
+public sealed record FetchResult(int Changes, bool Reset, bool Rewound = false, int BaseForgotten = 0);
 
 /// <summary>
 /// Keeps the state database's Remote tree in step with the server (sync-and-transfer.md §1.3): a paged snapshot the first
@@ -92,7 +98,12 @@ public sealed class RemoteFetcher
             if (page.ResetRequired || !await ApplyAsync(page.Changes, replace: false, page.Cursor, cancellationToken).ConfigureAwait(false))
             {
                 var snapshot = await SnapshotAsync(cancellationToken).ConfigureAwait(false);
-                return snapshot with { Changes = snapshot.Changes + total };
+                return snapshot with
+                {
+                    Changes = snapshot.Changes + total,
+                    Rewound = page.Rewound,
+                    BaseForgotten = page.Rewound ? ForgetUnconfirmedBase() : 0,
+                };
             }
 
             total += page.Changes.Count;
@@ -207,6 +218,38 @@ public sealed class RemoteFetcher
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// After a rewound server (F-9.6): forgets every merge base entry the fresh Remote tree doesn't match exactly (gone,
+    /// deleted, moved, renamed, or another version). The base claimed the server had those states; it may not any more,
+    /// so the planner must treat the local side as unconfirmed: a file only here is uploaded, one that differs from the
+    /// server's becomes a conflicted copy, and nothing local is deleted or overwritten for matching a base the server lost.
+    /// </summary>
+    private int ForgetUnconfirmedBase()
+    {
+        lock (_stateGate)
+        {
+            using var tx = _state.Begin();
+            var forgotten = 0;
+            foreach (var synced in _state.AllSynced())
+            {
+                if (synced.ParentId is null)
+                {
+                    continue; // the root
+                }
+
+                if (_state.GetRemote(synced.NodeId) is not { Deleted: false } remote || remote.ParentId != synced.ParentId || remote.Kind != synced.Kind
+                    || !string.Equals(remote.Name, synced.Name, StringComparison.Ordinal) || remote.VersionId != synced.VersionId)
+                {
+                    tx.DeleteSynced(synced.NodeId);
+                    forgotten++;
+                }
+            }
+
+            tx.Commit();
+            return forgotten;
+        }
     }
 
     /// <summary>Marks a node and everything below it deleted (they went to trash with it).</summary>

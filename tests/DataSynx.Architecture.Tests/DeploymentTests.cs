@@ -136,4 +136,23 @@ public sealed class DeploymentTests : IDisposable
         Assert.Equal(1, await Init("api.example.com", "web.example.com"));         // the master key is never replaced
         Assert.Equal(before, await File.ReadAllTextAsync(secrets, TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public void Backups_dump_the_database_before_copying_the_store_and_restores_check_the_key_and_spare_the_store()
+    {
+        // F-9.6: a store copy made after the dump holds every object the dump refers to (objects outlive their last
+        // reference by the pack grace period). Restoring the store unasked would throw away files saved since.
+        var backup = Read("deploy", "compose", "backup.sh");
+        Assert.True(backup.IndexOf("pg_dump", StringComparison.Ordinal) < backup.IndexOf("storage.tgz", StringComparison.Ordinal));
+        Assert.Contains("umask 077", backup, StringComparison.Ordinal);
+        Assert.Contains("cp .env secrets.env", backup, StringComparison.Ordinal);
+        Assert.Contains("SHA256SUMS", backup, StringComparison.Ordinal);
+
+        var restore = Read("deploy", "compose", "restore.sh");
+        Assert.Contains("sha256sum --quiet -c SHA256SUMS", restore, StringComparison.Ordinal);
+        Assert.Contains("master keyring differs", restore, StringComparison.Ordinal);
+        Assert.True(restore.IndexOf("master keyring differs", StringComparison.Ordinal) < restore.IndexOf("DROP DATABASE", StringComparison.Ordinal)); // checked before anything is dropped
+        Assert.Contains("if [[ \"$with_storage\" == --with-storage ]]", restore, StringComparison.Ordinal);
+        Assert.Contains("deploy/compose/backups/", Read(".gitignore"), StringComparison.Ordinal);
+    }
 }

@@ -64,7 +64,7 @@ public sealed partial class SignInTests
         Assert.Equal(reply, await Namespace.CommitAsync(request, auth, cancellationToken: Ct));
         var changes = await Namespace.ListChangesAsync(new ListChangesRequest { Cursor = "c1.1" }, auth, cancellationToken: Ct);
         Assert.Equal([folder, file], changes.Changes.Select(n => FromId(n.NodeId)));
-        Assert.Equal("c1.3", changes.Cursor);
+        Assert.Equal(3, PositionOf(changes.Cursor));
 
         // The same key with a different request is refused.
         var reused = Request(Folder(Guid.CreateVersion7(), root));
@@ -151,7 +151,7 @@ public sealed partial class SignInTests
         Assert.Equal(StatusCode.Unauthenticated, await Status(() => Namespace.CommitAsync(Request(Folder(Guid.CreateVersion7(), root)), cancellationToken: Ct).ResponseAsync));
 
         // None of it changed anything; the well-formed version commits.
-        Assert.Equal("c1.1", (await Namespace.GetSnapshotAsync(new GetSnapshotRequest(), auth, cancellationToken: Ct)).Cursor);
+        Assert.Equal(1, PositionOf((await Namespace.GetSnapshotAsync(new GetSnapshotRequest(), auth, cancellationToken: Ct)).Cursor));
         Assert.Equal(CommitResponse.OutcomeOneofCase.Committed, (await Send(Request(File(v)))).OutcomeCase);
     }
 }

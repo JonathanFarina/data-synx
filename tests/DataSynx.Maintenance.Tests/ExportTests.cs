@@ -278,4 +278,136 @@ public sealed class ExportTests : IAsyncLifetime
         var b = bytes.AsSpan(f[1].Start, f[1].Length).ToArray();
         return [.. bytes[..f[0].Start], .. b, .. a, .. bytes[(f[1].Start + f[1].Length)..]];
     }
+
+    // ---- F-9.6: the server's secrets travel with each export ----
+
+    private async Task PutSecretAsync(NpgsqlDataSource db, string purpose, byte[] value)
+    {
+        await using var cmd = db.CreateCommand("INSERT INTO server_secrets (purpose, envelope) VALUES (@p, @e) ON CONFLICT (purpose) DO UPDATE SET envelope = EXCLUDED.envelope");
+        cmd.Parameters.AddWithValue("p", purpose);
+        cmd.Parameters.AddWithValue("e", await _h.Protector.ProtectAsync(purpose, (byte[])value.Clone(), Ct));
+        await cmd.ExecuteNonQueryAsync(Ct);
+    }
+
+    private async Task<byte[]?> SecretAsync(NpgsqlDataSource db, string purpose)
+    {
+        await using var cmd = db.CreateCommand("SELECT envelope FROM server_secrets WHERE purpose = @p");
+        cmd.Parameters.AddWithValue("p", purpose);
+        if (await cmd.ExecuteScalarAsync(Ct) is not byte[] envelope)
+        {
+            return null;
+        }
+
+        using var opened = await _h.Protector.UnprotectAsync(purpose, envelope, Ct);
+        return opened.Span.ToArray();
+    }
+
+    [Fact]
+    public async Task The_servers_secrets_travel_with_the_export_and_replace_those_a_fresh_database_made()
+    {
+        // Without the auth pepper the export was made with, the restored password verifiers are useless (drill 2, F-9.6).
+        await BuildAsync();
+        var pepper = SecureRandom.GetBytes(32);
+        await PutSecretAsync(_h.Source, "auth-pepper", pepper);
+        var (bytes, _) = await ExportAsync();
+
+        await using var fresh = await FreshDatabaseAsync();
+        await PutSecretAsync(fresh.DataSource, "auth-pepper", SecureRandom.GetBytes(32)); // made by the fresh server on start
+        await NamespaceExporter.RestoreAsync(fresh.DataSource, _h.Protector, new MemoryStream(bytes), Ct);
+        Assert.Equal(pepper, await SecretAsync(fresh.DataSource, "auth-pepper"));
+
+        // The same secret, already here (a second account's export from the same server): accepted as it is.
+        await using (var drop = fresh.DataSource.CreateCommand("DELETE FROM accounts WHERE id = @a"))
+        {
+            drop.Parameters.AddWithValue("a", _h.Account);
+            await drop.ExecuteNonQueryAsync(Ct);
+        }
+
+        await NamespaceExporter.RestoreAsync(fresh.DataSource, _h.Protector, new MemoryStream(bytes), Ct);
+        Assert.Equal(pepper, await SecretAsync(fresh.DataSource, "auth-pepper"));
+    }
+
+    [Fact]
+    public async Task A_database_whose_accounts_depend_on_other_secrets_refuses_the_export_and_changes_nothing()
+    {
+        await BuildAsync();
+        await PutSecretAsync(_h.Source, "auth-pepper", SecureRandom.GetBytes(32));
+        var (bytes, _) = await ExportAsync();
+
+        await using var other = await FreshDatabaseAsync();
+        await NamespaceExporter.RestoreAsync(other.DataSource, _h.Protector, new MemoryStream(bytes), Ct);
+        // Another server: an account of its own (a copy under a new ID), its own pepper, and not this account.
+        await using (var cmd = other.DataSource.CreateCommand("""
+            INSERT INTO accounts SELECT * FROM jsonb_populate_record(NULL::accounts,
+              (SELECT to_jsonb(a) || jsonb_build_object('id', gen_random_uuid(), 'root_folder_id', gen_random_uuid(), 'email', 'other@example.com', 'email_normalized', 'other@example.com') FROM accounts a WHERE a.id = @a));
+            DELETE FROM accounts WHERE id = @a;
+            """))
+        {
+            cmd.Parameters.AddWithValue("a", _h.Account);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+
+        var theirs = SecureRandom.GetBytes(32);
+        await PutSecretAsync(other.DataSource, "auth-pepper", theirs);
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() => NamespaceExporter.RestoreAsync(other.DataSource, _h.Protector, new MemoryStream(bytes), Ct));
+        Assert.Contains("auth-pepper", e.Message, StringComparison.Ordinal);
+        Assert.Equal(theirs, await SecretAsync(other.DataSource, "auth-pepper"));
+        Assert.Equal(1L, await CountAsync(other.DataSource, "SELECT count(*) FROM accounts")); // nothing half-restored
+    }
+
+    [Fact]
+    public async Task Format_1_exports_without_the_servers_secrets_still_restore()
+    {
+        // G1.11: a reader for every format written. Format 1 is format 2 without the server_secrets rows.
+        await BuildAsync();
+        await PutSecretAsync(_h.Source, "auth-pepper", SecureRandom.GetBytes(32));
+        var before = await DumpAsync(_h.Source);
+        var (v2, _) = await ExportAsync();
+
+        var input = new MemoryStream(v2);
+        var (account, wrapped) = await ExportCipher.ReadHeaderAsync(input, Ct);
+        using var key = await _h.Protector.UnprotectAsync(ExportCipher.Purpose(account), wrapped, Ct);
+        var lines = new List<string>();
+        using (var reader = new StreamReader(new System.IO.Compression.GZipStream(ExportCipher.Decrypt(input, account, key), System.IO.Compression.CompressionMode.Decompress)))
+        {
+            while (await reader.ReadLineAsync(Ct) is { } line)
+            {
+                lines.Add(line);
+            }
+        }
+
+        var kept = lines.Where(l => !l.StartsWith("{\"t\":\"server_secrets\"", StringComparison.Ordinal)).ToList();
+        Assert.Equal(1, lines.Count - kept.Count);
+        kept[0] = kept[0].Replace("\"format\":2", "\"format\":1", StringComparison.Ordinal);
+        var rows = kept.Count - 2;
+        kept[^1] = "{\"t\":\"end\",\"r\":{\"rows\":" + rows + "}}";
+        async Task<byte[]> EncodeAsync(IEnumerable<string> content)
+        {
+            var output = new MemoryStream();
+            await using (var encrypted = await ExportCipher.EncryptAsync(output, account, key, wrapped, Ct))
+            await using (var gzip = new System.IO.Compression.GZipStream(encrypted, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+            await using (var writer = new StreamWriter(gzip, new UTF8Encoding(false), leaveOpen: true) { NewLine = "\n" })
+            {
+                foreach (var line in content)
+                {
+                    await writer.WriteLineAsync(line);
+                }
+            }
+
+            return output.ToArray();
+        }
+
+        var v1 = new MemoryStream(await EncodeAsync(kept));
+        await using var fresh = await FreshDatabaseAsync();
+        var restored = await NamespaceExporter.RestoreAsync(fresh.DataSource, _h.Protector, new MemoryStream(v1.ToArray()), Ct);
+        Assert.Equal(rows, restored.Rows);
+        Assert.Equal(before, await DumpAsync(fresh.DataSource));
+        Assert.Null(await SecretAsync(fresh.DataSource, "auth-pepper")); // format 1 never carried it
+
+        // A format 1 export carrying server secrets isn't one this server wrote: refused, nothing restored.
+        var forged = lines.Select((l, i) => i == 0 ? l.Replace("\"format\":2", "\"format\":1", StringComparison.Ordinal) : l).ToList();
+        await using var other = await FreshDatabaseAsync();
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await NamespaceExporter.RestoreAsync(other.DataSource, _h.Protector, new MemoryStream(await EncodeAsync(forged)), Ct));
+        Assert.Equal(0L, await CountAsync(other.DataSource, "SELECT count(*) FROM accounts"));
+    }
 }
