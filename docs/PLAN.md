@@ -20,9 +20,9 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
 | 8 · Desktop apps | 20 | 12 |
-| 9 · Production readiness & v1.0 | 9 | 1 |
+| 9 · Production readiness & v1.0 | 9 | 2 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **108** (105 for v1.0) | **83** |
+| **Total** | **108** (105 for v1.0) | **84** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -577,7 +577,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - "Server is blind" canary test passes. SAST and dependency scans clean. Threat model re-reviewed. External crypto review and pen-test (action A4) with findings fixed.
 - [ ] **F-9.5 Load, soak & chaos testing** · deps: F-9.2
   - Many agents, a 1M-file account, heavy sharing fan-out, instance kills, DB failover, store outage.
-- [ ] **F-9.6 Backup & DR drill** · deps: F-4.10, F-9.1
+- [x] **F-9.6 Backup & DR drill** · deps: F-4.10, F-9.1 · ✅ 2026-11-30 · b629730 · local CI (Jon: no GitHub run)
   - *Criteria (Session 51):* backup and restore tools for the compose install (database, secrets, bundled store, in an order that keeps them consistent) and guidance for Kubernetes.
   - **Drill 1, database restored from backup**, on a real install with real agents: changes made after the backup (new, edited and deleted files) are never lost or overwritten on the devices (G2.1), the devices bring the server back up to date, and a new device then gets every file intact. RTO and RPO measured and written down.
   - **Drill 2, database and backups lost:** a fresh database, the accounts restored from their encrypted exports (F-4.10), devices sign in again, and a new device gets every file intact.
