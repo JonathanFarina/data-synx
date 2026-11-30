@@ -1,0 +1,11 @@
+DataSynx is installing. Next (docs/runbooks/deploy.md):
+
+1. Add your storage and make it the default (the settings aren't secret; the credentials come from stdin):
+     kubectl exec -i -n {{ .Release.Namespace }} deploy/{{ include "datasynx.fullname" . }}-workers -- ./DataSynx.Workers add-store \
+       --id main-store --provider s3 --name "Main store" --settings-json '{"bucket":"…","region":"…"}' --credentials /dev/stdin < credentials.json
+     kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "datasynx.fullname" . }}-workers -- ./DataSynx.Workers set-default-profile --id main --store main-store
+
+2. Create the first admin, then finish at https://{{ .Values.hosts.web }}/admin with the token it prints:
+     kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "datasynx.fullname" . }}-workers -- ./DataSynx.Workers create-admin --email you@example.com --name "Your Name" --role owner
+
+3. In the apps, the server is https://{{ .Values.hosts.api }}

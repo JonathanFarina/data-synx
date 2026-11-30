@@ -1,0 +1,17 @@
+# TLS for every host: Let's Encrypt by default. DSX_CADDY_OPTIONS adds a global option, e.g. "email you@example.com"
+# (Let's Encrypt's notices) or "local_certs" (a private CA, e.g. in tests).
+{
+	{$DSX_CADDY_OPTIONS}
+}
+
+# The API: gRPC (and everything else) to the API over cleartext HTTP/2. No buffering, so streams flow.
+{$DSX_API_HOST} {
+	reverse_proxy h2c://api:8080
+}
+
+# The web host: public links (/l/…), the admin console (/admin), email confirmation.
+{$DSX_WEB_HOST} {
+	reverse_proxy web:8080
+}
+
+import /etc/caddy/extra/*.caddy

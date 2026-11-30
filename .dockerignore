@@ -1,0 +1,15 @@
+# The image builds copy only what they need (deploy/docker/Dockerfile); this keeps the context small and clean.
+**/bin/
+**/obj/
+**/node_modules/
+web/dist/
+src/DataSynx.Web/wwwroot/
+artifacts/
+buildlogs/
+TestResults/
+Old/
+dockerImages/
+native/
+.git/
+**/.DS_Store
+**/._*

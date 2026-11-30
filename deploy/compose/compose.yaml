@@ -1,0 +1,84 @@
+# DataSynx on one server (F-9.1): PostgreSQL, the API, the Workers and the web host, behind Caddy, which gets and renews
+# the TLS certificates. Storage is your bucket (added with add-store once it's running); compose.storage.yaml adds a
+# bundled S3-compatible store instead. Set-up and operations: docs/runbooks/deploy.md.
+#
+#   ./init.sh api.example.com web.example.com      # once: writes .env and secrets.env
+#   docker compose up -d
+name: datasynx
+
+x-server: &server
+  restart: unless-stopped
+  env_file: [secrets.env]            # the database password, the master keyring, SMTP (0600, never in git)
+  networks: [datasynx]
+
+services:
+  postgres:
+    image: postgres:18.6
+    restart: unless-stopped
+    env_file: [secrets.env]          # POSTGRES_PASSWORD
+    environment:
+      POSTGRES_USER: datasynx
+      POSTGRES_DB: datasynx
+    volumes: [postgres:/var/lib/postgresql]
+    networks: [datasynx]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datasynx -d datasynx"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  api:
+    <<: *server
+    image: ${DSX_IMAGE_PREFIX:-datasynx}/api:${DSX_VERSION:-local}
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: api, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      Database__MigrateOnStartup: "true"                  # under an advisory lock: safe with several API instances
+      App__PublicBaseUrl: https://${DSX_WEB_HOST:?set in .env}
+      Web__Origins__0: https://${DSX_WEB_HOST}
+      Registration__Open: ${DSX_REGISTRATION_OPEN:-true}
+      Network__TrustedProxies__0: ${DSX_PROXY_IP:-10.153.0.10}   # only Caddy's X-Forwarded-For is believed
+
+  workers:
+    <<: *server
+    image: ${DSX_IMAGE_PREFIX:-datasynx}/workers:${DSX_VERSION:-local}
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: workers, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      Database__MigrateOnStartup: "true"                  # whichever starts first migrates; the other waits for the lock
+      App__PublicBaseUrl: https://${DSX_WEB_HOST}
+
+  web:
+    image: ${DSX_IMAGE_PREFIX:-datasynx}/web:${DSX_VERSION:-local}
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: web, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+    restart: unless-stopped
+    networks: [datasynx]
+    environment:                                          # it holds no secrets
+      Web__ApiUrl: https://${DSX_API_HOST:?set in .env}
+      Web__StorageOrigins__0: ${DSX_STORAGE_ORIGIN:?set DSX_STORAGE_ORIGIN in .env to your bucket's https origin}
+
+  caddy:
+    image: caddy:2.10.2
+    restart: unless-stopped
+    depends_on: [api, web]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DSX_API_HOST: ${DSX_API_HOST}
+      DSX_WEB_HOST: ${DSX_WEB_HOST}
+      DSX_CADDY_OPTIONS: ${DSX_CADDY_OPTIONS:-}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data                                  # certificates and their keys
+      - caddy-config:/config
+    networks:
+      datasynx: { ipv4_address: "${DSX_PROXY_IP:-10.153.0.10}" }
+
+networks:
+  datasynx:
+    ipam:
+      config: [{ subnet: "${DSX_SUBNET:-10.153.0.0/24}" }]
+
+volumes:
+  postgres:
+  caddy-data:
+  caddy-config:

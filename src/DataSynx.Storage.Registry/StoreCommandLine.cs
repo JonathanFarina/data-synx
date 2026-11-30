@@ -8,14 +8,16 @@ namespace DataSynx.Storage.Registry;
 /// The server-side store commands (<c>DataSynx.Workers add-store | set-default-profile</c>), for setting up a deployment
 /// before the admin console exists (runbook: stores-and-profiles.md). They do what the admin API's <c>AddStore</c> and
 /// <c>UpsertStorageProfile</c> do (probe first, credentials encrypted under the server master key) and record each change
-/// in the admin audit trail. Settings and credentials are read from JSON files, never from the command line, so secrets
-/// don't end up in shell history or process listings.
+/// in the admin audit trail. Credentials are read from a JSON file (<c>/dev/stdin</c> works, e.g. through
+/// <c>kubectl exec -i</c>), never from the command line, so secrets don't end up in shell history or process listings.
+/// The settings, which aren't secret (each provider refuses keys it doesn't know), can also be given inline, for
+/// containers without a shell to copy a file into.
 /// </summary>
 public static class StoreCommandLine
 {
     /// <summary>The commands' usage.</summary>
     public const string Usage = """
-        add-store --id <id> --provider s3|azure|gcs|filesystem --name "<display name>" --settings <file.json> [--credentials <file.json>]
+        add-store --id <id> --provider s3|azure|gcs|filesystem --name "<display name>" --settings <file.json> | --settings-json '{...}' [--credentials <file.json>]
         set-default-profile --id <profile id> --store <store id> [--name "<display name>"]
         """;
 
@@ -47,13 +49,16 @@ public static class StoreCommandLine
                         "filesystem" => StoreProvider.FileSystem,
                         _ => (StoreProvider?)null,
                     };
-                    if (Opt("--id") is not { } id || provider is null || Opt("--name") is not { } name || Opt("--settings") is not { } settingsFile)
+                    if (Opt("--id") is not { } id || provider is null || Opt("--name") is not { } name
+                        || (Opt("--settings") is null) == (Opt("--settings-json") is null))
                     {
                         await error.WriteLineAsync(Usage).ConfigureAwait(false);
                         return 2;
                     }
 
-                    var settings = await ReadObjectAsync(settingsFile, cancellationToken).ConfigureAwait(false);
+                    var settings = Opt("--settings") is { } settingsFile
+                        ? await ReadObjectAsync(settingsFile, cancellationToken).ConfigureAwait(false)
+                        : ParseObject(Opt("--settings-json")!, "--settings-json");
                     var credentials = Opt("--credentials") is { } credentialsFile ? await ReadObjectAsync(credentialsFile, cancellationToken).ConfigureAwait(false) : null;
                     var (probe, saved) = await admin.AddAsync(new StoreSpec(id, provider.Value, settings, credentials), name, null, cancellationToken).ConfigureAwait(false);
                     foreach (var step in probe.Steps)
@@ -99,16 +104,18 @@ public static class StoreCommandLine
         }
     }
 
-    private static async Task<JsonObject> ReadObjectAsync(string path, CancellationToken cancellationToken)
+    private static async Task<JsonObject> ReadObjectAsync(string path, CancellationToken cancellationToken) =>
+        ParseObject(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), path);
+
+    private static JsonObject ParseObject(string json, string source)
     {
         try
         {
-            return JsonNode.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false)) as JsonObject
-                ?? throw new InvalidDataException($"{path} must hold a JSON object.");
+            return JsonNode.Parse(json) as JsonObject ?? throw new InvalidDataException($"{source} must hold a JSON object.");
         }
         catch (JsonException e)
         {
-            throw new InvalidDataException($"{path} isn't valid JSON: {e.Message}", e);
+            throw new InvalidDataException($"{source} isn't valid JSON: {e.Message}", e);
         }
     }
 

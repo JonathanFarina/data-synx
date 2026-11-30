@@ -1,0 +1,43 @@
+{{- $c := dict "root" . "component" "web" -}}
+{{- if not .Values.storageOrigins }}{{ fail "Set storageOrigins: the https origins of your stores (browsers download from them)." }}{{ end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "datasynx.fullname" . }}-web
+  labels: {{- include "datasynx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels: {{- include "datasynx.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "datasynx.selector" $c | nindent 8 }}
+    spec:
+      {{- include "datasynx.podCommon" . | nindent 6 }}
+      containers:
+        - name: web
+          image: {{ include "datasynx.image" $c }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          env:                        # it holds no secrets
+            - name: Web__ApiUrl
+              value: https://{{ .Values.hosts.api }}
+            {{- range $i, $o := .Values.storageOrigins }}
+            - name: Web__StorageOrigins__{{ $i }}
+              value: {{ $o | quote }}
+            {{- end }}
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 10, periodSeconds: 15 }
+          resources: {{- toYaml .Values.web.resources | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "datasynx.fullname" . }}-web
+  labels: {{- include "datasynx.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "datasynx.selector" $c | nindent 4 }}
+  ports: [{ name: http, port: 8080, targetPort: http }]

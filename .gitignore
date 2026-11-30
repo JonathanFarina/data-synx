@@ -40,3 +40,7 @@ secrets/
 # --- Local dev data ---
 .dev-data/
 src/DataSynx.Web/wwwroot/
+# The compose install's secrets and settings (deploy/compose/init.sh)
+deploy/compose/.env
+deploy/compose/secrets.env
+deploy/compose/storage/

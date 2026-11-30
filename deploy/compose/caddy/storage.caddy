@@ -1,0 +1,5 @@
+# The bundled store (compose.storage.yaml): the apps and browsers upload and download here with short-lived tickets.
+# The Host header is passed on unchanged, which the tickets' signatures cover.
+{$DSX_S3_HOST} {
+	reverse_proxy seaweedfs:8333
+}

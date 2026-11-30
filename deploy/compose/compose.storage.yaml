@@ -1,0 +1,38 @@
+# Bundled S3-compatible storage (SeaweedFS) for a fully on-prem install (F-9.1): files land on this server's disk,
+# encrypted as always. Use with compose.yaml:
+#
+#   ./init.sh api.example.com web.example.com s3.example.com
+#   docker compose -f compose.yaml -f compose.storage.yaml up -d
+#
+# Back up the seaweedfs volume with the database: one is useless without the other.
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.52
+    restart: unless-stopped
+    command: ["server", "-dir=/data", "-master.volumeSizeLimitMB=1024", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-ip.bind=0.0.0.0"]
+    volumes:
+      - seaweedfs:/data
+      - ./storage/s3.json:/etc/seaweedfs/s3.json:ro      # the access key DataSynx uses (init.sh)
+    networks: [datasynx]
+
+  # Creates the bucket once SeaweedFS is up (idempotent), then exits.
+  seaweedfs-bucket:
+    image: chrislusf/seaweedfs:4.52
+    depends_on: [seaweedfs]
+    restart: on-failure
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        until echo 'cluster.check' | weed shell -master=seaweedfs:9333 > /dev/null 2>&1; do sleep 2; done
+        echo 's3.bucket.list' | weed shell -master=seaweedfs:9333 2> /dev/null | grep -qw datasynx \
+          || echo 's3.bucket.create -name datasynx' | weed shell -master=seaweedfs:9333
+    networks: [datasynx]
+
+  caddy:
+    environment:
+      DSX_S3_HOST: ${DSX_S3_HOST:?set in .env}
+    volumes:
+      - ./caddy/storage.caddy:/etc/caddy/extra/storage.caddy:ro
+
+volumes:
+  seaweedfs:

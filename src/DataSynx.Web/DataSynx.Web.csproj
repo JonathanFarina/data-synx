@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- Web host for the public link viewer and admin console. The host is server-side and must never
        reference DataSynx.Keys; in-browser decryption lives in a separate client bundle (F-7.1). -->
+  <PropertyGroup>
+    <!-- Publish serves exactly the build's files (F-7.4): no .br/.gz copies, which asset-hashes.json doesn't list and
+         the start-up check refuses (it stopped every published web host, F-9.1). -->
+    <CompressionEnabled>false</CompressionEnabled>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
   </ItemGroup>

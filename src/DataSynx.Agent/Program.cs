@@ -251,7 +251,7 @@ internal static class AgentCli
         datasynx-agent accept --share <id> [--name <folder name>] [--data <dir>]
         datasynx-agent decline --share <id> [--data <dir>]
         datasynx-agent trust-keys --share <id> [--data <dir>]
-        datasynx-agent share --path <folder> --email <address> [--edit] [--reshare] [--days <n>] [--data <dir>]
+        datasynx-agent share --path <folder in the sync folder> --email <address> [--edit] [--reshare] [--days <n>] [--data <dir>]
         datasynx-agent shared [--data <dir>]
         datasynx-agent revoke --share <id> [--data <dir>]
         datasynx-agent signout [--data <dir>]
@@ -293,9 +293,18 @@ internal static class AgentCli
                 break;
             case "share":
                 var days = options.TryGetValue("days", out var d) ? int.Parse(d, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                var folder = Required(options, "path");
+                if (Path.IsPathFullyQualified(folder))
+                {
+                    // The agent takes paths inside the sync folder; a full path is made relative to it (F-9.1).
+                    var root = (await client.GetStatusAsync(new GetStatusRequest(), cancellationToken: cancellationToken).ConfigureAwait(false)).SyncRoot;
+                    folder = SyncRelative(root, folder)
+                        ?? throw new InvalidOperationException($"{folder} isn't inside your DataSynx folder ({(root.Length > 0 ? root : "not set up yet")}).");
+                }
+
                 var shared = await client.ShareFolderAsync(new ShareFolderRequest
                 {
-                    Path = Required(options, "path"),
+                    Path = folder,
                     Email = Required(options, "email"),
                     CanEdit = options.ContainsKey("edit"),
                     CanReshare = options.ContainsKey("reshare"),
@@ -333,6 +342,20 @@ internal static class AgentCli
                 await output.WriteLineAsync($"Trusted their new keys. Safety number now: {trusted.SafetyNumber}").ConfigureAwait(false);
                 break;
         }
+    }
+
+    /// <summary><paramref name="path"/> relative to the sync folder <paramref name="root"/>, or null when it isn't inside it.</summary>
+    internal static string? SyncRelative(string root, string path)
+    {
+        if (root.Length == 0)
+        {
+            return null;
+        }
+
+        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
+        return relative == "." || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative)
+            ? null
+            : relative.Replace(Path.DirectorySeparatorChar, '/').TrimEnd('/');
     }
 
     internal static Dictionary<string, string> Options(IEnumerable<string> args)

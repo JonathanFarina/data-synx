@@ -1,0 +1,97 @@
+# DataSynx server (F-9.1). The minimum to set: hosts, storageOrigins, and the secret (existingSecret or secret.*).
+# Storage itself is added at runtime (add-store or the admin console), not here. Runbook: docs/runbooks/deploy.md.
+
+image:
+  registry: ""                 # e.g. ghcr.io/you; empty: the images as built locally (datasynx/api, …)
+  prefix: datasynx
+  tag: ""                      # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+hosts:
+  api: api.example.com         # the apps' server address (gRPC over HTTPS)
+  web: web.example.com         # public links, the admin console, email links
+
+# Where upload and download tickets point (each store's https origin): the web host allows browsers to reach them.
+storageOrigins: []
+
+registrationOpen: true
+
+# The API believes X-Forwarded-For only from these networks: your ingress controller's pod or node addresses.
+trustedProxies: []
+
+email:
+  host: smtp.example.com
+  port: 587
+  username: ""
+  from: "DataSynx <no-reply@example.com>"
+
+# Secrets: the name of an existing Secret with the keys below, or let the chart create one from secret.*.
+#   database-connection-string   Host=…;Database=datasynx;Username=…;Password=…
+#   keyring-json                 the master keyring (scripts/new-master-keyring.sh), unless serverKeys sets another provider
+#   smtp-password                (optional)
+existingSecret: ""
+secret:
+  databaseConnectionString: ""
+  keyringJson: ""
+  smtpPassword: ""
+
+# Extra settings for the API and the Workers, e.g. a key service instead of the keyring (docs/runbooks/server-master-keys.md):
+#   - { name: ServerKeys__Provider, value: vault }
+extraEnv: []
+
+# A private CA (on-prem): a ConfigMap holding the complete bundle the API and Workers should trust (your CA plus the
+# public ones), e.g. for a store behind your own certificate. Empty: the image's public CAs.
+customCA:
+  configMap: ""
+  key: ca-bundle.crt
+
+# Fixed name resolution inside the pods (split DNS on-prem), e.g. the store's host name to an internal address.
+hostAliases: []
+#  - { ip: 10.0.0.5, hostnames: [s3.example.internal] }
+
+ingress:
+  enabled: true
+  className: ""                # e.g. traefik, nginx
+  tls:
+    enabled: true
+    secretName: ""             # one certificate for both hosts (or let cert-manager fill it via annotations)
+  api:
+    # ingress-nginx: nginx.ingress.kubernetes.io/backend-protocol: GRPC
+    annotations: {}
+  web:
+    annotations: {}
+
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  service:
+    # Traefik (k3s's default) talks to the API over cleartext HTTP/2 with this; other controllers ignore it.
+    annotations:
+      traefik.ingress.kubernetes.io/service.serversscheme: h2c
+
+workers:
+  replicas: 1                  # every job is safe on several workers
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+web:
+  replicas: 2
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

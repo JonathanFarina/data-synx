@@ -1,0 +1,9 @@
+apiVersion: v2
+name: datasynx
+description: DataSynx server (API, Workers, web host) for any Kubernetes. End-to-end encrypted file sync; the server never sees your files.
+type: application
+version: 0.1.0
+appVersion: "0.9.7"
+home: https://github.com/JonathanFarina/data-synx
+sources: [https://github.com/JonathanFarina/data-synx]
+license: MIT

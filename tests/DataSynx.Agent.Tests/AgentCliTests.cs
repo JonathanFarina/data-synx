@@ -62,4 +62,18 @@ public sealed class AgentCliTests : IDisposable
         Assert.EndsWith("DataSynx", dir, StringComparison.Ordinal);
         Assert.True(Path.IsPathRooted(dir));
     }
+
+    [Fact]
+    public void A_full_path_to_share_is_made_relative_to_the_sync_folder_and_one_outside_it_is_refused()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix paths.");
+        Assert.Equal("Papers", AgentCli.SyncRelative("/home/me/DataSynx", "/home/me/DataSynx/Papers"));
+        Assert.Equal("Papers/2026", AgentCli.SyncRelative("/home/me/DataSynx/", "/home/me/DataSynx/Papers/2026/"));
+        Assert.Null(AgentCli.SyncRelative("/home/me/DataSynx", "/home/me/DataSynx")); // the whole folder isn't shared
+        Assert.Null(AgentCli.SyncRelative("/home/me/DataSynx", "/home/me/Other/Papers"));
+        Assert.Null(AgentCli.SyncRelative("/home/me/DataSynx", "/home/me/DataSynx2/Papers")); // a prefix isn't a parent
+        Assert.Null(AgentCli.SyncRelative("/home/me/DataSynx", "/home/me/DataSynx/../Other"));
+        Assert.Null(AgentCli.SyncRelative("/home/me/DataSynx", "/home/me")); // its parent
+        Assert.Null(AgentCli.SyncRelative(string.Empty, "/home/me/DataSynx/Papers")); // not set up
+    }
 }

@@ -1,0 +1,28 @@
+{{- $c := dict "root" . "component" "workers" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "datasynx.fullname" . }}-workers
+  labels: {{- include "datasynx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: workers
+spec:
+  replicas: {{ .Values.workers.replicas }}
+  selector:
+    matchLabels: {{- include "datasynx.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "datasynx.selector" $c | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      {{- include "datasynx.podCommon" . | nindent 6 }}
+      containers:
+        - name: workers
+          image: {{ include "datasynx.image" $c }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            {{- include "datasynx.serverEnv" . | nindent 12 }}
+          resources: {{- toYaml .Values.workers.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "datasynx.serverMounts" . | nindent 12 }}

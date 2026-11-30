@@ -21,8 +21,8 @@ provider.
 - **Accounts and admin:** sign-up with email confirmation, two-step verification, device approval, a 24-word recovery
   key, and an admin console that can manage users but can never see their files.
 
-> **Status:** pre-1.0. The sync engine, sharing, public links, accounts, the admin console and the macOS app are built
-> and tested. Production deployment packages (Helm chart, docker compose) and the Windows app are still to come. See
+> **Status:** pre-1.0. The sync engine, sharing, public links, accounts, the admin console, the macOS and Linux apps,
+> and the server's docker compose and Helm installs are built and tested. The Windows app is still to come. See
 > [docs/PLAN.md](docs/PLAN.md) for exactly what's done.
 
 ## How it works
@@ -109,121 +109,73 @@ To stop the Docker services afterwards, run `make down`; `make reset` also delet
 
 ### B. Run your own server
 
+The simplest way is **docker compose on one Linux server**: it runs PostgreSQL, the DataSynx API, Workers and web host,
+and [Caddy](https://caddyserver.com), which gets and renews the TLS certificates for you. It can also run the storage
+on the same server, so nothing leaves your hardware. For Kubernetes, there's a [Helm chart](deploy/helm/datasynx).
+
 You need:
 
-- **A Linux server** with a DNS name and a TLS certificate, and the .NET 10 SDK and Node.js 22 to build.
-- **PostgreSQL 18**, on the server or managed.
-- **A storage bucket:** an S3 bucket, an Azure Blob container or a GCS bucket, with credentials that can read, write,
-  list and delete. [real-cloud-nightly.md](docs/runbooks/real-cloud-nightly.md) has least-privilege policies for each.
+- **A Linux server** with Docker (Compose v2), ports 80 and 443 open to the internet, and Git, OpenSSL and Python 3.
+- **Three DNS names** pointing at it, for example `api.example.com` (the apps connect here), `web.example.com` (public
+  links and the admin console) and `s3.example.com` (the bundled storage). Using your own S3, Azure or GCS bucket
+  instead? Leave out the third.
 - **An SMTP account** for sign-up and notification emails.
 
-The server has three parts: the **API** (the apps and browsers talk to it), the **Workers** (email, clean-up and
-maintenance) and the **web host** (public links and the admin console).
-
-**1. Build**
-
-On the server, from a checkout of `main`:
+**1. Get the code and prepare the settings**
 
 ```bash
-(cd web && npm ci && npm test)                     # builds the web pages
-dotnet publish src/DataSynx.Api     -c Release -o /opt/datasynx/api
-dotnet publish src/DataSynx.Workers -c Release -o /opt/datasynx/workers
-dotnet publish src/DataSynx.Web     -c Release -o /opt/datasynx/web
+git clone https://github.com/JonathanFarina/data-synx.git
+cd data-synx/deploy/compose
+./init.sh api.example.com web.example.com s3.example.com
 ```
 
-**2. Create the master key**
+This writes `.env` (your host names) and `secrets.env`: a random database password and a new **master key**, which
+protects the server's own secrets (it can't decrypt your files). Back up `secrets.env` somewhere safe.
 
-The server encrypts its own secrets (storage credentials, signing keys) with a master key. It can't decrypt your
-files with it.
+**2. Add your email settings**
+
+Open `secrets.env` and fill in the `Email__Smtp__…` lines with your SMTP server's details.
+
+**3. Start DataSynx**
 
 ```bash
-sudo mkdir -p /etc/datasynx
-scripts/new-master-keyring.sh | sudo tee /etc/datasynx/keyring.json > /dev/null
-sudo chmod 0400 /etc/datasynx/keyring.json
+docker compose build
+docker compose -f compose.yaml -f compose.storage.yaml up -d
 ```
 
-Back this file up somewhere safe. Instead of a file, the key can live in HashiCorp Vault, OpenBao, AWS KMS, Azure Key
-Vault or Google Cloud KMS: see [server-master-keys.md](docs/runbooks/server-master-keys.md).
+The first start takes a few minutes. Using your own bucket instead of the bundled storage? Set `DSX_STORAGE_ORIGIN` in
+`.env` to its https address, and start with just `docker compose up -d`.
 
-**3. Configure**
-
-Give the API and the Workers the same settings, as environment variables (or in `appsettings.Production.json`):
+**4. Connect the storage**
 
 ```bash
-Database__ConnectionString='Host=db.example.com;Database=datasynx;Username=datasynx;Password=…'
-Database__MigrateOnStartup=true                       # the API sets up the database on its first start
-ServerKeys__KeyringFile=/etc/datasynx/keyring.json
-App__PublicBaseUrl=https://web.example.com            # the web host, used in email links
-Registration__Open=true                               # let people create accounts
-Email__Smtp__Host=smtp.example.com
-Email__Smtp__Port=587
-Email__Smtp__Username=…
-Email__Smtp__Password=…
-Email__Smtp__From='DataSynx <no-reply@example.com>'
+docker compose run --rm -T -v ./storage/settings.json:/store/settings.json:ro workers \
+  add-store --id main-store --provider s3 --name "Main store" \
+  --settings /store/settings.json --credentials /dev/stdin < storage/credentials.json
+docker compose run --rm -T workers set-default-profile --id main --store main-store
 ```
 
-**4. Start the API, the Workers and the web host**
+DataSynx tests the storage first (write, read, list, delete) and saves it only if everything works. For your own bucket,
+see [the deployment runbook](docs/runbooks/deploy.md#a-docker-compose-one-server).
 
-The API serves the apps over HTTPS with HTTP/2 (gRPC needs it). A reverse proxy in front works if it passes HTTP/2
-through.
-
-```bash
-Kestrel__Endpoints__Https__Url=https://0.0.0.0:443 \
-Kestrel__Endpoints__Https__Certificate__Path=/etc/datasynx/tls/fullchain.pem \
-Kestrel__Endpoints__Https__Certificate__KeyPath=/etc/datasynx/tls/privkey.pem \
-Web__Origins__0=https://web.example.com \
-  /opt/datasynx/api/DataSynx.Api
-
-/opt/datasynx/workers/DataSynx.Workers
-```
-
-The web host holds no secrets. Put it behind your TLS proxy and tell it where the API and your storage are:
+**5. Create the first admin**
 
 ```bash
-Web__ApiUrl=https://api.example.com \
-Web__StorageOrigins__0=https://your-bucket.s3.eu-west-1.amazonaws.com \
-ASPNETCORE_URLS=http://127.0.0.1:5080 \
-  /opt/datasynx/web/DataSynx.Web
-```
-
-Run all three as services (systemd, for example) so they start with the machine. More on the web host:
-[web-host.md](docs/runbooks/web-host.md).
-
-**5. Add your storage**
-
-Put the bucket's settings and credentials in two files (the keys for each provider are listed in
-[storage-and-multicloud.md §2.4](docs/architecture/storage-and-multicloud.md)). Then, with the same settings as the
-Workers:
-
-```bash
-cd /opt/datasynx/workers
-./DataSynx.Workers add-store --id main-store --provider s3 --name "Main store" \
-  --settings ~/store-settings.json --credentials ~/store-credentials.json
-./DataSynx.Workers set-default-profile --id main --store main-store
-shred -u ~/store-credentials.json      # the server now keeps them encrypted
-```
-
-`add-store` tests the bucket first (write, read, list, delete) and saves it only if everything works. Use
-`--provider azure` or `--provider gcs` for the other clouds. More stores, and moving accounts between them:
-[stores-and-profiles.md](docs/runbooks/stores-and-profiles.md).
-
-**6. Create the first admin**
-
-```bash
-./DataSynx.Workers create-admin --email you@example.com --name "Your Name" --role owner
+docker compose run --rm workers create-admin --email you@example.com --name "Your Name" --role owner
 ```
 
 It prints a setup token, valid for 24 hours. Open `https://web.example.com/admin`, enter the token, choose a password
 and add the two-step code to your authenticator app. Admins can manage accounts, quotas and storage, but can never see
-anyone's files. See [admin-accounts.md](docs/runbooks/admin-accounts.md).
+anyone's files.
 
-**7. Connect the apps**
+**6. Connect the apps**
 
-Install the app on each computer, choose **Create account** (or **Sign in**), and enter your server's address, for
-example `https://api.example.com`. Confirm the email, choose the folder, and you're syncing.
+Install the app on each computer, choose **Create account**, and enter `https://api.example.com` as the server. Confirm
+your email, choose the folder, and you're syncing.
 
-**Keep it safe:** back up PostgreSQL and the master key, and turn on versioning or backups for the bucket. The
-disaster-recovery steps are in [disaster-recovery.md](docs/runbooks/disaster-recovery.md).
+**Keep it safe:** back up the database, `secrets.env`, and the storage (or your bucket). To upgrade: `git pull`,
+`docker compose build`, then the same `up -d` command. Everything else, including Kubernetes, your own bucket, a key
+service for the master key, and disaster recovery, is in [docs/runbooks/deploy.md](docs/runbooks/deploy.md).
 
 ---
 

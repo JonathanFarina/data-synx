@@ -20,9 +20,9 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
 | 8 · Desktop apps | 20 | 12 |
-| 9 · Production readiness & v1.0 | 8 | 0 |
+| 9 · Production readiness & v1.0 | 9 | 0 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **106** (103 for v1.0) | **82** |
+| **Total** | **107** (104 for v1.0) | **82** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -560,8 +560,13 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 ## Phase 9 — Production readiness & v1.0
 
 - [ ] **F-9.1 Cloud-agnostic deployment artifacts** · deps: M1
-  - OCI images; a **Helm chart** for any Kubernetes (AKS, EKS, GKE, on-prem k3s/RKE); **docker compose** for single-host or on-prem installs. Reference Terraform for one managed Kubernetes + Postgres per cloud.
-  - The full E2E suite passes on **at least two different clouds and one on-prem k3s** install (D-29).
+  - OCI images for the API, Workers and web host; a **Helm chart** for any Kubernetes (AKS, EKS, GKE, on-prem k3s/RKE); **docker compose** for single-host or on-prem installs, with TLS and optional bundled S3-compatible storage.
+  - A deployed-stack E2E suite (two devices: sync, rename/move/delete, conflict, offline and catching up, kill and resume, the mass-delete hold, sharing between accounts, a public link served) passes against the compose install and an on-prem **k3s** install (D-29).
+  - *Split (Session 51):* the reference Terraform and the two-cloud runs are F-9.1b, because they need Jon's environments (A2).
+  - *Status (Session 51):* built (D-73). `deploy/docker/Dockerfile` (api, workers, web; chiseled, non-root, amd64/arm64); `deploy/compose` (Caddy TLS, `init.sh`, optional bundled SeaweedFS); `deploy/helm/datasynx` (locked-down pods, existing or created Secret, `customCA`, `hostAliases`, per-host Ingresses); runbook `deploy.md`. `deploy/test/e2e.sh` with two harnesses: `compose-e2e.sh` and `k3s-e2e.sh` (rancher/k3s, Traefik, Helm). Both green. Fixed on the way: a published web host never started (publish compression), Npgsql's Kerberos probe in the images, `add-store --settings-json`, `share --path` with a full path. Mutation-checked: 8 of 8 caught.
+- [ ] **F-9.1b Reference Terraform & two-cloud proof** 👤 · deps: F-9.1
+  - Reference Terraform for one managed Kubernetes + PostgreSQL per cloud (AWS, Azure, GCP), installing the Helm chart. Examples, not requirements.
+  - The deployed-stack E2E suite passes on **at least two different clouds** (A2).
 - [ ] **F-9.2 CD pipeline (staging → prod, migrations, rollback)** 👤 · deps: F-9.1
   - Jon chooses where staging and production run (action A2).
 - [ ] **F-9.3 Dashboards, alerts, SLOs, synthetic canary** · deps: F-9.2

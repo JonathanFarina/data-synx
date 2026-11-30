@@ -263,6 +263,22 @@ jobs:
           scripts/with-keyring.sh packaging/linux/check-linux.sh "$RUNNER_TEMP/out/DataSynx-0.8.0-linux-x64.tar.gz" \
             "$RUNNER_TEMP/out/DataSynx-0.8.0-linux-x86_64.AppImage"
 
+  # The server installed as people install it (F-9.1, D-73), then the deployed-stack E2E suite against it with real
+  # agents over TLS: docker compose (Caddy, bundled store) and the Helm chart on k3s (in a container, Traefik).
+  deployment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        install: [compose, k3s]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and run the E2E suite (${{ matrix.install }})
+        env:
+          DSX_E2E_LARGE_MB: "1024"
+        run: deploy/test/${{ matrix.install }}-e2e.sh
+
   # The web client's formats in every browser engine (D-55): Chromium, Firefox, WebKit (Safari's engine) and Edge.
   web:
     # Pinned: Playwright 1.55's browser builds don't support ubuntu-latest (26.04) yet.

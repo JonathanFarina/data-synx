@@ -26,12 +26,32 @@ public static class DatabaseServiceCollectionExtensions
                 throw new InvalidOperationException($"{(section as IConfigurationSection)?.Path ?? "Database"}:ConnectionString is required.");
             }
 
-            return new NpgsqlDataSourceBuilder(cs).Build();
+            return new NpgsqlDataSourceBuilder(WithGssDefault(cs)).Build();
         });
         services.AddSingleton<MigrationRunner>();
         services.AddSingleton(_ => new DatabaseStartupOptions(section.GetValue<bool>("MigrateOnStartup"))); // read lazily: hosts may add configuration after registration
         services.AddHostedService<DatabaseStartupCheck>();
         return services;
+    }
+
+    /// <summary>
+    /// <paramref name="connectionString"/> with GSS encryption off unless it says otherwise. Npgsql otherwise tries
+    /// Kerberos on every new connection, which needs libgssapi (absent from the server images, F-9.1) and only prints
+    /// errors when it's missing. Password and TLS (<c>SSL Mode</c>) are unaffected; a Kerberos setup sets the key itself.
+    /// </summary>
+    public static string WithGssDefault(string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(connectionString);
+        var given = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = connectionString };
+        foreach (string key in given.Keys)
+        {
+            if (key.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant() is "GSSENCRYPTIONMODE" or "GSSENCMODE")
+            {
+                return connectionString;
+            }
+        }
+
+        return new NpgsqlConnectionStringBuilder(connectionString) { GssEncryptionMode = GssEncryptionMode.Disable }.ConnectionString;
     }
 }
 

@@ -77,4 +77,23 @@ public sealed class StoreCommandLineTests : IAsyncLifetime
         // A profile pointing at a store that doesn't exist is refused.
         Assert.Equal(1, (await Run("set-default-profile", "--id", "main", "--store", "nope")).Code);
     }
+
+    [Fact]
+    public async Task Settings_can_be_given_inline_for_shell_less_containers_but_not_both_ways_at_once()
+    {
+        // F-9.1: kubectl exec into a chiseled image can't copy a file in; the settings aren't secret, the credentials stay a file.
+        var key = RegistryHarness.NewSigningKey();
+        var spec = _h.FileSystemSpec("fs-inline", key);
+        var credentials = Json(spec.Credentials!.ToJsonString());
+        Assert.Equal(2, (await Run("add-store", "--id", "fs-inline", "--provider", "filesystem", "--name", "Inline",
+            "--settings", Json(spec.Settings.ToJsonString()), "--settings-json", spec.Settings.ToJsonString(), "--credentials", credentials)).Code);
+        Assert.Equal(1, (await Run("add-store", "--id", "fs-inline", "--provider", "filesystem", "--name", "Inline", "--settings-json", "{ nope", "--credentials", credentials)).Code);
+        Assert.Empty(await _h.Admin.ListAsync(RegistryHarness.Ct));
+
+        var (code, output, _) = await Run("add-store", "--id", "fs-inline", "--provider", "filesystem", "--name", "Inline",
+            "--settings-json", spec.Settings.ToJsonString(), "--credentials", credentials);
+        Assert.Equal(0, code);
+        Assert.Contains("Store fs-inline saved.", output, StringComparison.Ordinal);
+        Assert.Equal("Inline", (await _h.Admin.ListAsync(RegistryHarness.Ct)).Single().DisplayName);
+    }
 }
