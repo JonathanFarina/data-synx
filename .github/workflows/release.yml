@@ -81,7 +81,9 @@ jobs:
 
       - name: The native app's checks (F-8.18)
         run: |
-          brew install protobuf swift-protobuf protoc-gen-grpc-swift xcodegen
+          brew install protobuf swift-protobuf protoc-gen-grpc-swift
+          xcodegen_bin="$(native/macos/install-xcodegen.sh "$RUNNER_TEMP")"
+          export PATH="$xcodegen_bin:$PATH"
           native/macos/test.sh
 
       - name: Build and sign the app

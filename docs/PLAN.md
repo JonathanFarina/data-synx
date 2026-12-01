@@ -13,7 +13,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 |---|---|---|
 | 0 · Foundations | 6 | 6 |
 | 1 · Core formats & crypto | 10 | 10 |
-| 2 · Storage & multi-cloud | 10 | 5 |
+| 2 · Storage & multi-cloud | 10 | 6 |
 | 3 · Accounts, auth & admin | 10 | 10 |
 | 4 · Namespace, journal & transfer coordination | 10 | 10 |
 | 5 · Sync agent | 17 | 16 |
@@ -22,7 +22,7 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 8 · Desktop apps | 20 | 12 |
 | 9 · Production readiness & v1.0 | 9 | 2 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **108** (105 for v1.0) | **84** |
+| **Total** | **108** (105 for v1.0) | **85** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -95,9 +95,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-2.4 Azure Blob provider** · deps: F-2.1
   - 100% conformance against Azurite in CI. Nightly against real Azure 👤.
   - *Status 2026-11-06:* code complete, with Azurite conformance green in CI. The real-Azure nightly job is wired (dormant) and waits on **A11**; ticked once it runs green.
-- [ ] **F-2.5 Google Cloud Storage provider** · deps: F-2.1
+- [x] **F-2.5 Google Cloud Storage provider** · deps: F-2.1
   - Conformance against fake-gcs-server in CI, with the emulator's two gaps declared (it ignores signed-URL expiry and `Content-MD5`; D-36). Ticket signatures, including the bound `Content-MD5`, are proven offline by an independent V4 verifier checked against Google's vectors. **100% (no gaps) against real GCS nightly** 👤, which is the tick gate.
   - *Status 2026-11-06:* code complete; emulator run green in CI. The real-GCS nightly job is wired (dormant) and waits on **A12**.
+  - *Done 2026-12-01:* the real-GCS job ran green (CI run 46629973405, job `gcs-real`): real GCS bucket, signed by the dedicated service account, 46/46 tests passed (the 12 conformance checks with signed-URL expiry and `Content-MD5` enforced, plus the GCS-specific tests), none skipped.
 - [x] **F-2.6 Server secret & master-key provider (cloud-agnostic)** · deps: F-0.6 · ✅ 2026-11-07 · 2054d02 (CI run 42352939392 green on Linux, macOS, Windows)
   - `IServerKeyProvider` with file/env/Kubernetes-secret implementations (the portable default). External KMS adapters are F-2.10.
   - Envelope encryption for store credentials, auth pepper and token-signing keys. Key rotation tested.
@@ -116,7 +117,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-2.10 External key-provider adapters** · deps: F-2.6
   - Optional `IServerKeyProvider` adapters: HashiCorp Vault / OpenBao Transit, Azure Key Vault, AWS KMS, GCP KMS. The master key never leaves the KMS; it only wraps and unwraps data keys.
   - Each is proven against an emulator in CI where one exists (Vault dev server, a KMS emulator for AWS, Lowkey Vault for Azure) and against the real service nightly (👤). Migrating from the local keyring to an adapter (re-wrap every secret) is tested.
-  - *Status (Session 49):* built, not ticked (D-70). The adapters, a `Previous` provider for moves, a start-up check, and the Workers' re-wrap step (every envelope column and every export header; migration 0027). The one conformance suite passes against OpenBao, local-kms, Lowkey Vault and a Cloud KMS stand-in on every check, and against HashiCorp Vault 2.2.2; moving to another provider and keyring rotation are tested end to end on a real database and store. Mutation-checked: 11 of 11. **Waits on** the real AWS KMS, Azure Key Vault and Cloud KMS runs (actions A17–A19).
+  - *Status (Session 49):* built, not ticked (D-70). The adapters, a `Previous` provider for moves, a start-up check, and the Workers' re-wrap step (every envelope column and every export header; migration 0027). The one conformance suite passes against OpenBao, local-kms, Lowkey Vault and a Cloud KMS stand-in on every check, and against HashiCorp Vault 2.2.2; moving to another provider and keyring rotation are tested end to end on a real database and store. Mutation-checked: 11 of 11. **Waits on** the real AWS KMS and Azure Key Vault runs (actions A17, A18).
+  - *Cloud KMS proven 2026-12-01:* the real run (CI run 46629973405, job `kms-gcp`, signed in by Workload Identity Federation from `main`, no key file) passed 24/24, none skipped.
 
 ## Phase 3 — Accounts, auth & admin (`DataSynx.Api`)
 

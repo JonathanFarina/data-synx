@@ -8,7 +8,7 @@
 #
 #   native/macos/test.sh
 #
-# Needs: Xcode 26 or later, the .NET SDK, and brew install protobuf swift-protobuf protoc-gen-grpc-swift (xcodegen optional).
+# Needs: Xcode 26 or later, the .NET SDK, and brew install protobuf swift-protobuf protoc-gen-grpc-swift (XcodeGen optional: install-xcodegen.sh pins its version).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -19,7 +19,13 @@ echo "== Swift agent API"
 "$here/generate-protos.sh" --check
 
 echo "== Xcode project"
-if command -v xcodegen > /dev/null; then
+pinned="$("$here/install-xcodegen.sh" --version)"
+installed="$(command -v xcodegen > /dev/null && xcodegen --version 2>/dev/null | awk '{print $NF}' || true)"
+if [[ -n "$installed" && "$installed" != "$pinned" ]]; then
+  # Another XcodeGen release can generate a slightly different project: compare only with the one it was made with.
+  [[ -z "${CI:-}" ]] || { echo "XcodeGen $installed installed, the project is made with $pinned (install-xcodegen.sh)" >&2; exit 1; }
+  echo "XcodeGen $installed isn't the pinned $pinned: skipped (native/macos/install-xcodegen.sh installs it)."
+elif [[ -n "$installed" ]]; then
   cp -R "$here/project.yml" "$here/App" "$here/FinderSync" "$here/ShareExtension" "$work/"
   ln -s "$here/DataSynxKit" "$work/DataSynxKit"
   (cd "$work" && xcodegen generate --quiet --spec project.yml)
@@ -27,7 +33,8 @@ if command -v xcodegen > /dev/null; then
     || { echo "DataSynx.xcodeproj is out of date: run xcodegen in native/macos" >&2; exit 1; }
   echo "DataSynx.xcodeproj is current."
 else
-  echo "XcodeGen isn't installed: skipped (brew install xcodegen)."
+  [[ -z "${CI:-}" ]] || { echo "XcodeGen isn't installed (install-xcodegen.sh)" >&2; exit 1; }
+  echo "XcodeGen isn't installed: skipped (native/macos/install-xcodegen.sh installs it)."
 fi
 
 echo "== DataSynxKit tests"

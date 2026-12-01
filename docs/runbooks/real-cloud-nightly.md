@@ -141,6 +141,10 @@ Signs in with **GitHub OIDC** (a federated credential), so no Azure secret is st
 
 Signs in with **Workload Identity Federation**, so no service-account key is created at all.
 
+First switch on the services it uses, in the project that holds the keys (without `iamcredentials`, sign-in fails
+with *IAM Service Account Credentials API has not been used in project … or it is disabled*):
+`gcloud services enable cloudkms.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project=<project>`.
+
 1. **Create a key ring** `datasynx-ci` (any location) with two keys, purpose *Symmetric encrypt/decrypt*:
    `primary` and `other`.
 2. **Create a service account** `datasynx-ci-kms` with no project roles. On **each of the two keys**, grant it
