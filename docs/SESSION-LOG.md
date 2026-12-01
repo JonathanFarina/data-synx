@@ -1067,3 +1067,9 @@ Newest entry at the bottom. Template:
 - **Tests:** cursor format, the server's rewound answer (past the head and a reused position), the agent's forgetting (rewound vs plain reset), export secrets (fresh database, refusal, format 1, forged format 1), the export catalog, backup tool invariants. Mutation-checked: 10 of 10 (a first run under zsh silently matched no tests; rerun under bash with totals shown).
 - **Stage end (D-62), locally:** macOS `check.sh --full` 1677 tests green (history scan stops only on local `master`, A14); CI's Linux job on a clean clone of `main` in Docker: all checks passed; compose E2E (1 GB) green; DR drills green (RTO 14 s). k3s E2E failed once at the offline step when run last in an hour-long sequence (the API pods took over 120 s to terminate; the agent saw Traefik's 503s), then passed on its own (Offline in 3 s); the compose run of the same step passed. Ticked F-9.6.
 - **Next:** F-5.17 (merge identical conflicted copies). Then what's left needs Jon: A2 (F-9.1b, F-9.2), A4 (F-9.4), A11/A12, A17–A19.
+
+## Session 53 — 2026-12-01 — New app icon
+- **Jon chose a new app icon** from ten mockups: a white cloud with sync arrows on deep blue (#1E3A8A), replacing the folder. Not a PLAN item (branding, Jon's request).
+- **Source and sizes:** `packaging/icon/datasynx-icon.svg` (Apple's 1024 grid) and `render.sh` (rsvg-convert in Docker) write every PNG: the macOS asset catalog (now with the 256@2x, 512 and 512@2x sizes it lacked), the Linux/Avalonia `app.png` (also the AppImage and desktop-file icon), and the emails' logo. The tray status icons (folder with a coloured dot) are unchanged.
+- **Checks:** `native/macos/test.sh` all passed and the app builds with the new catalog (a first run had one timing failure in `watchFollowsTheStreamAndListsActivity`, which passed on rerun; no code changed). Desktop, Mail and desktop-entry tests green.
+- **Next:** unchanged, F-5.17.
