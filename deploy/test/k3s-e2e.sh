@@ -16,13 +16,20 @@ api=api.datasynx.test web=web.datasynx.test s3=s3.datasynx.test
 step() { echo; echo "##### $*"; }
 k() { docker exec -i "$node" kubectl "$@"; }
 helm() { docker run --rm -i --network "$network" -v "$work/kubeconfig:/root/.kube/config:ro" -v "$root/deploy/helm:/charts:ro" -v "$work:/work:ro" "$helm_image" "$@"; }
+# Files the containers wrote as root (the agent build, backups) can't be removed by this user on a Linux host: remove
+# them from a container too.
+remove_work() {
+  rm -rf "$work" 2> /dev/null && return 0
+  docker run --rm --platform "$platform" -v "$work:/w" mcr.microsoft.com/dotnet/sdk:10.0-noble find /w -mindepth 1 -delete > /dev/null 2>&1 || true
+  rm -rf "$work"
+}
 cleanup() {
   status=$?
   if [[ $status -ne 0 ]]; then
     k -n "$ns" get pods -o wide 2>&1 || true
     for d in api workers web; do echo "--- $d"; k -n "$ns" logs "deploy/$release-datasynx-$d" --tail=40 2>&1 | grep -v -E "trce|dbug" || true; done
   fi
-  if [[ "${DSX_E2E_KEEP:-}" != 1 ]]; then docker rm -f "$node" > /dev/null 2>&1 || true; docker network rm "$network" > /dev/null 2>&1 || true; rm -rf "$work"
+  if [[ "${DSX_E2E_KEEP:-}" != 1 ]]; then docker rm -f "$node" > /dev/null 2>&1 || true; docker network rm "$network" > /dev/null 2>&1 || true; remove_work
   else echo "Left running: container $node, $work"; fi
   exit $status
 }

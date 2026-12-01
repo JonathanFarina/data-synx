@@ -16,10 +16,17 @@ api=api.datasynx.test web=web.datasynx.test s3=s3.datasynx.test
 step() { echo; echo "##### $*"; }
 
 compose() { docker compose -p "$project" --project-directory "$work" -f "$work/compose.yaml" -f "$work/compose.storage.yaml" -f "$work/compose.e2e.yaml" "$@"; }
+# Files the containers wrote as root (the agent build, backups) can't be removed by this user on a Linux host: remove
+# them from a container too.
+remove_work() {
+  rm -rf "$work" 2> /dev/null && return 0
+  docker run --rm --platform "$platform" -v "$work:/w" mcr.microsoft.com/dotnet/sdk:10.0-noble find /w -mindepth 1 -delete > /dev/null 2>&1 || true
+  rm -rf "$work"
+}
 cleanup() {
   status=$?
   if [[ $status -ne 0 ]]; then compose logs --no-color --tail=60 api workers web caddy seaweedfs 2>&1 | tail -150 || true; fi
-  if [[ "${DSX_E2E_KEEP:-}" != 1 ]]; then compose down -v --remove-orphans > /dev/null 2>&1 || true; rm -rf "$work"; else echo "Left running: $work (project $project)"; fi
+  if [[ "${DSX_E2E_KEEP:-}" != 1 ]]; then compose down -v --remove-orphans > /dev/null 2>&1 || true; remove_work; else echo "Left running: $work (project $project)"; fi
   exit $status
 }
 trap cleanup EXIT
