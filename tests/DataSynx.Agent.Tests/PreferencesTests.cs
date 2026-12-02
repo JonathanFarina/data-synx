@@ -268,6 +268,7 @@ public sealed class PreferencesTests : IDisposable
     [Fact]
     public void Battery_is_read_from_sysfs()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Linux's sysfs names (with ':') can't be made on Windows; the reader is Linux-only.");
         var sysfs = Path.Combine(_dir, "power_supply");
         void Supply(string name, string type, string? online = null)
         {

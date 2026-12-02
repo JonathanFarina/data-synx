@@ -1,9 +1,11 @@
-# Normalise text to LF in the repo. Data files that are parsed or hashed byte-for-byte
-# (golden vectors, embedded tables, word lists) are also checked out as LF on every OS.
-* text=auto
+# Normalise text to LF in the repo, and check it out as LF on every OS, Windows included (D-75): multi-line string
+# literals in the code (desktop entries, plists) and the files tests read must have the same bytes everywhere.
+* text=auto eol=lf
 *.sh text eol=lf
 *.txt text eol=lf
 *.json text eol=lf
 *.py text eol=lf
 # Migrations are checksummed: identical bytes on every OS.
 *.sql text eol=lf
+# The pre-2026 code is kept byte for byte (last, so it wins over the rules above).
+Old/** -text

@@ -105,7 +105,7 @@ public sealed class IpcTests : IAsyncLifetime
         if (OperatingSystem.IsWindows())
         {
             Assert.StartsWith("datasynx-agent-S-1-", a.PipeName, StringComparison.Ordinal);
-            Assert.Equal(a, IpcAddress.ForCurrentUser(Path.Combine(Path.GetTempPath(), "DSX-A")));
+            Assert.Equal(a.PipeName, IpcAddress.ForCurrentUser(Path.Combine(Path.GetTempPath(), "DSX-A")).PipeName); // paths ignore case
         }
         else
         {
