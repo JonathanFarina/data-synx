@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders datasynx-icon.svg into every PNG the apps and emails use (rsvg-convert, in Docker, so it's the same anywhere).
+# Renders datasynx-icon.svg into every PNG the apps and emails use, and the Windows .ico (rsvg-convert, in Docker, so it's the same anywhere).
 # Run it after changing the SVG, and commit the PNGs it writes.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../.." && pwd)"
@@ -12,7 +12,12 @@ targets=(
   "512 $mac/icon_512x512.png" "1024 $mac/icon_512x512@2x.png"
   "256 src/DataSynx.Desktop/Assets/app.png"
   "128 src/DataSynx.Mail/Resources/datasynx-icon.png"
+  "16 packaging/icon/.ico/16.png" "24 packaging/icon/.ico/24.png" "32 packaging/icon/.ico/32.png"
+  "48 packaging/icon/.ico/48.png" "64 packaging/icon/.ico/64.png" "128 packaging/icon/.ico/128.png"
+  "256 packaging/icon/.ico/256.png"
 )
+mkdir -p "$repo/packaging/icon/.ico"
+trap 'rm -rf "$repo/packaging/icon/.ico"' EXIT
 script=""; files=()
 for t in "${targets[@]}"; do
   set -- $t; files+=("$2")
@@ -20,3 +25,6 @@ for t in "${targets[@]}"; do
 done
 docker run --rm --platform linux/amd64 -v "$repo:/w" -w /w alpine:3.22 sh -c \
   "apk add --no-cache -q rsvg-convert > /dev/null 2>&1 || apk add --no-cache -q librsvg > /dev/null; ${script} chown $(id -u):$(id -g) $(printf "%s " "${files[@]}") && echo rendered ${#targets[@]} PNGs"
+# The Windows executable's icon (F-8.16): those sizes in one .ico.
+python3 -I "$here/make-ico.py" "$repo/src/DataSynx.Desktop/Assets/datasynx.ico" "$repo"/packaging/icon/.ico/{16,24,32,48,64,128,256}.png
+echo "wrote src/DataSynx.Desktop/Assets/datasynx.ico"

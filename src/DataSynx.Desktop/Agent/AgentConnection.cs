@@ -176,4 +176,27 @@ public static class AgentLauncher
 
         return false;
     }
+
+    /// <summary>
+    /// Before an uninstall (F-8.16): asks the agent to exit, so its files can be removed, and waits up to 10 seconds.
+    /// Best effort: the uninstaller goes on either way. The agent's data is kept.
+    /// </summary>
+    public static void StopForUninstall(AgentLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        using var connection = new AgentConnection(location);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            connection.Client.Shutdown(new ShutdownRequest(), deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: timeout.Token);
+            while (connection.IsRunningAsync(timeout.Token).GetAwaiter().GetResult())
+            {
+                Thread.Sleep(250);
+            }
+        }
+        catch (Exception e) when (e is RpcException or OperationCanceledException or IOException)
+        {
+            // not running, or not stopping in time
+        }
+    }
 }

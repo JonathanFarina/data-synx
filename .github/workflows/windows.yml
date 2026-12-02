@@ -26,3 +26,34 @@ jobs:
         run: dotnet build DataSynx.slnx -c Release --no-restore
       - name: Test
         run: dotnet test --solution DataSynx.slnx -c Release --no-build
+
+  # The Windows packages (F-8.16): the installer and the portable zip for each architecture, each on its own
+  # architecture, installed, run and uninstalled as a user would.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, runner: windows-latest, short: x64 }
+          - { rid: win-arm64, runner: windows-11-arm, short: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore (locked)
+        run: dotnet restore DataSynx.slnx --locked-mode
+      - name: Build the installer and the zip
+        shell: bash
+        run: packaging/windows/make-windows.sh ${{ matrix.rid }} 0.8.0 "$RUNNER_TEMP/out"
+      - name: Install, run and uninstall them as a user would
+        shell: pwsh
+        run: packaging/windows/check-windows.ps1 -Setup "$env:RUNNER_TEMP/out/DataSynx-Client-0.8.0-windows-${{ matrix.short }}-Setup.exe" -Zip "$env:RUNNER_TEMP/out/DataSynx-Client-0.8.0-windows-${{ matrix.short }}.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DataSynx-Client-windows-${{ matrix.short }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: ignore

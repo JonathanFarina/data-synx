@@ -7,7 +7,7 @@
       The runtimes the clients are published for (F-8.8 macOS bundle, F-8.15 Linux), so a locked restore can publish
       self-contained for them: each project's lock file records their packages.
     -->
-    <RuntimeIdentifiers>osx-arm64;osx-x64;linux-x64;linux-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;linux-x64;linux-arm64;win-x64;win-arm64</RuntimeIdentifiers>
   </PropertyGroup>
   <!-- GUARDRAILS G1.3: cryptography only through DataSynx.Core.Crypto. Every src project except
        DataSynx.Core gets the banned-API analyzer (Core is checked per namespace by architecture tests). -->

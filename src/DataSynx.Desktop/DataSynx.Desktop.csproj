@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The desktop app (macOS, Linux; Windows later, D-53). Holds no sync logic: it talks to the background agent over
+  <!-- The desktop app (Linux and Windows; macOS has its native app, D-66). Holds no sync logic: it talks to the background agent over
        local IPC only (GUARDRAILS G3.5, D-61), so it references DataSynx.Protocol and nothing else of ours. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <!-- The Windows executable's icon (F-8.16). -->
+    <ApplicationIcon>Assets/datasynx.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- LibraryImport's generated marshalling (fcntl, for ChildProcess on Linux, F-8.17) is unsafe code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -12,6 +14,7 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DataSynx.Protocol/DataSynx.Protocol.csproj" />
