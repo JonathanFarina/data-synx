@@ -5,16 +5,32 @@ namespace DataSynx.Desktop.Agent;
 
 /// <summary>How the app was started.</summary>
 /// <param name="Background">Just the menu-bar / tray icon, no window (<c>--background</c>, at login).</param>
-/// <param name="Links">The <c>datasynx:</c> or public links to open (a desktop's handler passes one as <c>%u</c>).</param>
+/// <param name="Links">
+/// The <c>datasynx:</c> or public links to open (a desktop's handler passes one as <c>%u</c>). <c>--share</c>,
+/// <c>--link</c> and <c>--history</c> followed by a path (Windows Explorer's items, F-8.11) become the matching link, the
+/// path escaped, since Explorer hands over raw paths.
+/// </param>
 public sealed record StartupOptions(bool Background, IReadOnlyList<string> Links)
 {
     /// <summary>From the command line; anything else is ignored.</summary>
     public static StartupOptions Parse(IEnumerable<string>? args)
     {
         var list = args?.ToList() ?? [];
-        return new StartupOptions(
-            list.Contains("--background", StringComparer.Ordinal),
-            [.. list.Where(a => ViewModels.AppLink.Parse(a).Kind != ViewModels.AppLinkKind.None)]);
+        var links = new List<string>();
+        for (var i = 0; i < list.Count; i++)
+        {
+            var action = list[i] switch { "--share" => "share", "--link" => "link", "--history" => "history", _ => null };
+            if (action is not null && i + 1 < list.Count && list[i + 1].Length > 0)
+            {
+                links.Add($"{ViewModels.AppLink.Scheme}://{action}?path={Uri.EscapeDataString(list[++i])}");
+            }
+            else if (ViewModels.AppLink.Parse(list[i]).Kind != ViewModels.AppLinkKind.None)
+            {
+                links.Add(list[i]);
+            }
+        }
+
+        return new StartupOptions(list.Contains("--background", StringComparer.Ordinal), links);
     }
 }
 

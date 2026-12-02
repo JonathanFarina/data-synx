@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using System.Text.Json;
+using DataSynx.Desktop.Agent;
 using Microsoft.Win32;
 
 namespace DataSynx.Desktop.Tests;
@@ -106,5 +107,46 @@ public sealed class WindowsPackagingTests : IDisposable
 
         Assert.Null(Registry.CurrentUser.OpenSubKey(link));
         WindowsInstall.RemoveRegistrations(run, link); // again: nothing there, no error
+
+        // Explorer's entries, as the agent writes them (F-8.11): all gone, other programs' left alone.
+        var classes = _root + @"\Classes";
+        var explorerKey = _root + @"\Explorer";
+        new DataSynx.Agent.Daemon.WindowsExplorer(classes, explorerKey).Register(@"C:\x\DataSynx.exe", @"C:\Users\Jo\DataSynx");
+        using (var other = Registry.CurrentUser.CreateSubKey($@"{classes}\Directory\shell\OtherApp"))
+        {
+            other.SetValue("MUIVerb", "Other");
+        }
+
+        WindowsInstall.RemoveRegistrations(run, link, classes, explorerKey);
+        Assert.Null(new DataSynx.Agent.Daemon.WindowsExplorer(classes, explorerKey).NavigationTarget);
+        Assert.Null(Registry.CurrentUser.OpenSubKey($@"{explorerKey}\Desktop\NameSpace\{WindowsInstall.NavigationClsid}"));
+        foreach (var (target, key) in WindowsInstall.Verbs)
+        {
+            Assert.Null(Registry.CurrentUser.OpenSubKey($@"{classes}\{target}\shell\{key}"));
+        }
+
+        Assert.NotNull(Registry.CurrentUser.OpenSubKey($@"{classes}\Directory\shell\OtherApp"));
+    }
+
+    [Fact]
+    public void The_uninstaller_removes_the_same_explorer_entries_the_agent_writes()
+    {
+        Assert.Equal(DataSynx.Agent.Daemon.WindowsExplorer.NavigationClsid, WindowsInstall.NavigationClsid);
+        Assert.Equal([.. DataSynx.Agent.Daemon.WindowsExplorer.Verbs.Select(v => (v.Target, v.Key))], WindowsInstall.Verbs);
+    }
+
+    [Theory]
+    [InlineData("--share", @"C:\Users\Jo Smith\DataSynx\Projects & Plans", "share")]
+    [InlineData("--link", @"C:\Users\Jo\DataSynx\notes #1.txt", "link")]
+    [InlineData("--history", @"C:\Users\Jo\DataSynx\100% done.docx", "history")]
+    public void Explorers_raw_paths_reach_the_app_whole(string option, string path, string action)
+    {
+        var options = StartupOptions.Parse(["--background", option, path]);
+        var only = Assert.Single(options.Links);
+        Assert.StartsWith($"datasynx://{action}?path=", only, StringComparison.Ordinal);
+        var parsed = DataSynx.Desktop.ViewModels.AppLink.Parse(only);
+        Assert.Equal(path, parsed.Value);
+        Assert.True(options.Background);
+        Assert.Empty(StartupOptions.Parse([option]).Links); // no path: nothing
     }
 }

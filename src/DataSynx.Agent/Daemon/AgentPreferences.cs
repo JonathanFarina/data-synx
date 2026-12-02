@@ -49,6 +49,37 @@ public sealed class AgentPreferences
     /// <summary>The app's Linux desktop entry and link handler (tests: under a temporary home).</summary>
     public DesktopEntry DesktopEntry { get; init; } = DesktopEntry.ForCurrentUser();
 
+    /// <summary>Where DataSynx appears in Explorer on Windows (tests: scratch keys; null: the user's own).</summary>
+    public WindowsExplorer? WindowsExplorer { get; init; }
+
+    /// <summary>
+    /// On Windows, points Explorer's navigation-pane entry and right-click items at the app and sync folder saved in
+    /// <paramref name="dataDirectory"/> (F-8.11): after the app registers, a folder is chosen, or the folder moves.
+    /// Best effort: Explorer integration never stops syncing.
+    /// </summary>
+    public static void RefreshExplorer(string dataDirectory, WindowsExplorer? explorer = null)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var settings = AgentSettings.Load(dataDirectory);
+        if (settings.AppPath is not { Length: > 0 } app || settings.Folder is not { Length: > 0 } folder)
+        {
+            return;
+        }
+
+        try
+        {
+            (explorer ?? new WindowsExplorer()).Register(app, folder);
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // not in Explorer this time; tried again at the next change
+        }
+    }
+
     /// <summary>Where <c>datasynx:</c> links are registered on Windows (tests: a scratch key; null: the user's classes).</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public WindowsLinkHandler? WindowsLinkHandler { get; init; }
@@ -60,7 +91,18 @@ public sealed class AgentPreferences
         {
             if (OperatingSystem.IsWindows())
             {
-                return new RegisterAppResponse { Registered = true, Changed = (WindowsLinkHandler ?? new WindowsLinkHandler()).Register(appPath, iconPath) };
+                var changed = (WindowsLinkHandler ?? new WindowsLinkHandler()).Register(appPath, iconPath);
+                lock (_writing)
+                {
+                    var settings = AgentSettings.Load(_data);
+                    if (settings.AppPath != appPath)
+                    {
+                        (settings with { AppPath = appPath }).Save(_data); // where Explorer's items point (F-8.11)
+                    }
+                }
+
+                RefreshExplorer(_data, WindowsExplorer);
+                return new RegisterAppResponse { Registered = true, Changed = changed };
             }
 
             if (!OperatingSystem.IsLinux())
@@ -242,6 +284,7 @@ public sealed class AgentPreferences
             {
                 Directory.Move(from, to);
                 (AgentSettings.Load(_data) with { Folder = to }).Save(_data);
+                RefreshExplorer(_data, WindowsExplorer);
             }
             catch (IOException e)
             {

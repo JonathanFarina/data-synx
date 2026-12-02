@@ -503,6 +503,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
   - Status, plus a context menu: Share…, Copy link, Version history.
   - *Resumed 2026-12-02 (D-75).*
+  - *Status (Session 54):* the navigation pane and the menu are built (`WindowsExplorer` in the agent): the sync folder pinned in Explorer's navigation pane, and "Share with DataSynx…", "Copy DataSynx link…" and "DataSynx version history" inside the sync folder only (under "Show more options" on Windows 11: unsigned), running the app with `--share`/`--link`/`--history <path>`. Rewritten when the app registers, the folder is chosen or moves; removed by the uninstaller. Tested on Windows with scratch keys. **Left: the status icons**, which need the Cloud Files API's placeholders (every synced file converted, and re-marked after each write): a decision for Jon (G2: it changes how files are stored on disk).
 - [x] **F-8.12 macOS packaging & signing** 👤 · deps: F-8.8, F-8.9
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
   - *Split (Session 46, A3's Apple part done):* this item is now macOS only. The signed Windows `Setup.exe` is F-8.16 (with the deferred Windows client), and Linux packages are F-8.17.

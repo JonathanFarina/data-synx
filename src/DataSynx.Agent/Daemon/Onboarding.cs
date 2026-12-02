@@ -442,6 +442,7 @@ public sealed class Onboarding(string dataDirectory, SessionStore sessions, Func
 
         var existing = Directory.EnumerateFileSystemEntries(path).Take(10_000).Count();
         (settings with { Folder = path, SelectionDone = false }).Save(dataDirectory);
+        AgentPreferences.RefreshExplorer(dataDirectory);
         Supervisor?.Changed();
         return new ChooseFolderResponse { Path = path, ExistingItems = (uint)existing };
     }
