@@ -1097,3 +1097,4 @@ Newest entry at the bottom. Template:
   - **Flakes seen, passed on rerun:** Windows `SettleAndWatch` timing and `SchedulerLink` throughput; macOS e-mail dispatcher timing and an account-deletion timestamp, under load; the sharing and preferences E2E pair after a full run.
   - Ticked F-8.10, F-8.16, F-9.2a (88 of 109).
 - **Next:** Jon decides F-8.11's status icons; A18, A22 (and optional A21) are Jon's; F-5.17; F-8.22 (Velopack updates on Windows and Linux) now unblocked.
+- **Jon chose no per-file status icons on Windows (D-76):** F-8.11 ticked (89 of 109).

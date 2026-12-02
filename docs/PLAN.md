@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 17 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
-| 8 · Desktop apps | 20 | 14 |
+| 8 · Desktop apps | 20 | 15 |
 | 9 · Production readiness & v1.0 | 10 | 3 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **109** (106 for v1.0) | **88** |
+| **Total** | **109** (106 for v1.0) | **89** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -500,10 +500,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **`datasynx:` links** registered per user (HKCU\Software\Classes), pointing at the app wherever it now is;
     - **power and network:** battery from `GetSystemPowerStatus`, and a metered connection from Windows' connection-cost hint, so the pause-on-battery and pause-on-metered options work;
     - the sync folder defaults to `%USERPROFILE%\DataSynx`.
-- [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
+- [x] **F-8.11 Windows Explorer integration** · deps: F-8.10 · ✅ 2026-12-02 · 491f744 (navigation pane and menu tested on GitHub's Windows runners; status in the app and tray, D-76)
   - Status, plus a context menu: Share…, Copy link, Version history.
   - *Resumed 2026-12-02 (D-75).*
-  - *Status (Session 54):* the navigation pane and the menu are built (`WindowsExplorer` in the agent): the sync folder pinned in Explorer's navigation pane, and "Share with DataSynx…", "Copy DataSynx link…" and "DataSynx version history" inside the sync folder only (under "Show more options" on Windows 11: unsigned), running the app with `--share`/`--link`/`--history <path>`. Rewritten when the app registers, the folder is chosen or moves; removed by the uninstaller. Tested on Windows with scratch keys. **Left: the status icons**, which need the Cloud Files API's placeholders (every synced file converted, and re-marked after each write): a decision for Jon (G2: it changes how files are stored on disk).
+  - *Status (Session 54):* the navigation pane and the menu are built (`WindowsExplorer` in the agent): the sync folder pinned in Explorer's navigation pane, and "Share with DataSynx…", "Copy DataSynx link…" and "DataSynx version history" inside the sync folder only (under "Show more options" on Windows 11: unsigned), running the app with `--share`/`--link`/`--history <path>`. Rewritten when the app registers, the folder is chosen or moves; removed by the uninstaller. Tested on Windows with scratch keys. Status icons on files: **not on Windows** (Jon, D-76); sync status is shown in the app and the notification-area icon.
 - [x] **F-8.12 macOS packaging & signing** 👤 · deps: F-8.8, F-8.9
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
   - *Split (Session 46, A3's Apple part done):* this item is now macOS only. The signed Windows `Setup.exe` is F-8.16 (with the deferred Windows client), and Linux packages are F-8.17.
