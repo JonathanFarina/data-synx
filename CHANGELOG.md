@@ -4,6 +4,14 @@ Each release has a section here, headed `## <version> — <date>`. It's what the
 GitHub release says (`packaging/release-notes.py`); a release can't be built without one. Write it for the people who
 use DataSynx: what they'll notice, not how it was done.
 
+## 0.9.8 — 2026-12-02
+
+### Windows
+- DataSynx for Windows: an installer (no administrator rights needed) and a zip, for x64 and ARM computers. It isn't
+  code-signed yet, so Windows asks you to confirm before the first run.
+- It starts at login if you choose, opens `datasynx:` links, and pauses on battery or on a metered connection if you
+  ask it to, like the Mac and Linux apps.
+
 ## 0.9.7 — 2026-12-02
 
 ### New look

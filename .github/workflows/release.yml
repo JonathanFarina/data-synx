@@ -1,7 +1,8 @@
 name: release
 
 # The desktop clients, named DataSynx-Client-*: signed, notarised macOS DMGs (F-8.12) and the Linux AppImages and
-# tarballs (F-8.17, unsigned: no identity needed); and the server's install files, DataSynx-Server-<version>.tar.gz
+# tarballs (F-8.17, unsigned: no identity needed), and the Windows installers and zips (F-8.16, unsigned for now,
+# D-75); and the server's install files, DataSynx-Server-<version>.tar.gz
 # (D-75). The server's images are pushed to ghcr.io when the release is published (server-images.yml).
 # Nothing is published automatically:
 #   - pushing a tag vX.Y.Z builds every architecture and creates a DRAFT release with them; Jon publishes it by hand;
@@ -181,9 +182,52 @@ jobs:
             ${{ runner.temp }}/out/*.tar.gz
           if-no-files-found: error
 
+  windows:
+    name: windows (${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { rid: win-x64, runner: windows-latest, short: x64 }
+          - { rid: win-arm64, runner: windows-11-arm, short: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore DataSynx.slnx --locked-mode
+
+      - name: Version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; else version="$INPUT_VERSION"; fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$version' isn't a version like 1.2.3"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build the installer and the zip
+        shell: bash
+        run: packaging/windows/make-windows.sh ${{ matrix.rid }} "$VERSION" "$RUNNER_TEMP/out"
+
+      - name: Install, run and uninstall them as a user would
+        shell: pwsh
+        run: packaging/windows/check-windows.ps1 -Setup "$env:RUNNER_TEMP/out/DataSynx-Client-$env:VERSION-windows-${{ matrix.short }}-Setup.exe" -Zip "$env:RUNNER_TEMP/out/DataSynx-Client-$env:VERSION-windows-${{ matrix.short }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DataSynx-Client-${{ env.VERSION }}-${{ matrix.rid }}
+          path: |
+            ${{ runner.temp }}/out/*.exe
+            ${{ runner.temp }}/out/*.zip
+          if-no-files-found: error
+
   draft:
     name: draft release
-    needs: [macos, linux]
+    needs: [macos, linux, windows]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -199,7 +243,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 -I packaging/server/make-server-bundle.py "${GITHUB_REF_NAME#v}" packages
-          (cd packages && shasum -a 256 *.dmg *.AppImage *.tar.gz > SHA256SUMS)
+          (cd packages && shasum -a 256 *.dmg *.AppImage *.tar.gz *.exe *.zip > SHA256SUMS)
           python3 -I packaging/release-notes.py "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" packages/*.dmg packages/*.AppImage packages/*.tar.gz packages/appcast-*.xml packages/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
+          gh release create "$GITHUB_REF_NAME" packages/*.dmg packages/*.AppImage packages/*.tar.gz packages/*.exe packages/*.zip packages/appcast-*.xml packages/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \
             --title "DataSynx ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"

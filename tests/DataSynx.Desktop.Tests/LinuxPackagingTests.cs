@@ -148,7 +148,7 @@ public sealed class LinuxPackagingTests : IDisposable
         Assert.Contains("packaging/linux/make-linux.sh \"${{ matrix.rid }}\"", workflow, StringComparison.Ordinal);
         Assert.Contains("packaging/linux/check-linux.sh", workflow, StringComparison.Ordinal);
         Assert.Contains("ubuntu-24.04-arm", workflow, StringComparison.Ordinal);
-        Assert.Contains("needs: [macos, linux]", workflow, StringComparison.Ordinal);
+        Assert.Contains("needs: [macos, linux, windows]", workflow, StringComparison.Ordinal);
         Assert.Contains("*.AppImage *.tar.gz", workflow, StringComparison.Ordinal); // in SHA256SUMS and the draft
         var local = Read("packaging", "macos", "release-local.sh");
         Assert.Contains("packaging/linux/in-docker.sh\" \"$version\" \"$out\"", local, StringComparison.Ordinal);

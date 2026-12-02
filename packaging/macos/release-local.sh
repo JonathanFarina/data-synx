@@ -3,6 +3,7 @@
 # and Intel DMGs, without GitHub Actions, with their update feeds (F-8.13), and builds and checks the Linux AppImages and
 # tarballs in Docker (F-8.17), and the server's install files (D-75). They land in artifacts/release/<version>.
 # Nothing is published: with DSX_DRAFT=1 it also makes a DRAFT GitHub release with them (gh), which Jon publishes.
+# The Windows packages are built on GitHub's Windows runners only (release.yml on a tag): a draft from here lacks them.
 #
 #   packaging/macos/release-local.sh <version>          e.g. 0.8.0
 #

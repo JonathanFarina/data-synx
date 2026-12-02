@@ -22,7 +22,7 @@ provider.
   key, and an admin console that can manage users but can never see their files.
 
 > **Status:** pre-1.0. The sync engine, sharing, public links, accounts, the admin console, the macOS and Linux apps,
-> and the server's docker compose and Helm installs are built and tested. The Windows app is being built. See
+> the Windows app (not yet code-signed), and the server's docker compose and Helm installs are built and tested. See
 > [docs/PLAN.md](docs/PLAN.md) for exactly what's done.
 
 ## How it works
@@ -54,7 +54,7 @@ and the server's install files (`DataSynx-Server-…`). For your computer, downl
 | macOS 15 or later, Apple Silicon | `DataSynx-Client-<version>-macos-arm64.dmg` | Signed and notarised; updates itself |
 | macOS 15 or later, Intel | `DataSynx-Client-<version>-macos-x64.dmg` | Signed and notarised; updates itself |
 | Linux x64 / arm64 | `DataSynx-Client-<version>-linux-<arch>.AppImage` or `.tar.gz` | See [Linux](#linux) |
-| Windows | — | Being built |
+| Windows 10 22H2 or 11, x64 / ARM | `DataSynx-Client-<version>-windows-<x64\|arm64>-Setup.exe`, or the `.zip` | Not code-signed yet: see [Windows](#windows) |
 
 The apps need a DataSynx server to connect to. If you don't have one, the guide below sets one up.
 
@@ -184,6 +184,15 @@ Kubernetes, your own bucket and a key service for the master key, is in [docs/ru
 and [docs/runbooks/disaster-recovery.md](docs/runbooks/disaster-recovery.md).
 
 ---
+
+## Windows
+
+- **Installer:** run `DataSynx-Client-<version>-windows-<arch>-Setup.exe`. It installs for you alone (no administrator
+  rights) and adds DataSynx to the Start menu. **The app isn't code-signed yet**, so Windows shows "Windows protected
+  your PC": choose **More info**, then **Run anyway**. Where Smart App Control is turned on, Windows won't run unsigned
+  apps at all.
+- **Zip:** unpack it anywhere and run `DataSynx.exe`.
+- Uninstalling (Settings › Apps) keeps your DataSynx folder and your account's data on the computer.
 
 ## Linux
 

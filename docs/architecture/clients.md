@@ -113,7 +113,7 @@ The design language follows each OS's conventions (menu-bar extra on macOS, noti
 - **Secrets:** DPAPI (CurrentUser scope) + Windows Credential Manager.
 - **Explorer integration:** sync-root registration via the Cloud Files API. That gives native status icons and a navigation-pane entry without legacy overlay-icon slots, which are limited to 15 system-wide and fought over by OneDrive and Dropbox. Context menu (Share…, Copy link, Version history) via an `IExplorerCommand` handler.
 - **Long paths** enabled in the app manifest. `\\?\` prefixes are used internally.
-- **Packaging:** Velopack `Setup.exe` (per-user install, no admin), code-signed with Azure Trusted Signing (D-25).
+- **Packaging (F-8.16, D-75):** Velopack `Setup.exe` (per-user install into `%LOCALAPPDATA%\DataSynxClient`, never `...\DataSynx`, the agent's data folder; no admin) and a portable zip, for x64 and arm64, built and checked on GitHub's Windows runners (`packaging/windows/make-windows.sh`, `check-windows.ps1`: install, the agent answers, links registered, uninstall cleans up but keeps the data). **Unsigned for now** (Jon): signing with a personal certificate (A21) is a later upgrade. Uninstalling removes the login items and the link handler, never the sync folder or the agent's data.
 
 ## 4a. Linux packages (F-8.17, D-71)
 
