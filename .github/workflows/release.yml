@@ -76,6 +76,11 @@ jobs:
           rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # Apple's Developer ID G2 intermediate, which the runners lack: without it the identity isn't valid (pinned).
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $RUNNER_TEMP/DeveloperIDG2CA.cer" | shasum -a 256 -c - > /dev/null
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" > /dev/null
+          rm -f "$RUNNER_TEMP/DeveloperIDG2CA.cer"
           identity="$(security find-identity -v -p codesigning "$keychain" | grep -o "\"Developer ID Application: [^\"]*($TEAM_ID)\"" | head -1 | tr -d '"')"
           [[ -n "$identity" ]] || { echo "::error::No Developer ID Application identity for team $TEAM_ID in the certificate."; exit 1; }
           echo "DSX_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
