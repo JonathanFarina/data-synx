@@ -9,7 +9,7 @@ namespace DataSynx.Desktop.Tests;
 public sealed class AgentWireTests : IAsyncLifetime
 {
     // Unix socket paths are limited to about 100 bytes: keep the folder short.
-    private readonly string _dir = Path.Combine("/tmp", "dsx-wire-" + Guid.NewGuid().ToString("N")[..8]);
+    private readonly string _dir = Path.Combine(OperatingSystem.IsWindows() ? Path.GetTempPath() : "/tmp", "dsx-wire-" + Guid.NewGuid().ToString("N")[..8]); // short, for macOS's socket path limit
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

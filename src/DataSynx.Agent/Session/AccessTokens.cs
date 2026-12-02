@@ -131,5 +131,7 @@ public sealed class AccessTokens(AccountService.AccountServiceClient account, Se
                 retry = TimeSpan.FromTicks(Math.Min(retry.Ticks * 2, Recheck.Ticks));
             }
         }
+
+        cancellationToken.ThrowIfCancellationRequested(); // stopped between rounds ends the same way as stopped while waiting
     }
 }
