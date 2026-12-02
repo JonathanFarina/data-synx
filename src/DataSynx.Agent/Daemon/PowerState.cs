@@ -23,7 +23,8 @@ public interface IPowerState
 /// <summary>
 /// The OS's view: on Linux, <c>/sys/class/power_supply</c> for mains vs battery and NetworkManager's <c>Metered</c>
 /// property (through <c>busctl</c>); on macOS, <c>pmset -g batt</c> for the power source and Network.framework's path
-/// monitor for an expensive or constrained (Low Data Mode) connection (<see cref="MacNetworkPath"/>, F-8.8).
+/// monitor for an expensive or constrained (Low Data Mode) connection (<see cref="MacNetworkPath"/>, F-8.8); on Windows,
+/// the power status and the connection's cost hint (<see cref="WindowsPower"/>, F-8.10).
 /// </summary>
 public sealed class OsPowerState : IPowerState
 {
@@ -33,10 +34,10 @@ public sealed class OsPowerState : IPowerState
     public OsPowerState(string sysfs = "/sys/class/power_supply") => _sysfs = sysfs;
 
     /// <inheritdoc />
-    public bool BatterySupported => OperatingSystem.IsMacOS() || (OperatingSystem.IsLinux() && Directory.Exists(_sysfs));
+    public bool BatterySupported => OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || (OperatingSystem.IsLinux() && Directory.Exists(_sysfs));
 
     /// <inheritdoc />
-    public bool MeteredSupported => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+    public bool MeteredSupported => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows();
 
     /// <inheritdoc />
     public async Task<PowerReading> ReadAsync(CancellationToken cancellationToken)
@@ -51,6 +52,11 @@ public sealed class OsPowerState : IPowerState
         {
             var metered = await RunAsync("busctl", ["get-property", "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "Metered"], cancellationToken).ConfigureAwait(false);
             return new PowerReading(LinuxOnBattery(_sysfs), NetworkManagerMetered(metered));
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return WindowsPower.Read();
         }
 
         return new PowerReading(null, null);
