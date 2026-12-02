@@ -19,10 +19,10 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 5 · Sync agent | 17 | 16 |
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
-| 8 · Desktop apps | 20 | 12 |
-| 9 · Production readiness & v1.0 | 10 | 2 |
+| 8 · Desktop apps | 20 | 14 |
+| 9 · Production readiness & v1.0 | 10 | 3 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **109** (106 for v1.0) | **85** |
+| **Total** | **109** (106 for v1.0) | **88** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -492,7 +492,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Extension:** `native/macos/FinderSync`. It badges the sync folder from the file (checked every 2 seconds, refreshing what Finder shows), and its menu items open `datasynx://share`, `link` and `history` links. Sandboxed, with only the app group.
     - **Bundle:** make-app.sh compiles it with `swiftc` into `Contents/PlugIns/DataSynxFinder.appex` and signs the agent and extension with the group (ad hoc until F-8.12). check-app.sh checks its plist, sandbox, group, and that it has no network access.
     - **Tests:** the agent's file and the Swift badge rules check the same fixture (a C# test in every run, and a Swift test in CI's macOS job). Also tests for the writer (sorting, capping, writing only on change, permissions, following a session to its end) and the packaging. Mutation-checked: 5 of 5 on the agent's side.
-- [ ] **F-8.10 Windows host integration** · deps: F-8.1
+- [x] **F-8.10 Windows host integration** · deps: F-8.1 · ✅ 2026-12-02 · a507610 (windows.yml on GitHub's Windows runners: 1201/0; local CI Linux + macOS; mutation-checked 2 of 2)
   - *Resumed 2026-12-02 (D-75):* Jon asked for the full Windows client. Done when, proven on GitHub's Windows runners (`windows.yml`):
     - every test passes on Windows, and Windows is back in CI's cross-platform runs;
     - **start at login:** per-user `Run` entries (HKCU) for the agent (`serve --data …`) and the app (`--background`), written and removed by the start-at-login preference, with Windows command-line quoting;
@@ -515,7 +515,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **On a Mac, without Actions (Session 46):** `packaging/macos/release-local.sh <version>` does the same on Jon's Mac. It uses the certificate in his login keychain and a notarytool keychain profile (`datasynx-notary`), and writes the DMGs to `artifacts/release/<version>`. It exists because GitHub refused to start Actions jobs: account billing.
   - *Session 48:* `release-local.sh 0.9.0` built the native app for Apple Silicon and Intel, signed with the Developer ID (team 642GVV48WY, app group `642GVV48WY.com.datasynx`), notarised, stapled and accepted by `spctl` ("Notarized Developer ID"), in `artifacts/release/0.9.0` with SHA256SUMS. Nothing was published. What's left to tick: the Finder check below (action A13).
   - *Ticked 2026-11-28 (eb9b2e8, local CI per Jon: Linux, macOS `check.sh --full`, native tests, `release-local.sh 0.9.3`).* Jon's Finder check (A13): with 0.9.2 the extension loads, the sync folder shows badges, and Control-click › Share with DataSynx… opens the app. Along the way: the app group was dropped for a one-folder read-only exception (D-67), and each DMG now holds only its own architecture. The workflow's app group line above is out of date (D-67).
-- [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
+- [x] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10 · ✅ 2026-12-02 · 2ebe930 (0.9.8 published with x64 and arm64 installers and zips, each installed, run and uninstalled on its own architecture; unsigned by Jon's choice, A21 optional)
   - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Resumed 2026-12-02 (D-75):* unsigned at first (Jon): a per-user Setup.exe and a portable zip on each release, `DataSynx-Client-<version>-windows-<x64|arm64>`; signing (A21) is an optional later upgrade.
   - *Status (Session 54):* built. `packaging/windows/make-windows.sh` (Velopack 1.2.161, `vpk` pinned): installer `DataSynx-Client-<v>-windows-<x64|arm64>-Setup.exe` and a zip; app `DataSynx.exe` with the agent in `agent\`, the icon from the SVG master (`datasynx.ico`). `check-windows.ps1` installs, runs and uninstalls them on GitHub's x64 and arm64 Windows runners: green on both. Uninstall hook: removes the Run entries and the `datasynx:` handler, stops the agent, keeps its data. `release.yml` builds and checks them for every release.
 - [x] **F-8.17 Linux packages** · deps: F-8.15 · ✅ 2026-11-29 · 2077896 · local CI (Jon: no GitHub run)
@@ -580,10 +580,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-9.1b Reference Terraform & two-cloud proof** 👤 · deps: F-9.1
   - Reference Terraform for one managed Kubernetes + PostgreSQL per cloud (AWS, Azure, GCP), installing the Helm chart. Examples, not requirements.
   - The deployed-stack E2E suite passes on **at least two different clouds** (A2).
-- [ ] **F-9.2a Release the server: images and install files** · deps: F-9.1
+- [x] **F-9.2a Release the server: images and install files** · deps: F-9.1 · ✅ 2026-12-02 · 30b59c4 (0.9.8's bundle installed with its ghcr.io images alone passed the deployed-stack E2E: `DSX_E2E_RELEASE=0.9.8 deploy/test/compose-e2e.sh`)
   - Split from F-9.2 (D-75, Jon 2026-12-02). Each release carries `DataSynx-Server-<version>.tar.gz` (compose files set to that release's images, and the Helm chart), and publishing it pushes `ghcr.io/jonathanfarina/datasynx/{api,workers,web}` for amd64 and arm64. `compose.yaml` pulls them; building from a checkout is `compose.build.yaml`. Desktop apps are named `DataSynx-Client-…`; the developer stack is `compose.dev.yaml`.
   - Done when a published release's bundle installs from its images alone (no clone, no build) and passes the deployed-stack E2E.
-  - *Status 2026-12-02:* built; 0.9.7 published with the bundle, and `server-images` pushed `api`, `workers` and `web` 0.9.7 for amd64 and arm64, public (anonymous pulls work). Left: the E2E against the pulled images.
+  - *Status 2026-12-02:* built; 0.9.7 published with the bundle, and `server-images` pushed `api`, `workers` and `web` 0.9.7 for amd64 and arm64, public (anonymous pulls work). Done: `DSX_E2E_RELEASE=<version>` installs a published release from its bundle and images, and the E2E passed against 0.9.8.
 - [ ] **F-9.2 CD pipeline (staging → prod, migrations, rollback)** 👤 · deps: F-9.1
   - Jon chooses where staging and production run (action A2).
 - [ ] **F-9.3 Dashboards, alerts, SLOs, synthetic canary** · deps: F-9.2

@@ -12,7 +12,8 @@ and somewhere safe to back up the database **and** the master key.
 Each [GitHub release](https://github.com/JonathanFarina/data-synx/releases) publishes the server two ways (D-75):
 
 - **The images**, for amd64 and arm64, on GitHub's container registry: `ghcr.io/jonathanfarina/datasynx/api`,
-  `…/workers` and `…/web`, tagged with the version (e.g. `0.9.7`).
+  `…/workers` and `…/web`, tagged with the version (e.g. `0.9.7`). Publishing a release starts `server-images.yml`;
+  if GitHub doesn't start it (it didn't for 0.9.8), run it by hand: `gh workflow run server-images.yml -f version=<v>`.
 - **`DataSynx-Server-<version>.tar.gz`**, the install files: `compose/` (this guide's part A, set to that release's
   images) and `helm/datasynx` (part B, the chart with that version as its default tag). Nothing to build or clone.
 

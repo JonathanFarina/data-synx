@@ -7,7 +7,8 @@
 # commands and backup.sh/restore.sh work from inside).
 #
 # Set before sourcing: project (compose project name); optionally DSX_E2E_WORKERS_ENV (extra "Name: value" lines for
-# the Workers' environment). DSX_E2E_KEEP=1 leaves the install running.
+# the Workers' environment). DSX_E2E_KEEP=1 leaves the install running. DSX_E2E_RELEASE=<version> installs that
+# published release instead, as a user would (F-9.2a): its DataSynx-Server bundle, and its images from ghcr.io.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
@@ -31,16 +32,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
-step "Images (from this checkout)"
-for t in api workers web; do
-  docker build -q --platform "$platform" -f "$root/deploy/docker/Dockerfile" --target "$t" -t "datasynx/$t:e2e" "$root" > /dev/null
-done
+release="${DSX_E2E_RELEASE:-}"
+if [[ -n "$release" ]]; then
+  [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "DSX_E2E_RELEASE must be a version like 1.2.3" >&2; exit 2; }
+  step "Install release $release: its server bundle, its images from ghcr.io (nothing built)"
+  curl -fsSL "https://github.com/JonathanFarina/data-synx/releases/download/v$release/DataSynx-Server-$release.tar.gz" \
+    | tar -xz -C "$work" --strip-components 2 "datasynx-server-$release/compose"
+  "$work/init.sh" "$api" "$web" "$s3" > /dev/null
+  grep -qx "DSX_IMAGE_PREFIX=ghcr.io/jonathanfarina/datasynx" "$work/.env" && grep -qx "DSX_VERSION=$release" "$work/.env" \
+    || { cat "$work/.env"; echo "init.sh didn't point the install at release $release's images" >&2; exit 1; }
+else
+  step "Images (from this checkout)"
+  for t in api workers web; do
+    docker build -q --platform "$platform" -f "$root/deploy/docker/Dockerfile" --target "$t" -t "datasynx/$t:e2e" "$root" > /dev/null
+  done
 
-step "Install: init.sh, the bundled store, Caddy with its private CA"
-cp -R "$root/deploy/compose/." "$work/"
-rm -f "$work/.env" "$work/secrets.env"; rm -rf "$work/storage"
-"$work/init.sh" "$api" "$web" "$s3" > /dev/null
-sed -i.bak -e 's/^DSX_VERSION=.*/DSX_VERSION=e2e/' "$work/.env"
+  step "Install: init.sh, the bundled store, Caddy with its private CA"
+  cp -R "$root/deploy/compose/." "$work/"
+  rm -f "$work/.env" "$work/secrets.env"; rm -rf "$work/storage"
+  "$work/init.sh" "$api" "$web" "$s3" > /dev/null
+  sed -i.bak -e 's/^DSX_VERSION=.*/DSX_VERSION=e2e/' "$work/.env"
+fi
 cat >> "$work/secrets.env" <<'EOF'
 Email__Smtp__Host=127.0.0.1
 Email__Smtp__Port=2525

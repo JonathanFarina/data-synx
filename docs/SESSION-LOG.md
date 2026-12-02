@@ -1088,3 +1088,12 @@ Newest entry at the bottom. Template:
   - Windows' timing found the token refresher sometimes ending normally when stopped: it now always ends with cancellation.
   - Windows: 1201 passed, 0 failed (502 need the dev services).
 - **Next:** local CI on the branch, then onto `main`; F-8.11 (Explorer integration) and F-8.16 (Setup.exe and portable zip, unsigned); F-9.2a's E2E against the pulled images.
+- **Later the same session (Jon: "let me know when everything is done"):**
+  - **F-8.16 built and shipped:** Velopack 1.2.161 (MIT; `vpk` pinned), unsigned per-user installer and zip for x64 and arm64, installed into `%LOCALAPPDATA%\DataSynxClient` (never the agent's data folder, pinned by a mutation-checked test); `check-windows.ps1` installs, runs (agent answers, links registered), and uninstalls (registrations gone, data kept) on GitHub's x64 and arm64 Windows runners; the uninstall hook stops the agent. The `.ico` comes from the SVG master. Running `vpk` on the Mac was refused by the permission checks, so Windows packages are built on GitHub only.
+  - **F-8.11 in part:** the sync folder in Explorer's navigation pane and three right-click items inside it (`--share/--link/--history <path>`), refreshed when the app registers or the folder is chosen or moved, removed on uninstall. Left: the status icons (Cloud Files placeholders), a decision for Jon.
+  - **0.9.8 published:** Mac and Linux from `release-local.sh`, Windows from `release.yml`'s Windows jobs (same commit, d89ba83), one SHA256SUMS. `server-images` didn't start from the release event this time; run by hand, images public for both architectures.
+  - **F-9.2a done:** the harness's `DSX_E2E_RELEASE=<version>` installs a published release from its bundle and ghcr.io images; the E2E passed against 0.9.8.
+  - **Mac signing on GitHub:** the secret holds an *Apple Development* certificate of another team (found with a diagnostic printing only the kind and a yes/no team match): action A22.
+  - **Flakes seen, passed on rerun:** Windows `SettleAndWatch` timing and `SchedulerLink` throughput; macOS e-mail dispatcher timing and an account-deletion timestamp, under load; the sharing and preferences E2E pair after a full run.
+  - Ticked F-8.10, F-8.16, F-9.2a (88 of 109).
+- **Next:** Jon decides F-8.11's status icons; A18, A22 (and optional A21) are Jon's; F-5.17; F-8.22 (Velopack updates on Windows and Linux) now unblocked.
