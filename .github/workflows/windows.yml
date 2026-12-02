@@ -1,0 +1,25 @@
+name: windows
+
+# The Windows client (D-75): build and test everything on Windows (x64). The local CI on the Mac can't run Windows, so
+# this is where Windows is proven. Runs by hand, on any branch: gh workflow run windows.yml --ref <branch>
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore (locked)
+        run: dotnet restore DataSynx.slnx --locked-mode
+      - name: Build (Release)
+        run: dotnet build DataSynx.slnx -c Release --no-restore
+      - name: Test
+        run: dotnet test --solution DataSynx.slnx -c Release --no-build
