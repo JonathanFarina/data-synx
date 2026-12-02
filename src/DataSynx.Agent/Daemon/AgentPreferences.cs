@@ -130,11 +130,6 @@ public sealed class AgentPreferences
             throw Invalid("That limit is too large.");
         }
 
-        if (request.StartAtLogin && OperatingSystem.IsWindows())
-        {
-            throw Invalid("Starting at login on Windows comes with the Windows client.");
-        }
-
         bool restart;
         AgentSettings saved;
         lock (_writing)

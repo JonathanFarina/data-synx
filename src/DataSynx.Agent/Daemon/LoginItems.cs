@@ -1,16 +1,22 @@
+using System.Runtime.Versioning;
 using System.Security;
 using System.Text;
+using Microsoft.Win32;
 
 namespace DataSynx.Agent.Daemon;
 
 /// <summary>
-/// Starting at login (F-8.4): a LaunchAgent on macOS (<c>~/Library/LaunchAgents</c>) and an XDG autostart entry on
-/// Linux (<c>~/.config/autostart</c>), one for the agent (<c>serve</c>) and, when the app's path is known, one for the
-/// app (<c>--background</c>: just the menu-bar / tray icon).
+/// Starting at login (F-8.4, F-8.10): a LaunchAgent on macOS (<c>~/Library/LaunchAgents</c>), an XDG autostart entry on
+/// Linux (<c>~/.config/autostart</c>), and a value under the current user's <c>Run</c> key on Windows; one for the agent
+/// (<c>serve</c>) and, when the app's path is known, one for the app (<c>--background</c>: just the menu-bar / tray icon).
 /// </summary>
 /// <param name="home">The user's home folder (tests: a temporary one).</param>
-public sealed class LoginItems(string home)
+/// <param name="windowsRunKey">The key under HKEY_CURRENT_USER that Windows starts programs from (tests: a scratch key).</param>
+public sealed class LoginItems(string home, string windowsRunKey = LoginItems.WindowsRunKey)
 {
+    /// <summary>Where Windows looks for the current user's programs to start at login.</summary>
+    public const string WindowsRunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
     /// <summary>The agent's LaunchAgent label / autostart file name.</summary>
     public const string AgentId = "com.datasynx.agent";
 
@@ -35,7 +41,9 @@ public sealed class LoginItems(string home)
         ArgumentNullException.ThrowIfNull(agent);
         if (OperatingSystem.IsWindows())
         {
-            throw new PlatformNotSupportedException("Starting at login on Windows comes with the Windows client (F-8.10).");
+            WriteRun(AgentId, enabled ? [.. agent, "serve", "--data", dataDirectory] : null);
+            WriteRun(AppId, enabled && appPath is { Length: > 0 } ? [appPath, "--background"] : null);
+            return;
         }
 
         Write(AgentId, "DataSynx sync agent", enabled ? [.. agent, "serve", "--data", dataDirectory] : null);
@@ -43,7 +51,29 @@ public sealed class LoginItems(string home)
     }
 
     /// <summary>Whether the agent's item is there.</summary>
-    public bool Enabled => File.Exists(PathOf(AgentId));
+    public bool Enabled => OperatingSystem.IsWindows() ? RunCommand(AgentId) is not null : File.Exists(PathOf(AgentId));
+
+    /// <summary>The command line Windows runs at login for an item, or null (Windows only).</summary>
+    [SupportedOSPlatform("windows")]
+    public string? RunCommand(string id)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(windowsRunKey);
+        return key?.GetValue(id) as string;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void WriteRun(string id, IReadOnlyList<string>? command)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(windowsRunKey, writable: true);
+        if (command is null)
+        {
+            key.DeleteValue(id, throwOnMissingValue: false);
+        }
+        else
+        {
+            key.SetValue(id, WindowsCommandLine.Join(command), RegistryValueKind.String);
+        }
+    }
 
     private void Write(string id, string name, IReadOnlyList<string>? command)
     {

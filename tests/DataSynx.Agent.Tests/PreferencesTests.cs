@@ -29,11 +29,21 @@ public sealed class PreferencesTests : IDisposable
 
     private string Home => Path.Combine(_dir, "home");
 
+    // On Windows the login items are registry values: a scratch key of this test's own, never the real Run key.
+    private readonly string _testKey = @"Software\DataSynx.Tests\" + Guid.NewGuid().ToString("N")[..8];
+
+    private string RunKey => _testKey + @"\Run";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
+        if (OperatingSystem.IsWindows())
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(_testKey, throwOnMissingSubKey: false);
+        }
+
         try
         {
             Directory.Delete(_dir, recursive: true);
@@ -53,7 +63,7 @@ public sealed class PreferencesTests : IDisposable
         {
             restarts.Add("stopped");
             await work();
-        }, power, new LoginItems(Home))
+        }, power, new LoginItems(Home, RunKey))
         {
             AgentCommand = () => ["/opt/datasynx/datasynx-agent"],
         };
@@ -184,10 +194,24 @@ public sealed class PreferencesTests : IDisposable
     [Fact]
     public async Task Starting_at_login_writes_and_removes_the_items_for_the_agent_and_the_app()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The Windows client is deferred (D-53, D-61).");
         var (prefs, _, _, _) = New();
         var items = prefs.LoginItems;
-        await prefs.SetAsync(new Preferences { StartAtLogin = true, AppPath = "/Applications/DataSynx.app/Contents/MacOS/DataSynx" }, Ct);
+        var appPath = OperatingSystem.IsWindows() ? @"C:\Users\Jo Smith\AppData\Local\DataSynx\DataSynx.exe" : "/Applications/DataSynx.app/Contents/MacOS/DataSynx";
+        await prefs.SetAsync(new Preferences { StartAtLogin = true, AppPath = appPath }, Ct);
+        if (OperatingSystem.IsWindows())
+        {
+            // F-8.10: values under the current user's Run key, each argument quoted for Windows.
+            Assert.Equal($"\"/opt/datasynx/datasynx-agent\" \"serve\" \"--data\" \"{Data}\"", items.RunCommand(LoginItems.AgentId));
+            Assert.Equal($"\"{appPath}\" \"--background\"", items.RunCommand(LoginItems.AppId));
+            Assert.True(items.Enabled);
+            await prefs.SetAsync(new Preferences { StartAtLogin = false }, Ct);
+            Assert.Null(items.RunCommand(LoginItems.AgentId));
+            Assert.Null(items.RunCommand(LoginItems.AppId));
+            Assert.False(items.Enabled);
+            Assert.Equal(appPath, prefs.Get().AppPath);
+            return;
+        }
+
         var agent = File.ReadAllText(items.PathOf(LoginItems.AgentId));
         var app = File.ReadAllText(items.PathOf(LoginItems.AppId));
         Assert.StartsWith(Home, items.PathOf(LoginItems.AgentId), StringComparison.Ordinal);

@@ -493,7 +493,13 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Bundle:** make-app.sh compiles it with `swiftc` into `Contents/PlugIns/DataSynxFinder.appex` and signs the agent and extension with the group (ad hoc until F-8.12). check-app.sh checks its plist, sandbox, group, and that it has no network access.
     - **Tests:** the agent's file and the Swift badge rules check the same fixture (a C# test in every run, and a Swift test in CI's macOS job). Also tests for the writer (sorting, capping, writing only on change, permissions, following a session to its end) and the packaging. Mutation-checked: 5 of 5 on the agent's side.
 - [ ] **F-8.10 Windows host integration** · deps: F-8.1
-  - *Resumed 2026-12-02 (D-75):* Jon asked for the full Windows client.
+  - *Resumed 2026-12-02 (D-75):* Jon asked for the full Windows client. Done when, proven on GitHub's Windows runners (`windows.yml`):
+    - every test passes on Windows, and Windows is back in CI's cross-platform runs;
+    - **start at login:** per-user `Run` entries (HKCU) for the agent (`serve --data …`) and the app (`--background`), written and removed by the start-at-login preference, with Windows command-line quoting;
+    - **one app:** a second start, or a `datasynx:` link, is handed to the running app over a per-user named pipe (the Unix socket's role elsewhere);
+    - **`datasynx:` links** registered per user (HKCU\Software\Classes), pointing at the app wherever it now is;
+    - **power and network:** battery from `GetSystemPowerStatus`, and a metered connection from Windows' connection-cost hint, so the pause-on-battery and pause-on-metered options work;
+    - the sync folder defaults to `%USERPROFILE%\DataSynx`.
 - [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
   - Status, plus a context menu: Share…, Copy link, Version history.
   - *Resumed 2026-12-02 (D-75).*

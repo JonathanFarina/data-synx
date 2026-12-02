@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- WindowsCommandLineTests asks Windows' own parser (CommandLineToArgvW) through a generated P/Invoke. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/DataSynx.Agent/DataSynx.Agent.csproj" />
   </ItemGroup>
