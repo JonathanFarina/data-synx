@@ -496,7 +496,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Resumed 2026-12-02 (D-75):* Jon asked for the full Windows client. Done when, proven on GitHub's Windows runners (`windows.yml`):
     - every test passes on Windows, and Windows is back in CI's cross-platform runs;
     - **start at login:** per-user `Run` entries (HKCU) for the agent (`serve --data …`) and the app (`--background`), written and removed by the start-at-login preference, with Windows command-line quoting;
-    - **one app:** a second start, or a `datasynx:` link, is handed to the running app over a per-user named pipe (the Unix socket's role elsewhere);
+    - **one app:** a second start, or a `datasynx:` link, is handed to the running app (the same Unix-domain socket as elsewhere: Windows 10 1803+ has them; in the per-user data folder); the app reaches the agent's pipe, whose name the agent writes beside the token, refusing a pipe another user made;
     - **`datasynx:` links** registered per user (HKCU\Software\Classes), pointing at the app wherever it now is;
     - **power and network:** battery from `GetSystemPowerStatus`, and a metered connection from Windows' connection-cost hint, so the pause-on-battery and pause-on-metered options work;
     - the sync folder defaults to `%USERPROFILE%\DataSynx`.
@@ -515,7 +515,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Session 48:* `release-local.sh 0.9.0` built the native app for Apple Silicon and Intel, signed with the Developer ID (team 642GVV48WY, app group `642GVV48WY.com.datasynx`), notarised, stapled and accepted by `spctl` ("Notarized Developer ID"), in `artifacts/release/0.9.0` with SHA256SUMS. Nothing was published. What's left to tick: the Finder check below (action A13).
   - *Ticked 2026-11-28 (eb9b2e8, local CI per Jon: Linux, macOS `check.sh --full`, native tests, `release-local.sh 0.9.3`).* Jon's Finder check (A13): with 0.9.2 the extension loads, the sync folder shows badges, and Control-click › Share with DataSynx… opens the app. Along the way: the app group was dropped for a one-folder read-only exception (D-67), and each DMG now holds only its own architecture. The workflow's app group line above is out of date (D-67).
 - [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
-  - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Resumed 2026-12-02 (D-75); needs a Windows code-signing identity (action A21).*
+  - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Resumed 2026-12-02 (D-75):* unsigned at first (Jon): a per-user Setup.exe and a portable zip on each release, `DataSynx-Client-<version>-windows-<x64|arm64>`; signing (A21) is an optional later upgrade.
 - [x] **F-8.17 Linux packages** · deps: F-8.15 · ✅ 2026-11-29 · 2077896 · local CI (Jon: no GitHub run)
   - Split from F-8.12 (Session 46). An AppImage and a tarball from the release workflow, with the desktop entry and icon (F-8.15). No signing identity needed.
   - *Status (Session 50):* built, not ticked (D-71). `packaging/linux/make-linux.sh` builds both for x64 and arm64 (pinned tools); `release.yml` builds and checks them on native runners and adds them to the draft; `release-local.sh` builds and checks them in Docker. The agent is started through the AppImage (a mount of its own), the menu entry and login items name the `.AppImage` file, the icon is copied out of the mount, and the app no longer hands its open files to programs it starts (the agent kept the app's mount alive). `check-linux.sh` runs the packages as a desktop would on both architectures (FUSE, Xvfb, keyring, no .NET): green. Unit tests for the paths, the agent's command, the icon copy and close-on-exec; mutation-checked: 5 of 5 caught. Ticked 2026-11-29 on the stage's local runs (macOS `check.sh --full`, CI's Linux job in Docker).
@@ -581,6 +581,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-9.2a Release the server: images and install files** · deps: F-9.1
   - Split from F-9.2 (D-75, Jon 2026-12-02). Each release carries `DataSynx-Server-<version>.tar.gz` (compose files set to that release's images, and the Helm chart), and publishing it pushes `ghcr.io/jonathanfarina/datasynx/{api,workers,web}` for amd64 and arm64. `compose.yaml` pulls them; building from a checkout is `compose.build.yaml`. Desktop apps are named `DataSynx-Client-…`; the developer stack is `compose.dev.yaml`.
   - Done when a published release's bundle installs from its images alone (no clone, no build) and passes the deployed-stack E2E.
+  - *Status 2026-12-02:* built; 0.9.7 published with the bundle, and `server-images` pushed `api`, `workers` and `web` 0.9.7 for amd64 and arm64, public (anonymous pulls work). Left: the E2E against the pulled images.
 - [ ] **F-9.2 CD pipeline (staging → prod, migrations, rollback)** 👤 · deps: F-9.1
   - Jon chooses where staging and production run (action A2).
 - [ ] **F-9.3 Dashboards, alerts, SLOs, synthetic canary** · deps: F-9.2
