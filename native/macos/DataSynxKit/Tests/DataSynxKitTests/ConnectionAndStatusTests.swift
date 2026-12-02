@@ -149,6 +149,7 @@ struct StatusTests {
         #expect(m.activity.first == ActivityRow(id: 0, fullPath: "/Users/test/DataSynx/Docs/report.docx", name: "report.docx", folder: "Docs", verb: "Uploaded", when: "2 minutes ago"))
         h.fake.publish(agentStatus(.upToDate))
         await eventually { m.status.state == .upToDate }
+        await eventually { changes >= 2 } // the notification can land just after the state it reports
         #expect(changes >= 2)
     }
 
