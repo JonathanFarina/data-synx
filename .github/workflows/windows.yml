@@ -1,9 +1,12 @@
 name: windows
 
 # The Windows client (D-75): build and test everything on Windows (x64). The local CI on the Mac can't run Windows, so
-# this is where Windows is proven. Runs by hand, on any branch: gh workflow run windows.yml --ref <branch>
+# this is where Windows is proven. Runs by hand (gh workflow run windows.yml --ref <branch>) and on pushes to windows-*
+# branches, where Windows work is tried out before it reaches main.
 on:
   workflow_dispatch:
+  push:
+    branches: ['windows-*']
 
 permissions:
   contents: read
