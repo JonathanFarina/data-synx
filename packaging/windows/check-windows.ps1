@@ -58,6 +58,7 @@ if (-not ((& $agent status --data $data 2>&1 | Out-String) -match 'SignedOut')) 
 Write-Host 'ok'
 
 Step 'Uninstalling stops the agent and removes what DataSynx registered, but keeps its data'
+if (-not (Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }   # a fresh profile may not have it yet
 New-ItemProperty -Path $runKey -Name 'com.datasynx.agent' -Value "`"$agent`" `"serve`"" -Force | Out-Null   # as if start-at-login were on
 New-ItemProperty -Path $runKey -Name 'com.datasynx.app' -Value "`"$app`" `"--background`"" -Force | Out-Null
 Start-Process -FilePath (Join-Path $install 'Update.exe') -ArgumentList '--uninstall', '--silent' -Wait
