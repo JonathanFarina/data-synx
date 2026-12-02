@@ -76,7 +76,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>This app's icon file, for the Linux menu entry (null: a generic icon).</summary>
     public string? IconPath { get; init; }
 
-    /// <summary>Whether to put the app in the Linux desktop's menus and make it the <c>datasynx:</c> handler (the app sets it on Linux).</summary>
+    /// <summary>Whether to make the app the <c>datasynx:</c> handler (and, on Linux, put it in the desktop's menus); the app sets it on Linux and Windows.</summary>
     public bool RegisterWithDesktop { get; init; }
 
     /// <summary>Best effort: an agent started with <c>run</c> doesn't serve it, and a read-only home shouldn't stop the app.</summary>

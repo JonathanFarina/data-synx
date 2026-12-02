@@ -50,7 +50,7 @@ public sealed class App : Application
             var location = Location();
             var connection = new AgentConnection(location);
             var window = new MainWindow { Icon = LoadIcon("app.png") };
-            var vm = new MainWindowViewModel(connection.Client, window, ct => AgentLauncher.EnsureRunningAsync(connection, ct)) { IconPath = IconFile(), RegisterWithDesktop = OperatingSystem.IsLinux() };
+            var vm = new MainWindowViewModel(connection.Client, window, ct => AgentLauncher.EnsureRunningAsync(connection, ct)) { IconPath = IconFile(), RegisterWithDesktop = OperatingSystem.IsLinux() || OperatingSystem.IsWindows() };
             window.DataContext = vm;
 
             // Settings in a window of their own (F-8.20): one at a time, brought forward if already open.

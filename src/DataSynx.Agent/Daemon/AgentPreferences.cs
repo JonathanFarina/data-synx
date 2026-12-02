@@ -49,16 +49,25 @@ public sealed class AgentPreferences
     /// <summary>The app's Linux desktop entry and link handler (tests: under a temporary home).</summary>
     public DesktopEntry DesktopEntry { get; init; } = DesktopEntry.ForCurrentUser();
 
+    /// <summary>Where <c>datasynx:</c> links are registered on Windows (tests: a scratch key; null: the user's classes).</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public WindowsLinkHandler? WindowsLinkHandler { get; init; }
+
     /// <summary>Puts the app in the Linux desktop's menus and makes it the <c>datasynx:</c> handler (macOS: the bundle does).</summary>
     public RegisterAppResponse RegisterApp(string appPath, string? iconPath)
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return new RegisterAppResponse();
-        }
-
         try
         {
+            if (OperatingSystem.IsWindows())
+            {
+                return new RegisterAppResponse { Registered = true, Changed = (WindowsLinkHandler ?? new WindowsLinkHandler()).Register(appPath, iconPath) };
+            }
+
+            if (!OperatingSystem.IsLinux())
+            {
+                return new RegisterAppResponse();
+            }
+
             return new RegisterAppResponse { Registered = true, Changed = DesktopEntry.Register(appPath, iconPath) };
         }
         catch (ArgumentException e)
