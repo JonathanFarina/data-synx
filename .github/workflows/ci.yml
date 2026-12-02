@@ -53,7 +53,7 @@ jobs:
           if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "cross_platform=true" >> "$GITHUB_OUTPUT"; echo "dev_env=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -Eq '^(compose\.yaml|Makefile|deploy/dev/|scripts/dev-env-smoke\.sh|\.github/workflows/ci\.yml)$|^deploy/dev/'; then
+          if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -Eq '^(compose\.dev\.yaml|Makefile|deploy/dev/|scripts/dev-env-smoke\.sh|\.github/workflows/ci\.yml)$|^deploy/dev/'; then
             echo "dev_env=true" >> "$GITHUB_OUTPUT"
           else
             echo "dev_env=false" >> "$GITHUB_OUTPUT"
@@ -262,8 +262,8 @@ jobs:
       - name: Run them
         run: |
           sudo apt-get install -y -q --no-install-recommends xvfb fuse3 dbus gnome-keyring > /dev/null
-          scripts/with-keyring.sh packaging/linux/check-linux.sh "$RUNNER_TEMP/out/DataSynx-0.8.0-linux-x64.tar.gz" \
-            "$RUNNER_TEMP/out/DataSynx-0.8.0-linux-x86_64.AppImage"
+          scripts/with-keyring.sh packaging/linux/check-linux.sh "$RUNNER_TEMP/out/DataSynx-Client-0.8.0-linux-x64.tar.gz" \
+            "$RUNNER_TEMP/out/DataSynx-Client-0.8.0-linux-x86_64.AppImage"
 
   # The server installed as people install it (F-9.1, D-73), then the deployed-stack E2E suite against it with real
   # agents over TLS: docker compose (Caddy, bundled store) and the Helm chart on k3s (in a container, Traefik); and the
@@ -322,10 +322,10 @@ jobs:
         run: make reset && make smoke
       - name: Logs on failure
         if: failure()
-        run: docker compose logs --no-color | tail -200
+        run: docker compose -f compose.dev.yaml logs --no-color | tail -200
       - name: Stop
         if: always()
-        run: docker compose down -v
+        run: docker compose -f compose.dev.yaml down -v
 
   # Real AWS S3, nightly or on manual runs (F-2.3). Dormant until Jon sets it up: see docs/runbooks/real-cloud-nightly.md
   # (action A10). GitHub OIDC assumes a role scoped to one test bucket, so no AWS keys are stored here.

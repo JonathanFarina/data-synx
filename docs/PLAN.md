@@ -20,9 +20,9 @@ The master checklist. Work proceeds top to bottom, respecting `deps`. An item is
 | 6 · Sharing & public links | 8 | 8 |
 | 7 · Web (link viewer + admin console) | 5 | 5 |
 | 8 · Desktop apps | 20 | 12 |
-| 9 · Production readiness & v1.0 | 9 | 2 |
+| 9 · Production readiness & v1.0 | 10 | 2 |
 | 10 · On-demand files *(post-v1.0)* | 3 | 0 |
-| **Total** | **108** (105 for v1.0) | **85** |
+| **Total** | **109** (106 for v1.0) | **85** |
 
 **Milestones**
 - **M1 — Engine proven headless:** Phases 0–5. Two agents on two machines sync real folders through a deployed server and real cloud storage.
@@ -117,7 +117,8 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-2.10 External key-provider adapters** · deps: F-2.6
   - Optional `IServerKeyProvider` adapters: HashiCorp Vault / OpenBao Transit, Azure Key Vault, AWS KMS, GCP KMS. The master key never leaves the KMS; it only wraps and unwraps data keys.
   - Each is proven against an emulator in CI where one exists (Vault dev server, a KMS emulator for AWS, Lowkey Vault for Azure) and against the real service nightly (👤). Migrating from the local keyring to an adapter (re-wrap every secret) is tested.
-  - *Status (Session 49):* built, not ticked (D-70). The adapters, a `Previous` provider for moves, a start-up check, and the Workers' re-wrap step (every envelope column and every export header; migration 0027). The one conformance suite passes against OpenBao, local-kms, Lowkey Vault and a Cloud KMS stand-in on every check, and against HashiCorp Vault 2.2.2; moving to another provider and keyring rotation are tested end to end on a real database and store. Mutation-checked: 11 of 11. **Waits on** the real AWS KMS and Azure Key Vault runs (actions A17, A18).
+  - *Status (Session 49):* built, not ticked (D-70). The adapters, a `Previous` provider for moves, a start-up check, and the Workers' re-wrap step (every envelope column and every export header; migration 0027). The one conformance suite passes against OpenBao, local-kms, Lowkey Vault and a Cloud KMS stand-in on every check, and against HashiCorp Vault 2.2.2; moving to another provider and keyring rotation are tested end to end on a real database and store. Mutation-checked: 11 of 11. **Waits on** the real Azure Key Vault run (action A18).
+  - *AWS KMS proven 2026-12-02:* the real run (CI run 46897357874, job `kms-aws`, A10's OIDC role) passed the 9 conformance tests; the 2 AWS-specific tests that create and disable keys are emulator-only by design.
   - *Cloud KMS proven 2026-12-01:* the real run (CI run 46629973405, job `kms-gcp`, signed in by Workload Identity Federation from `main`, no key file) passed 24/24, none skipped.
 
 ## Phase 3 — Accounts, auth & admin (`DataSynx.Api`)
@@ -492,10 +493,10 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
     - **Bundle:** make-app.sh compiles it with `swiftc` into `Contents/PlugIns/DataSynxFinder.appex` and signs the agent and extension with the group (ad hoc until F-8.12). check-app.sh checks its plist, sandbox, group, and that it has no network access.
     - **Tests:** the agent's file and the Swift badge rules check the same fixture (a C# test in every run, and a Swift test in CI's macOS job). Also tests for the writer (sorting, capping, writing only on change, permissions, following a session to its end) and the packaging. Mutation-checked: 5 of 5 on the agent's side.
 - [ ] **F-8.10 Windows host integration** · deps: F-8.1
-  - *Deferred with the Windows client (D-53, D-61).*
+  - *Resumed 2026-12-02 (D-75):* Jon asked for the full Windows client.
 - [ ] **F-8.11 Windows Explorer integration** · deps: F-8.10
   - Status, plus a context menu: Share…, Copy link, Version history.
-  - *Deferred with the Windows client (D-53, D-61).*
+  - *Resumed 2026-12-02 (D-75).*
 - [x] **F-8.12 macOS packaging & signing** 👤 · deps: F-8.8, F-8.9
   - Notarised DMG and signed Setup.exe from a CI release workflow on tags (needs action A3).
   - *Split (Session 46, A3's Apple part done):* this item is now macOS only. The signed Windows `Setup.exe` is F-8.16 (with the deferred Windows client), and Linux packages are F-8.17.
@@ -508,7 +509,7 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
   - *Session 48:* `release-local.sh 0.9.0` built the native app for Apple Silicon and Intel, signed with the Developer ID (team 642GVV48WY, app group `642GVV48WY.com.datasynx`), notarised, stapled and accepted by `spctl` ("Notarized Developer ID"), in `artifacts/release/0.9.0` with SHA256SUMS. Nothing was published. What's left to tick: the Finder check below (action A13).
   - *Ticked 2026-11-28 (eb9b2e8, local CI per Jon: Linux, macOS `check.sh --full`, native tests, `release-local.sh 0.9.3`).* Jon's Finder check (A13): with 0.9.2 the extension loads, the sync folder shows badges, and Control-click › Share with DataSynx… opens the app. Along the way: the app group was dropped for a one-folder read-only exception (D-67), and each DMG now holds only its own architecture. The workflow's app group line above is out of date (D-67).
 - [ ] **F-8.16 Windows packaging & signing** 👤 · deps: F-8.10
-  - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Deferred with the Windows client (D-53, D-61); needs A3's Windows signing identity.*
+  - Split from F-8.12 (Session 46). A signed `Setup.exe` from the release workflow. *Resumed 2026-12-02 (D-75); needs a Windows code-signing identity (action A21).*
 - [x] **F-8.17 Linux packages** · deps: F-8.15 · ✅ 2026-11-29 · 2077896 · local CI (Jon: no GitHub run)
   - Split from F-8.12 (Session 46). An AppImage and a tarball from the release workflow, with the desktop entry and icon (F-8.15). No signing identity needed.
   - *Status (Session 50):* built, not ticked (D-71). `packaging/linux/make-linux.sh` builds both for x64 and arm64 (pinned tools); `release.yml` builds and checks them on native runners and adds them to the draft; `release-local.sh` builds and checks them in Docker. The agent is started through the AppImage (a mount of its own), the menu entry and login items name the `.AppImage` file, the icon is copied out of the mount, and the app no longer hands its open files to programs it starts (the agent kept the app's mount alive). `check-linux.sh` runs the packages as a desktop would on both architectures (FUSE, Xvfb, keyring, no .NET): green. Unit tests for the paths, the agent's command, the icon copy and close-on-exec; mutation-checked: 5 of 5 caught. Ticked 2026-11-29 on the stage's local runs (macOS `check.sh --full`, CI's Linux job in Docker).
@@ -571,6 +572,9 @@ Parallelism: Phases 1 and 2 are independent once F-0.3 is done. Phase 3 can star
 - [ ] **F-9.1b Reference Terraform & two-cloud proof** 👤 · deps: F-9.1
   - Reference Terraform for one managed Kubernetes + PostgreSQL per cloud (AWS, Azure, GCP), installing the Helm chart. Examples, not requirements.
   - The deployed-stack E2E suite passes on **at least two different clouds** (A2).
+- [ ] **F-9.2a Release the server: images and install files** · deps: F-9.1
+  - Split from F-9.2 (D-75, Jon 2026-12-02). Each release carries `DataSynx-Server-<version>.tar.gz` (compose files set to that release's images, and the Helm chart), and publishing it pushes `ghcr.io/jonathanfarina/datasynx/{api,workers,web}` for amd64 and arm64. `compose.yaml` pulls them; building from a checkout is `compose.build.yaml`. Desktop apps are named `DataSynx-Client-…`; the developer stack is `compose.dev.yaml`.
+  - Done when a published release's bundle installs from its images alone (no clone, no build) and passes the deployed-stack E2E.
 - [ ] **F-9.2 CD pipeline (staging → prod, migrations, rollback)** 👤 · deps: F-9.1
   - Jon chooses where staging and production run (action A2).
 - [ ] **F-9.3 Dashboards, alerts, SLOs, synthetic canary** · deps: F-9.2

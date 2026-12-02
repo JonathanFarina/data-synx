@@ -7,29 +7,45 @@ bucket, added at runtime; the compose install can also bundle an S3-compatible s
 What you always need: DNS names for the API and the web host (plus the store's, if bundled), an SMTP relay for email,
 and somewhere safe to back up the database **and** the master key.
 
-## The images
+## What a release gives you
 
-`deploy/docker/Dockerfile` builds three images from the repository's root, for amd64 or arm64:
+Each [GitHub release](https://github.com/JonathanFarina/data-synx/releases) publishes the server two ways (D-75):
+
+- **The images**, for amd64 and arm64, on GitHub's container registry: `ghcr.io/jonathanfarina/datasynx/api`,
+  `…/workers` and `…/web`, tagged with the version (e.g. `0.9.7`).
+- **`DataSynx-Server-<version>.tar.gz`**, the install files: `compose/` (this guide's part A, set to that release's
+  images) and `helm/datasynx` (part B, the chart with that version as its default tag). Nothing to build or clone.
+
+The `DataSynx-Client-…` files on the same release are the desktop apps, not the server.
+
+To build the images yourself instead (from a checkout of the repository's root, for amd64 or arm64):
 
 ```sh
-docker build -f deploy/docker/Dockerfile --target api     -t datasynx/api:0.9.7 .
-docker build -f deploy/docker/Dockerfile --target workers -t datasynx/workers:0.9.7 .
-docker build -f deploy/docker/Dockerfile --target web     -t datasynx/web:0.9.7 .
+docker build -f deploy/docker/Dockerfile --target api     -t datasynx/api:local .
+docker build -f deploy/docker/Dockerfile --target workers -t datasynx/workers:local .
+docker build -f deploy/docker/Dockerfile --target web     -t datasynx/web:local .
 ```
 
 They run as a non-root user on Microsoft's chiseled ASP.NET image (no shell, no package manager). The API listens on
 8080 (cleartext HTTP/2, for the proxy in front: gRPC needs HTTP/2) and 8081 (HTTP/1.1, health at `/healthz`); the web
-host on 8080; the Workers on nothing. TLS ends at the proxy or ingress. Images aren't published to a registry yet
-(that comes with the CD pipeline, F-9.2): build them, or push your builds to your own registry.
+host on 8080; the Workers on nothing. TLS ends at the proxy or ingress.
+
+**Not to be confused with** `compose.dev.yaml` at the repository's root: that's the developer test stack (fixed dev
+passwords, emulators), never a server.
 
 ## A. docker compose (one server)
 
 On a Linux server with Docker and Compose v2, ports 80 and 443 open, and DNS for each host name pointing at it:
 
 ```sh
-git clone https://github.com/JonathanFarina/data-synx.git && cd data-synx/deploy/compose
+v=0.9.7   # the release you're installing
+curl -fsSLO "https://github.com/JonathanFarina/data-synx/releases/download/v$v/DataSynx-Server-$v.tar.gz"
+tar xzf "DataSynx-Server-$v.tar.gz" && cd "datasynx-server-$v/compose"
 ./init.sh api.example.com web.example.com s3.example.com   # leave out the third name to use your own bucket
 ```
+
+(From a source checkout instead: `deploy/compose`, the same steps, and `docker compose -f compose.yaml -f
+compose.build.yaml build` before starting.)
 
 `init.sh` writes `.env` (host names) and `secrets.env` (0600: a random database password, a new master keyring, SMTP
 settings). It never overwrites `secrets.env`. Then:
@@ -40,7 +56,6 @@ settings). It never overwrites `secrets.env`. Then:
 3. **Start** (Caddy gets the certificates from Let's Encrypt on first use):
 
    ```sh
-   docker compose build                                              # the images, from this checkout
    docker compose -f compose.yaml -f compose.storage.yaml up -d      # bundled store; or just: docker compose up -d
    ```
 
@@ -63,8 +78,11 @@ settings). It never overwrites `secrets.env`. Then:
 
 6. **The apps:** the server is `https://api.example.com`.
 
-**Upgrading:** `git pull`, `docker compose build`, `docker compose up -d`. The API and the Workers migrate the database
-on start, under a lock; migrations stay compatible with the previous release (expand → migrate → contract).
+**Upgrading:** back up first (`./backup.sh`). Copy the new release's `compose/` files over this folder (your `.env`,
+`secrets.env`, `storage/` and `backups/` aren't in it, so they stay), set `DSX_VERSION` in `.env` to the new version,
+then `docker compose pull && docker compose up -d` (with the same `-f` files as before). The API and the Workers
+migrate the database on start, under a lock; migrations stay compatible with the previous release (expand → migrate →
+contract).
 
 **Backups:** the `postgres` volume (or `pg_dump`), `secrets.env`, and with the bundled store the `seaweedfs` volume.
 Without the keyring in `secrets.env`, the stored storage credentials can't be decrypted. See
@@ -91,7 +109,7 @@ to its backends, and certificates (cert-manager, or a TLS Secret).
 2. **Values** (everything is in `deploy/helm/datasynx/values.yaml`):
 
    ```yaml
-   image: { registry: registry.example.com/you, tag: "0.9.7" }
+   image: { tag: "0.9.7" }               # the release images on ghcr.io (the default); registry: "" for your own builds
    hosts: { api: api.example.com, web: web.example.com }
    storageOrigins: [https://my-bucket.s3.eu-west-1.amazonaws.com]
    existingSecret: datasynx-secrets
@@ -102,7 +120,8 @@ to its backends, and certificates (cert-manager, or a TLS Secret).
      tls: { secretName: datasynx-tls }   #   nginx.ingress.kubernetes.io/backend-protocol: GRPC
    ```
 
-3. **Install:** `helm upgrade --install datasynx deploy/helm/datasynx -n datasynx -f values.yaml --wait`
+3. **Install** the chart from the release's server bundle (`helm/datasynx`, or `deploy/helm/datasynx` in a checkout):
+   `helm upgrade --install datasynx datasynx-server-0.9.7/helm/datasynx -n datasynx -f values.yaml --wait`
 
 4. **Storage and the first admin**, through the Workers (the settings inline, the credentials on stdin):
 

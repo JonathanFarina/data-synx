@@ -1,9 +1,12 @@
-# DataSynx on one server (F-9.1): PostgreSQL, the API, the Workers and the web host, behind Caddy, which gets and renews
-# the TLS certificates. Storage is your bucket (added with add-store once it's running); compose.storage.yaml adds a
-# bundled S3-compatible store instead. Set-up and operations: docs/runbooks/deploy.md.
+# The DataSynx SERVER on one machine (F-9.1): PostgreSQL, the API, the Workers and the web host, behind Caddy, which gets
+# and renews the TLS certificates. Storage is your bucket (added with add-store once it's running); compose.storage.yaml
+# adds a bundled S3-compatible store instead. Set-up and operations: docs/runbooks/deploy.md.
 #
+# The images are the release's, from GitHub's container registry (DSX_IMAGE_PREFIX and DSX_VERSION in .env). From the
+# release's DataSynx-Server-<version>.tar.gz:
 #   ./init.sh api.example.com web.example.com      # once: writes .env and secrets.env
 #   docker compose up -d
+# compose.build.yaml builds the images from a source checkout instead.
 name: datasynx
 
 x-server: &server
@@ -29,8 +32,7 @@ services:
 
   api:
     <<: *server
-    image: ${DSX_IMAGE_PREFIX:-datasynx}/api:${DSX_VERSION:-local}
-    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: api, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+    image: ${DSX_IMAGE_PREFIX:-ghcr.io/jonathanfarina/datasynx}/api:${DSX_VERSION:?set DSX_VERSION in .env}
     depends_on: { postgres: { condition: service_healthy } }
     environment:
       Database__MigrateOnStartup: "true"                  # under an advisory lock: safe with several API instances
@@ -41,16 +43,14 @@ services:
 
   workers:
     <<: *server
-    image: ${DSX_IMAGE_PREFIX:-datasynx}/workers:${DSX_VERSION:-local}
-    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: workers, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+    image: ${DSX_IMAGE_PREFIX:-ghcr.io/jonathanfarina/datasynx}/workers:${DSX_VERSION}
     depends_on: { postgres: { condition: service_healthy } }
     environment:
       Database__MigrateOnStartup: "true"                  # whichever starts first migrates; the other waits for the lock
       App__PublicBaseUrl: https://${DSX_WEB_HOST}
 
   web:
-    image: ${DSX_IMAGE_PREFIX:-datasynx}/web:${DSX_VERSION:-local}
-    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: web, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+    image: ${DSX_IMAGE_PREFIX:-ghcr.io/jonathanfarina/datasynx}/web:${DSX_VERSION}
     restart: unless-stopped
     networks: [datasynx]
     environment:                                          # it holds no secrets

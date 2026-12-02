@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs a complete DataSynx server on this machine for trying the apps (development only, never production):
-#   - the Docker services from compose.yaml (Postgres, SeaweedFS as S3, Mailpit for email; make up);
+#   - the Docker services from compose.dev.yaml (Postgres, SeaweedFS as S3, Mailpit for email; make up);
 #   - the API: http://localhost:5100 for the desktop app and agent (gRPC over HTTP/2), http://localhost:5101 for the browser;
 #   - the web app: http://localhost:5080 (email links and public links open here);
 #   - on the first run, SeaweedFS's bucket as the storage for every account.

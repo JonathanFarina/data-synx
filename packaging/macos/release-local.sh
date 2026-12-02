@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One command on a Mac (F-8.12, F-8.19): runs the native app's checks, then builds, signs and notarises the Apple Silicon
 # and Intel DMGs, without GitHub Actions, with their update feeds (F-8.13), and builds and checks the Linux AppImages and
-# tarballs in Docker (F-8.17). They land in artifacts/release/<version>.
+# tarballs in Docker (F-8.17), and the server's install files (D-75). They land in artifacts/release/<version>.
 # Nothing is published: with DSX_DRAFT=1 it also makes a DRAFT GitHub release with them (gh), which Jon publishes.
 #
 #   packaging/macos/release-local.sh <version>          e.g. 0.8.0
@@ -73,16 +73,20 @@ for rid in osx-arm64 osx-x64; do
   DSX_SIGN_IDENTITY="$identity" "$root/packaging/macos/make-app.sh" "$rid" "$version" "$work/$rid"
   "$root/packaging/macos/check-app.sh" "$work/$rid/DataSynx.app"
   DSX_SIGN_IDENTITY="$identity" DSX_NOTARY_PROFILE="$profile" \
-    "$root/packaging/macos/make-dmg.sh" "$work/$rid/DataSynx.app" "$out/DataSynx-$version-macos-${rid#osx-}.dmg"
-  "$root/packaging/macos/make-appcast.sh" "$out/DataSynx-$version-macos-${rid#osx-}.dmg" "$version" "${rid#osx-}" "$out/appcast-${rid#osx-}.xml"
+    "$root/packaging/macos/make-dmg.sh" "$work/$rid/DataSynx.app" "$out/DataSynx-Client-$version-macos-${rid#osx-}.dmg"
+  "$root/packaging/macos/make-appcast.sh" "$out/DataSynx-Client-$version-macos-${rid#osx-}.dmg" "$version" "${rid#osx-}" "$out/appcast-${rid#osx-}.xml"
 done
 
 echo "== Linux =="
 "$root/packaging/linux/in-docker.sh" "$version" "$out"
 
+echo "== Server install files =="
+python3 -I "$root/packaging/server/make-server-bundle.py" "$version" "$out" > /dev/null
+
 (cd "$out" && shasum -a 256 ./*.dmg ./*.AppImage ./*.tar.gz > SHA256SUMS)
 if [[ "${DSX_DRAFT:-}" == 1 ]]; then
   # A draft only: invisible to installed apps until Jon publishes it (D-65, D-68).
+  # Publishing it also pushes the server's images to ghcr.io (server-images.yml, D-75).
   python3 -I "$root/packaging/release-notes.py" "$version" > "$work/notes.md"
   gh release create "v$version" "$out"/*.dmg "$out"/*.AppImage "$out"/*.tar.gz "$out"/appcast-*.xml "$out/SHA256SUMS" --draft --target "$(git -C "$root" rev-parse HEAD)" \
     --title "DataSynx $version" --notes-file "$work/notes.md"

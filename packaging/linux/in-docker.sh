@@ -47,9 +47,9 @@ check() { # <docker platform> <tar suffix> <AppImage suffix>
       useradd -m tester
       cp -r /work /home/tester/work && chown -R tester /home/tester/work
       su tester -c '/home/tester/work/scripts/with-keyring.sh /home/tester/work/packaging/linux/check-linux.sh \
-        /out/DataSynx-$version-linux-$2.tar.gz /out/DataSynx-$version-linux-$3.AppImage'"
+        /out/DataSynx-Client-$version-linux-$2.tar.gz /out/DataSynx-Client-$version-linux-$3.AppImage'"
 }
 check arm64 arm64 aarch64
 check amd64 x64 x86_64
 echo "Done:"
-ls -l "$out"/DataSynx-"$version"-linux-*
+ls -l "$out"/DataSynx-Client-"$version"-linux-*

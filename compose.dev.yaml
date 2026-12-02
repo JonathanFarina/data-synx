@@ -1,4 +1,5 @@
-# DataSynx local development stack (PLAN F-0.5).
+# DataSynx's local DEVELOPMENT stack (PLAN F-0.5): the services the tests and `make server` use on a developer's machine.
+# Not a server install: that's deploy/compose (docs/runbooks/deploy.md).
 #   make up      start everything and wait until healthy
 #   make smoke   prove every service answers
 #   make down / make reset

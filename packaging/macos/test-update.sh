@@ -109,11 +109,11 @@ build() { # <version> <folder>: a release build pointed at the local feed and th
 echo "== building $old (installed) and $new (the update)"
 build "$old" "$work/app"
 build "$new" "$work/new"
-hdiutil create -quiet -srcfolder "$work/new/DataSynx.app" -volname DataSynx -format UDZO "$work/serve/DataSynx-$new-macos-$a.dmg"
+hdiutil create -quiet -srcfolder "$work/new/DataSynx.app" -volname DataSynx -format UDZO "$work/serve/DataSynx-Client-$new-macos-$a.dmg"
 printf '### Test\n- The update test'"'"'s notes, with **bold** & `code`.\n' > "$work/notes.md"
 appcast() { # <key file> <output>: the feed for the update, signed with that key
   DSX_RELEASE_BASE="http://127.0.0.1:$port" DSX_SPARKLE_KEY_FILE="$1" DSX_RELEASE_NOTES="$work/notes.md" \
-    "$root/packaging/macos/make-appcast.sh" "$work/serve/DataSynx-$new-macos-$a.dmg" "$new" "$a" "$2" > /dev/null
+    "$root/packaging/macos/make-appcast.sh" "$work/serve/DataSynx-Client-$new-macos-$a.dmg" "$new" "$a" "$2" > /dev/null
 }
 "$work/tools/keygen" "$work/forged.key" > /dev/null # another key: what someone without ours could sign with
 appcast "$work/test.key" "$work/appcast-good.xml"
@@ -147,7 +147,7 @@ launch() {
   until_true 60 "the app to start" has_app
   until_true 60 "its agent to start" has_agent
   until_true 120 "the feed to be read" grep -q "GET /appcast-$a.xml" "$work/server.log"
-  until_true 180 "the update to be downloaded" grep -q "GET /DataSynx-$new-macos-$a.dmg" "$work/server.log"
+  until_true 180 "the update to be downloaded" grep -q "GET /DataSynx-Client-$new-macos-$a.dmg" "$work/server.log"
 }
 
 echo "== $old refuses $new when the feed's signature isn't from our key"

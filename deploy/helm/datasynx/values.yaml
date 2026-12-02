@@ -2,7 +2,7 @@
 # Storage itself is added at runtime (add-store or the admin console), not here. Runbook: docs/runbooks/deploy.md.
 
 image:
-  registry: ""                 # e.g. ghcr.io/you; empty: the images as built locally (datasynx/api, …)
+  registry: ghcr.io/jonathanfarina   # the release images (ghcr.io/jonathanfarina/datasynx/api, …); "": built locally
   prefix: datasynx
   tag: ""                      # default: the chart's appVersion
   pullPolicy: IfNotPresent

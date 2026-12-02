@@ -11,7 +11,7 @@ cd "$(git rev-parse --show-toplevel)"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 if [ "${1:-}" = "--full" ]; then
-  # Same services as CI's Linux job, at the dev stack's addresses (compose.yaml); existing values win.
+  # Same services as CI's Linux job, at the dev stack's addresses (compose.dev.yaml); existing values win.
   export DSX_REQUIRE_PG=1 DSX_REQUIRE_S3=1 DSX_REQUIRE_AZURE=1 DSX_REQUIRE_GCS=1
   : "${DSX_TEST_PG:=Host=127.0.0.1;Port=5432;Username=datasynx;Password=datasynx-dev-only;Database=postgres}"
   : "${DSX_TEST_S3_ENDPOINT:=http://127.0.0.1:8333}" "${DSX_TEST_S3_BUCKET:=datasynx-dev}"
@@ -19,7 +19,7 @@ if [ "${1:-}" = "--full" ]; then
   : "${DSX_TEST_AZURE_URL:=http://127.0.0.1:10000/devstoreaccount1}" "${DSX_TEST_AZURE_ACCOUNT:=devstoreaccount1}"
   : "${DSX_TEST_AZURE_KEY:=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==}"   # Azurite's published dev key
   : "${DSX_TEST_AZURE_CONTAINER:=datasynx-test}"
-  # fake-gcs routes by host: use the one the dev stack's emulator announces (compose.yaml: -public-host localhost:4443),
+  # fake-gcs routes by host: use the one the dev stack's emulator announces (compose.dev.yaml: -public-host localhost:4443),
   # or signed ticket URLs land on a "bucket" named after the host and come back 404.
   : "${DSX_TEST_GCS_ENDPOINT:=http://localhost:4443}" "${DSX_TEST_GCS_BUCKET:=datasynx-test}"
   : "${DSX_E2E_LARGE_GB:=1}"   # the multi-device large-transfer test at 1 GB (D-51); needs about 3 GB of free disk

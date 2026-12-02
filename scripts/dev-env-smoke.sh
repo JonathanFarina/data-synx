@@ -8,13 +8,13 @@ pass() { echo "PASS: $*"; }
 retry() { for _ in $(seq 1 20); do "$@" && return 0; sleep 1; done; return 1; }
 
 # PostgreSQL: run a query.
-docker compose exec -T postgres psql -U datasynx -d datasynx -tAc 'select 42' | grep -qx 42 \
+docker compose -f compose.dev.yaml exec -T postgres psql -U datasynx -d datasynx -tAc 'select 42' | grep -qx 42 \
   || fail "postgres query"
 pass "postgres answers queries"
 
 # S3 (SeaweedFS): endpoint answers with an S3 XML response, and the dev bucket exists.
 retry sh -c 'curl -s http://127.0.0.1:8333/ | grep -q "<Error>\|ListAllMyBucketsResult"' || fail "s3 endpoint"
-echo 's3.bucket.list' | docker compose exec -T seaweedfs weed shell -master=localhost:9333 2>/dev/null | grep -q datasynx-dev \
+echo 's3.bucket.list' | docker compose -f compose.dev.yaml exec -T seaweedfs weed shell -master=localhost:9333 2>/dev/null | grep -q datasynx-dev \
   || fail "s3 bucket datasynx-dev missing"
 pass "s3 (seaweedfs) endpoint up, bucket datasynx-dev exists"
 

@@ -138,6 +138,111 @@ public sealed class DeploymentTests : IDisposable
     }
 
     [Fact]
+    public void The_server_install_pulls_the_release_images_and_builds_only_from_a_checkout()
+    {
+        // D-75: compose.yaml installs a release's published images; building from source is the separate override.
+        var compose = Read("deploy", "compose", "compose.yaml");
+        Assert.DoesNotContain("build:", compose, StringComparison.Ordinal);
+        foreach (var image in new[] { "api", "workers", "web" })
+        {
+            Assert.Contains($"image: ${{DSX_IMAGE_PREFIX:-ghcr.io/jonathanfarina/datasynx}}/{image}:", compose, StringComparison.Ordinal);
+            Assert.Contains($"target: {image},", Read("deploy", "compose", "compose.build.yaml"), StringComparison.Ordinal);
+        }
+
+        Assert.Contains("registry: ghcr.io/jonathanfarina", Read("deploy", "helm", "datasynx", "values.yaml"), StringComparison.Ordinal);
+
+        // The developer stack (fixed dev passwords, emulators) can't be mistaken for it.
+        Assert.False(File.Exists(Path.Combine(Repo(), "compose.yaml")));
+        Assert.Contains("Not a server install", Read("compose.dev.yaml"), StringComparison.Ordinal);
+
+        // Images become public only when Jon publishes the release.
+        var images = Read(".github", "workflows", "server-images.yml");
+        Assert.Contains("types: [published]", images, StringComparison.Ordinal);
+        Assert.Contains("--platform linux/amd64,linux/arm64", images, StringComparison.Ordinal);
+        Assert.DoesNotContain("push:", images[..images.IndexOf("jobs:", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.DoesNotContain("packages: write", Read(".github", "workflows", "release.yml"), StringComparison.Ordinal); // a draft can't push images
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task The_server_bundle_holds_the_install_files_for_its_release_and_no_local_state()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes and bash scripts.");
+        var ct = TestContext.Current.CancellationToken;
+        var root = Path.Combine(_dir, "repo");
+        foreach (var dir in new[] { Path.Combine("deploy", "compose"), Path.Combine("deploy", "helm", "datasynx"), Path.Combine("packaging", "server") })
+        {
+            CopyTree(Path.Combine(Repo(), dir), Path.Combine(root, dir));
+        }
+
+        // A checkout someone has run init.sh in: none of its state may reach the bundle.
+        var compose = Path.Combine(root, "deploy", "compose");
+        await File.WriteAllTextAsync(Path.Combine(compose, "secrets.env"), "ServerKeys__KeyringJson=secret", ct);
+        await File.WriteAllTextAsync(Path.Combine(compose, ".env"), "DSX_VERSION=local", ct);
+        Directory.CreateDirectory(Path.Combine(compose, "storage"));
+        await File.WriteAllTextAsync(Path.Combine(compose, "storage", "credentials.json"), "{}", ct);
+        Directory.CreateDirectory(Path.Combine(compose, "backups", "x"));
+        await File.WriteAllTextAsync(Path.Combine(compose, "backups", "x", "db.dump"), "x", ct);
+
+        var output = Path.Combine(_dir, "out");
+        Assert.Equal(0, await Run("python3", ["-I", Path.Combine(root, "packaging", "server", "make-server-bundle.py"), "1.2.3", output]));
+        var extracted = Path.Combine(_dir, "extracted");
+        Directory.CreateDirectory(extracted);
+        Assert.Equal(0, await Run("tar", ["xzf", Path.Combine(output, "DataSynx-Server-1.2.3.tar.gz"), "-C", extracted]));
+
+        var top = Path.Combine(extracted, "datasynx-server-1.2.3");
+        var files = Directory.GetFiles(top, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(top, f).Replace('\\', '/')).ToList();
+        Assert.Contains("compose/compose.yaml", files);
+        Assert.Contains("compose/init.sh", files);
+        Assert.Contains("helm/datasynx/Chart.yaml", files);
+        Assert.DoesNotContain(files, f => f.EndsWith("secrets.env", StringComparison.Ordinal) || f.EndsWith("/.env", StringComparison.Ordinal)
+            || f.Contains("/storage/", StringComparison.Ordinal) || f.Contains("/backups/", StringComparison.Ordinal) || f.EndsWith("compose.build.yaml", StringComparison.Ordinal));
+        Assert.True(File.GetUnixFileMode(Path.Combine(top, "compose", "init.sh")).HasFlag(UnixFileMode.UserExecute));
+        var chart = await File.ReadAllTextAsync(Path.Combine(top, "helm", "datasynx", "Chart.yaml"), ct);
+        Assert.Contains("\nversion: 1.2.3\n", chart, StringComparison.Ordinal);
+        Assert.Contains("\nappVersion: \"1.2.3\"\n", chart, StringComparison.Ordinal);
+
+        // Its init.sh points the install at that release's published images.
+        Assert.Equal(0, await Run(Path.Combine(top, "compose", "init.sh"), ["api.example.com", "web.example.com"]));
+        var env = await File.ReadAllTextAsync(Path.Combine(top, "compose", ".env"), ct);
+        Assert.Contains("DSX_IMAGE_PREFIX=ghcr.io/jonathanfarina/datasynx\n", env, StringComparison.Ordinal);
+        Assert.Contains("DSX_VERSION=1.2.3\n", env, StringComparison.Ordinal);
+    }
+
+    private static void CopyTree(string from, string to)
+    {
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(from, file);
+            if (rel.StartsWith("storage", StringComparison.Ordinal) || rel.StartsWith("backups", StringComparison.Ordinal) || rel is ".env" or "secrets.env")
+            {
+                continue; // the developer's own install state, if any
+            }
+
+            var target = Path.Combine(to, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(target, File.GetUnixFileMode(file));
+            }
+        }
+    }
+
+    private static async Task<int> Run(string program, string[] args)
+    {
+        var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in args)
+        {
+            start.ArgumentList.Add(a);
+        }
+
+        using var p = Process.Start(start)!;
+        await p.WaitForExitAsync(TestContext.Current.CancellationToken);
+        return p.ExitCode;
+    }
+
+    [Fact]
     public void Backups_dump_the_database_before_copying_the_store_and_restores_check_the_key_and_spare_the_store()
     {
         // F-9.6: a store copy made after the dump holds every object the dump refers to (objects outlive their last

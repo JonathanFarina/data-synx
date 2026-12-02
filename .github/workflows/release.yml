@@ -1,6 +1,8 @@
 name: release
 
-# Signed, notarised macOS DMGs (F-8.12) and the Linux AppImages and tarballs (F-8.17, unsigned: no identity needed).
+# The desktop clients, named DataSynx-Client-*: signed, notarised macOS DMGs (F-8.12) and the Linux AppImages and
+# tarballs (F-8.17, unsigned: no identity needed); and the server's install files, DataSynx-Server-<version>.tar.gz
+# (D-75). The server's images are pushed to ghcr.io when the release is published (server-images.yml).
 # Nothing is published automatically:
 #   - pushing a tag vX.Y.Z builds every architecture and creates a DRAFT release with them; Jon publishes it by hand;
 #   - running it by hand (gh workflow run release -f version=X.Y.Z) builds, signs and notarises, keeping the packages as
@@ -103,7 +105,7 @@ jobs:
           (umask 077; printf '%s' "$NOTARY_KEY" | base64 --decode > "$DSX_NOTARY_KEY")
           arch="${{ matrix.rid }}"; arch="${arch#osx-}"
           mkdir -p "$RUNNER_TEMP/out"
-          packaging/macos/make-dmg.sh "$RUNNER_TEMP/app/DataSynx.app" "$RUNNER_TEMP/out/DataSynx-$VERSION-macos-$arch.dmg"
+          packaging/macos/make-dmg.sh "$RUNNER_TEMP/app/DataSynx.app" "$RUNNER_TEMP/out/DataSynx-Client-$VERSION-macos-$arch.dmg"
           rm -f "$DSX_NOTARY_KEY"
 
       - name: The update feed (F-8.13)
@@ -114,12 +116,12 @@ jobs:
           export DSX_SPARKLE_KEY_FILE="$RUNNER_TEMP/sparkle.key"
           (umask 077; printf '%s' "$SPARKLE_KEY" > "$DSX_SPARKLE_KEY_FILE")
           arch="${{ matrix.rid }}"; arch="${arch#osx-}"
-          packaging/macos/make-appcast.sh "$RUNNER_TEMP/out/DataSynx-$VERSION-macos-$arch.dmg" "$VERSION" "$arch" "$RUNNER_TEMP/out/appcast-$arch.xml"
+          packaging/macos/make-appcast.sh "$RUNNER_TEMP/out/DataSynx-Client-$VERSION-macos-$arch.dmg" "$VERSION" "$arch" "$RUNNER_TEMP/out/appcast-$arch.xml"
           rm -f "$DSX_SPARKLE_KEY_FILE"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DataSynx-${{ env.VERSION }}-${{ matrix.rid }}
+          name: DataSynx-Client-${{ env.VERSION }}-${{ matrix.rid }}
           path: |
             ${{ runner.temp }}/out/*.dmg
             ${{ runner.temp }}/out/appcast-*.xml
@@ -163,12 +165,12 @@ jobs:
       - name: Run them as a desktop would (FUSE, Xvfb, a throwaway keyring)
         run: |
           sudo apt-get install -y -q --no-install-recommends xvfb fuse3 dbus gnome-keyring > /dev/null
-          scripts/with-keyring.sh packaging/linux/check-linux.sh "$RUNNER_TEMP/out/DataSynx-$VERSION-linux-${{ matrix.tar }}.tar.gz" \
-            "$RUNNER_TEMP/out/DataSynx-$VERSION-linux-${{ matrix.image }}.AppImage"
+          scripts/with-keyring.sh packaging/linux/check-linux.sh "$RUNNER_TEMP/out/DataSynx-Client-$VERSION-linux-${{ matrix.tar }}.tar.gz" \
+            "$RUNNER_TEMP/out/DataSynx-Client-$VERSION-linux-${{ matrix.image }}.AppImage"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DataSynx-${{ env.VERSION }}-${{ matrix.rid }}
+          name: DataSynx-Client-${{ env.VERSION }}-${{ matrix.rid }}
           path: |
             ${{ runner.temp }}/out/*.AppImage
             ${{ runner.temp }}/out/*.tar.gz
@@ -191,6 +193,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 -I packaging/server/make-server-bundle.py "${GITHUB_REF_NAME#v}" packages
           (cd packages && shasum -a 256 *.dmg *.AppImage *.tar.gz > SHA256SUMS)
           python3 -I packaging/release-notes.py "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" packages/*.dmg packages/*.AppImage packages/*.tar.gz packages/appcast-*.xml packages/SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft \

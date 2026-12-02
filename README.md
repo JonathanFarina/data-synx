@@ -22,7 +22,7 @@ provider.
   key, and an admin console that can manage users but can never see their files.
 
 > **Status:** pre-1.0. The sync engine, sharing, public links, accounts, the admin console, the macOS and Linux apps,
-> and the server's docker compose and Helm installs are built and tested. The Windows app is still to come. See
+> and the server's docker compose and Helm installs are built and tested. The Windows app is being built. See
 > [docs/PLAN.md](docs/PLAN.md) for exactly what's done.
 
 ## How it works
@@ -46,14 +46,15 @@ The full design is in [docs/architecture](docs/architecture/overview.md); the en
 
 ## Get the apps
 
-Download from the [latest release](https://github.com/JonathanFarina/data-synx/releases/latest):
+Each [release](https://github.com/JonathanFarina/data-synx/releases/latest) has the desktop apps (`DataSynx-Client-…`)
+and the server's install files (`DataSynx-Server-…`). For your computer, download the client:
 
 | Platform | File | Notes |
 |---|---|---|
-| macOS 15 or later, Apple Silicon | `DataSynx-<version>-macos-arm64.dmg` | Signed and notarised; updates itself |
-| macOS 15 or later, Intel | `DataSynx-<version>-macos-x64.dmg` | Signed and notarised; updates itself |
-| Linux x64 / arm64 | `DataSynx-<version>-linux-<arch>.AppImage` or `.tar.gz` | From the next release; see [Linux](#linux) |
-| Windows | — | Planned |
+| macOS 15 or later, Apple Silicon | `DataSynx-Client-<version>-macos-arm64.dmg` | Signed and notarised; updates itself |
+| macOS 15 or later, Intel | `DataSynx-Client-<version>-macos-x64.dmg` | Signed and notarised; updates itself |
+| Linux x64 / arm64 | `DataSynx-Client-<version>-linux-<arch>.AppImage` or `.tar.gz` | See [Linux](#linux) |
+| Windows | — | Being built |
 
 The apps need a DataSynx server to connect to. If you don't have one, the guide below sets one up.
 
@@ -115,19 +116,22 @@ on the same server, so nothing leaves your hardware. For Kubernetes, there's a [
 
 You need:
 
-- **A Linux server** with Docker (Compose v2), ports 80 and 443 open to the internet, and Git, OpenSSL and Python 3.
+- **A Linux server** with Docker (Compose v2), ports 80 and 443 open to the internet, and curl, OpenSSL and Python 3.
 - **Three DNS names** pointing at it, for example `api.example.com` (the apps connect here), `web.example.com` (public
   links and the admin console) and `s3.example.com` (the bundled storage). Using your own S3, Azure or GCS bucket
   instead? Leave out the third.
 - **An SMTP account** for sign-up and notification emails.
 
-**1. Get the code and prepare the settings**
+**1. Download the server and prepare the settings**
 
 ```bash
-git clone https://github.com/JonathanFarina/data-synx.git
-cd data-synx/deploy/compose
+v=0.9.7   # the latest release's version
+curl -fsSLO "https://github.com/JonathanFarina/data-synx/releases/download/v$v/DataSynx-Server-$v.tar.gz"
+tar xzf "DataSynx-Server-$v.tar.gz" && cd "datasynx-server-$v/compose"
 ./init.sh api.example.com web.example.com s3.example.com
 ```
+
+Nothing is built on your server: the release's images come ready-made from GitHub's container registry.
 
 This writes `.env` (your host names) and `secrets.env`: a random database password and a new **master key**, which
 protects the server's own secrets (it can't decrypt your files). Back up `secrets.env` somewhere safe.
@@ -139,11 +143,10 @@ Open `secrets.env` and fill in the `Email__Smtp__…` lines with your SMTP serve
 **3. Start DataSynx**
 
 ```bash
-docker compose build
 docker compose -f compose.yaml -f compose.storage.yaml up -d
 ```
 
-The first start takes a few minutes. Using your own bucket instead of the bundled storage? Set `DSX_STORAGE_ORIGIN` in
+The first start downloads the images, which takes a minute or two. Using your own bucket instead of the bundled storage? Set `DSX_STORAGE_ORIGIN` in
 `.env` to its https address, and start with just `docker compose up -d`.
 
 **4. Connect the storage**
@@ -175,7 +178,8 @@ your email, choose the folder, and you're syncing.
 
 **Keep it safe:** run `./backup.sh` daily (it saves the database, the bundled storage and `secrets.env`) and copy the
 result off the server; `./restore.sh` brings it back. Devices that changed files after a backup send them again by
-themselves. To upgrade: `git pull`, `docker compose build`, then the same `up -d` command. Everything else, including
+themselves. To upgrade, follow [the runbook](docs/runbooks/deploy.md#a-docker-compose-one-server): back up, copy in
+the new release's files, set its version in `.env`, then `docker compose pull` and the same `up -d` command. Everything else, including
 Kubernetes, your own bucket and a key service for the master key, is in [docs/runbooks/deploy.md](docs/runbooks/deploy.md)
 and [docs/runbooks/disaster-recovery.md](docs/runbooks/disaster-recovery.md).
 

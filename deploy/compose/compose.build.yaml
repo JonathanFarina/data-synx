@@ -1,0 +1,12 @@
+# Builds the server's images from this source checkout instead of pulling a release's (F-9.1). With init.sh run from
+# the checkout, .env names them datasynx/<image>:local:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml build
+#   docker compose up -d                                           # (add -f compose.storage.yaml for the bundled store)
+services:
+  api:
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: api, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+  workers:
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: workers, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }
+  web:
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile, target: web, args: { VERSION: "${DSX_BUILD_VERSION:-0.0.0}" } }

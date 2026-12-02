@@ -4,7 +4,7 @@
 #
 #   packaging/linux/make-linux.sh <linux-x64|linux-arm64> <version> <output folder>
 #
-# Writes DataSynx-<version>-linux-<x64|arm64>.tar.gz and DataSynx-<version>-linux-<x86_64|aarch64>.AppImage. Both hold the
+# Writes DataSynx-Client-<version>-linux-<x64|arm64>.tar.gz and DataSynx-Client-<version>-linux-<x86_64|aarch64>.AppImage. Both hold the
 # same folder: the app (datasynx), its icon, and the agent in agent/ (its .NET libraries differ from the app's, so they
 # can't share one folder). The AppImage's AppRun starts the agent when its first argument is "agent" (AppImage.cs).
 # appimagetool and the AppImage runtime are pinned by version and SHA-256, downloaded once into DSX_TOOLS_CACHE.
@@ -67,7 +67,7 @@ chmod -R u=rwX,go=rX "$app"
 chmod 0755 "$app/datasynx" "$app/agent/datasynx-agent"
 
 case "$rid" in linux-x64) short=x64 ;; *) short=arm64 ;; esac
-tarball="$out/DataSynx-$version-linux-$short.tar.gz"
+tarball="$out/DataSynx-Client-$version-linux-$short.tar.gz"
 # Reproducible-ish: fixed owner, sorted names, the files' times set to the commit's.
 stamp="$(git -C "$root" log -1 --format=%ct 2> /dev/null || date +%s)"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" -C "$stage" -cf - DataSynx | gzip -9n > "$tarball"
@@ -80,7 +80,7 @@ install -m 0755 "$here/AppRun" "$appdir/AppRun"
 install -m 0644 "$here/com.datasynx.app.desktop" "$appdir/com.datasynx.app.desktop"
 install -m 0644 "$app/datasynx.png" "$appdir/datasynx.png"
 ln -s datasynx.png "$appdir/.DirIcon"
-image="$out/DataSynx-$version-linux-$arch.AppImage"
+image="$out/DataSynx-Client-$version-linux-$arch.AppImage"
 # APPIMAGE_EXTRACT_AND_RUN: appimagetool is itself an AppImage, and containers rarely have FUSE.
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$arch" VERSION="$version" SOURCE_DATE_EPOCH="$stamp" \
   "$appimagetool" --no-appstream --runtime-file "$runtime" "$appdir" "$image" > "$stage/appimagetool.log" 2>&1 \

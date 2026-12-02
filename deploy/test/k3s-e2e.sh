@@ -143,7 +143,7 @@ k -n "$ns" create secret generic datasynx-secrets \
   --from-literal=database-connection-string="Host=postgres;Database=datasynx;Username=datasynx;Password=$pg_password" \
   --from-literal=keyring-json="$keyring" > /dev/null
 cat > "$work/values.yaml" <<EOF
-image: { tag: e2e, pullPolicy: Never }
+image: { registry: "", tag: e2e, pullPolicy: Never }
 hosts: { api: $api, web: $web }
 storageOrigins: [https://$s3]
 existingSecret: datasynx-secrets

@@ -15,6 +15,15 @@ for h in "$api" "$web" ${s3:+"$s3"}; do [[ "$h" =~ $host_re ]] || { echo "'$h' i
 for tool in openssl python3; do command -v "$tool" > /dev/null || { echo "Missing: $tool" >&2; exit 2; }; done
 [[ ! -e secrets.env ]] || { echo "secrets.env already exists: it holds this server's master key; not overwriting it." >&2; exit 1; }
 
+# A release's server bundle carries VERSION: pull that release's images. A source checkout builds its own.
+if [[ -f VERSION ]]; then
+  image_version="$(tr -d '[:space:]' < VERSION)"
+  [[ "$image_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION holds '$image_version', not a version" >&2; exit 1; }
+  image_prefix=ghcr.io/jonathanfarina/datasynx images_note="this release's, from GitHub's container registry."
+else
+  image_version=local image_prefix=datasynx images_note="built from this checkout (docker compose -f compose.yaml -f compose.build.yaml build)."
+fi
+
 umask 077
 cat > .env <<ENV
 # Host names (DNS must point them at this server). Not secret.
@@ -25,9 +34,9 @@ DSX_S3_HOST=$s3
 DSX_STORAGE_ORIGIN=${s3:+https://$s3}
 # A global Caddy option (optional), e.g. "email you@example.com" for Let's Encrypt's expiry notices.
 DSX_CADDY_OPTIONS=
-# Images: built from this checkout by default (docker compose build).
-DSX_IMAGE_PREFIX=datasynx
-DSX_VERSION=local
+# Images: $images_note
+DSX_IMAGE_PREFIX=$image_prefix
+DSX_VERSION=$image_version
 ENV
 chmod 0644 .env
 
@@ -62,9 +71,10 @@ fi
 
 echo "Wrote .env and secrets.env${s3:+ (and storage/ for the bundled store)}."
 echo "Next: fill in the SMTP settings in secrets.env, point DNS at this server, then:"
+[[ "$image_version" != local ]] || echo "  docker compose -f compose.yaml -f compose.build.yaml build      # the images, from this checkout"
 if [[ -n "$s3" ]]; then
   echo "  docker compose -f compose.yaml -f compose.storage.yaml up -d"
 else
   echo "  set DSX_STORAGE_ORIGIN in .env, then: docker compose up -d"
 fi
-echo "and follow docs/runbooks/deploy.md to add the storage and the first admin."
+echo "and follow https://github.com/JonathanFarina/data-synx/blob/main/docs/runbooks/deploy.md to add the storage and the first admin."
