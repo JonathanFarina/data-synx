@@ -218,8 +218,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows is left out while the Windows client is deferred (D-53); put it back with the Windows client.
-        os: [macos-latest]
+        # Windows is back with the Windows client (D-75).
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
