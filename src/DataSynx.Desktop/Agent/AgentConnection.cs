@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Net.Sockets;
 using DataSynx.Protocol.Agent.V1;
 using Grpc.Core;
@@ -29,6 +30,23 @@ public sealed class AgentConnection : IDisposable
             ConnectTimeout = TimeSpan.FromSeconds(5),
             ConnectCallback = async (_, ct) =>
             {
+                if (OperatingSystem.IsWindows())
+                {
+                    // CurrentUserOnly: the pipe's server must be this user's, so a pipe another user made first under
+                    // the same name never gets the token.
+                    var pipe = new NamedPipeClientStream(".", location.ReadPipeName() ?? throw new IOException("The agent isn't running."), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                    try
+                    {
+                        await pipe.ConnectAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+                        return pipe;
+                    }
+                    catch
+                    {
+                        await pipe.DisposeAsync().ConfigureAwait(false);
+                        throw;
+                    }
+                }
+
                 var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
                 try
                 {

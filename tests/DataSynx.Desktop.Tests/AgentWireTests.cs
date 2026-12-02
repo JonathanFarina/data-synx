@@ -39,14 +39,25 @@ public sealed class AgentWireTests : IAsyncLifetime
         var endpoint = await IpcEndpoint.StartAsync(IpcAddress.ForCurrentUser(_dir), supervisor, Ct);
         try
         {
-            Assert.Equal(IpcAddress.ForCurrentUser(_dir).SocketPath, location.SocketPath);
-            Assert.Equal(IpcAddress.ForCurrentUser(_dir).TokenPath, location.TokenPath);
+            var address = IpcAddress.ForCurrentUser(_dir);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Equal(address.PipeName, location.ReadPipeName()); // the agent names its pipe for the app (F-8.10)
+                Assert.Equal(address.PipeFilePath, location.PipeFilePath);
+            }
+            else
+            {
+                Assert.Equal(address.SocketPath, location.SocketPath);
+            }
+
+            Assert.Equal(address.TokenPath, location.TokenPath);
             Assert.True(await connection.IsRunningAsync(Ct));
             Assert.Equal(SyncState.SignedOut, (await connection.Client.GetStatusAsync(new GetStatusRequest(), cancellationToken: Ct)).State);
 
             // A restart makes a new token: the same connection picks it up.
             await endpoint.DisposeAsync();
             Assert.False(await connection.IsRunningAsync(Ct));
+            Assert.Null(location.ReadPipeName()); // gone with the agent
             endpoint = await IpcEndpoint.StartAsync(IpcAddress.ForCurrentUser(_dir), supervisor, Ct);
             Assert.Equal(SyncState.SignedOut, (await connection.Client.GetStatusAsync(new GetStatusRequest(), cancellationToken: Ct)).State);
 

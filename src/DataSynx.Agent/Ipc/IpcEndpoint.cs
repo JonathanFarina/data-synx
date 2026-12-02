@@ -31,6 +31,12 @@ public sealed record IpcAddress(string? SocketPath, string? PipeName)
     /// </summary>
     public string? TokenFile { get; init; }
 
+    /// <summary>The file naming the pipe (Windows), beside the token, for the app, which can't work the name out itself.</summary>
+    public const string PipeFileName = "agent-ipc-pipe";
+
+    /// <summary>Where the pipe's name is written for the app (Windows).</summary>
+    public string PipeFilePath => Path.Combine(Path.GetDirectoryName(TokenPath)!, PipeFileName);
+
     /// <summary>Where the token is kept for this address.</summary>
     public string TokenPath => TokenFile
         ?? (SocketPath is { } socket ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(socket))!, TokenFileName) : throw new InvalidOperationException("A pipe address needs a token file."));
@@ -101,6 +107,10 @@ public sealed class IpcEndpoint : IAsyncDisposable
         }
 
         WriteToken(address.TokenPath, expected);
+        if (address.PipeName is { } pipeName)
+        {
+            WriteToken(address.PipeFilePath, pipeName); // same treatment: only this user's folder, replaced whole
+        }
 
         var builder = WebApplication.CreateSlimBuilder();
         // Listening is decided here and nowhere else: no Kestrel endpoints or URLs from the environment or settings files,
@@ -199,6 +209,10 @@ public sealed class IpcEndpoint : IAsyncDisposable
         }
 
         File.Delete(Address.TokenPath);
+        if (Address.PipeName is not null)
+        {
+            File.Delete(Address.PipeFilePath);
+        }
     }
 
     /// <summary>The token the agent at <paramref name="address"/> wrote, or null if it isn't running.</summary>
