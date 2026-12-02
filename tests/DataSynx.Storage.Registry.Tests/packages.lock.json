@@ -30,8 +30,8 @@
       },
       "AWSSDK.Core": {
         "type": "Transitive",
-        "resolved": "4.0.103",
-        "contentHash": "DCOotOZU/uuGTJHyhdzDaISArck4hYC6Y9OzZM8/PI+G4AhtNaD1hszFG1Giwdpod0Sn7gxxlx6xUfcPKNeQ8Q=="
+        "resolved": "4.0.102.11",
+        "contentHash": "K9PP9/qHQ7pqSB0lYwStJrpXQ8P1xc7Fbn3CyPg8EX78p4+yz8dhIiwiRc3aVbVrUZxmPAPRvmZm+ey1euIXGg=="
       },
       "Azure.Core": {
         "type": "Transitive",
@@ -338,11 +338,7 @@
       "datasynx.secrets": {
         "type": "Project",
         "dependencies": {
-          "AWSSDK.KeyManagementService": "[4.0.101.5, )",
-          "Azure.Identity": "[1.21.0, )",
-          "Azure.Security.KeyVault.Keys": "[4.10.2, )",
-          "DataSynx.Core": "[1.0.0, )",
-          "Google.Apis.Auth": "[1.76.0, )"
+          "DataSynx.Core": "[1.0.0, )"
         }
       },
       "datasynx.storage": {
@@ -421,15 +417,6 @@
           "DataSynx.Protocol": "[1.0.0, )"
         }
       },
-      "AWSSDK.KeyManagementService": {
-        "type": "CentralTransitive",
-        "requested": "[4.0.101.5, )",
-        "resolved": "4.0.101.5",
-        "contentHash": "hHReVwW/3MN3pw4ELXooWAyaKZ0abOnra2iscgMiy3LTZ2gfqke6LF9+zRJfHSgEjYw4k7lg1u3s8d7ULIr4zQ==",
-        "dependencies": {
-          "AWSSDK.Core": "[4.0.103, 5.0.0)"
-        }
-      },
       "AWSSDK.S3": {
         "type": "CentralTransitive",
         "requested": "[4.0.104.4, )",
@@ -437,24 +424,6 @@
         "contentHash": "Qi+NicEv1md8Vxm6c40zf5pRsQ9DzPm4UwewjxSk4zbHpdzAMZK8bDZJGdp4Za9/vHP8GTbSdnDuseZQ5h9tmw==",
         "dependencies": {
           "AWSSDK.Core": "[4.0.102.11, 5.0.0)"
-        }
-      },
-      "Azure.Identity": {
-        "type": "CentralTransitive",
-        "requested": "[1.21.0, )",
-        "resolved": "1.21.0",
-        "contentHash": "GeFv8sGwRKvDKwI2WFy8r0mhmlxEVZg24Sit2NogTjiSO8RVjllWM65OT6e1sKjOvG8V74y7hAbaELUUPjZQSw==",
-        "dependencies": {
-          "Azure.Core": "1.53.0"
-        }
-      },
-      "Azure.Security.KeyVault.Keys": {
-        "type": "CentralTransitive",
-        "requested": "[4.10.2, )",
-        "resolved": "4.10.2",
-        "contentHash": "Md0YYVe0cGgLbgVW5tdOn3f78Pdp93rJ6DJZGKQbdBbjEysKdTLn8X5uTml/TTxJ1j1e6pY2kRV6iT7Ry+Z8Jg==",
-        "dependencies": {
-          "Azure.Core": "1.54.0"
         }
       },
       "Azure.Storage.Blobs": {

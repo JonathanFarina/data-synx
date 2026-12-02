@@ -912,7 +912,8 @@
           "Avalonia.Desktop": "[12.1.5, )",
           "Avalonia.Themes.Fluent": "[12.1.5, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "DataSynx.Protocol": "[1.0.0, )"
+          "DataSynx.Protocol": "[1.0.0, )",
+          "Velopack": "[1.2.161, )"
         }
       },
       "datasynx.hosting": {
@@ -1361,6 +1362,12 @@
         "requested": "[10.0.14, )",
         "resolved": "10.0.14",
         "contentHash": "UuaBUHgmtc9h6CMxaQqFDDJxkS5JVy7XEB+DbtCvD68GFcVM9/AccuNwFpARx8nwCnvjaxzoOBjG3gPz32P1Eg=="
+      },
+      "Velopack": {
+        "type": "CentralTransitive",
+        "requested": "[1.2.161, )",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
       },
       "xunit.v3.assert": {
         "type": "CentralTransitive",
