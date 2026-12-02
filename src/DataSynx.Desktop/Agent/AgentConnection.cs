@@ -87,7 +87,8 @@ public static class AgentLauncher
     /// The agent's command, before its own arguments: <c>DATASYNX_AGENT</c>; else, from an AppImage, the <c>.AppImage</c>
     /// file and <see cref="AppImage.AgentArgument"/> (the agent then has its own mount, which outlives the app's);
     /// else <c>datasynx-agent</c> beside the app, or in its <c>agent</c> folder (the Linux packages: the agent's .NET
-    /// libraries differ from the app's, so they can't share a folder). Null when there's none.
+    /// libraries differ from the app's, so they can't share a folder). On Windows, those names with <c>.exe</c>. Null when
+    /// there's none.
     /// </summary>
     public static IReadOnlyList<string>? AgentCommand() =>
         AgentCommand(Environment.GetEnvironmentVariable("DATASYNX_AGENT"), AppImage.Current(), AppContext.BaseDirectory);
@@ -104,9 +105,10 @@ public static class AgentLauncher
             return [appImage, AppImage.AgentArgument];
         }
 
+        var exe = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
         foreach (var name in new[] { "datasynx-agent", "DataSynx.Agent", Path.Combine("agent", "datasynx-agent") })
         {
-            var path = Path.Combine(baseDirectory, name);
+            var path = Path.Combine(baseDirectory, name + exe);
             if (File.Exists(path))
             {
                 return [path];

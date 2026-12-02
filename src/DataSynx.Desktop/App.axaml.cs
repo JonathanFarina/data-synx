@@ -127,7 +127,7 @@ public sealed class App : Application
             }
 
             // A second start of the app hands over its link, or asks for the window.
-            var instance = OperatingSystem.IsWindows() ? null : AppInstance.Listen(Path.Combine(location.DataDirectory, AppInstance.SocketFileName), message =>
+            var instance = AppInstance.Listen(Path.Combine(location.DataDirectory, AppInstance.SocketFileName), message =>
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     Show();

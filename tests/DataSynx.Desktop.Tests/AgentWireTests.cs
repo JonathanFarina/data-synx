@@ -31,7 +31,6 @@ public sealed class AgentWireTests : IAsyncLifetime
     [Fact]
     public async Task The_app_reaches_the_agent_by_its_data_folder_and_notices_when_it_stops_or_restarts()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The Windows client is deferred (D-53, D-61).");
         var location = new AgentLocation(_dir);
         using var connection = new AgentConnection(location);
         Assert.False(await connection.IsRunningAsync(Ct));

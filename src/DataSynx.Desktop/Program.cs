@@ -12,7 +12,7 @@ internal static class Program
         var options = StartupOptions.Parse(args);
         var data = App.Location().DataDirectory;
         var socket = Path.Combine(data, AppInstance.SocketFileName);
-        if (!OperatingSystem.IsWindows() && AppInstance.TryForward(socket, options.Links.Count > 0 ? options.Links[0] : options.Background ? string.Empty : AppInstance.Show))
+        if (AppInstance.TryForward(socket, options.Links.Count > 0 ? options.Links[0] : options.Background ? string.Empty : AppInstance.Show))
         {
             return 0;
         }

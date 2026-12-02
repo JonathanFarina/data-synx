@@ -35,7 +35,6 @@ public sealed class DesktopIntegrationTests : IDisposable
     [Fact]
     public async Task A_second_start_hands_its_link_to_the_running_app()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The Windows client is deferred (D-53, D-61).");
         Assert.False(AppInstance.TryForward(Socket, "datasynx://shares")); // nothing running yet
         var received = new List<string>();
         var arrived = new SemaphoreSlim(0);
@@ -87,7 +86,6 @@ public sealed class DesktopIntegrationTests : IDisposable
     [Fact]
     public void A_socket_left_by_an_app_that_crashed_is_taken_over()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The Windows client is deferred (D-53, D-61).");
         Directory.CreateDirectory(_dir);
         File.WriteAllText(Socket, string.Empty); // what's left when an app is killed: a path nothing answers at
         Assert.True(File.Exists(Socket));

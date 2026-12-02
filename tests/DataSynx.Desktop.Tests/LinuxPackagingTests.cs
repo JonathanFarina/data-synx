@@ -51,15 +51,17 @@ public sealed class LinuxPackagingTests : IDisposable
     [Fact]
     public void The_agent_is_found_as_configured_then_through_the_AppImage_then_beside_the_app_or_in_its_agent_folder()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The Windows client is deferred (D-53, D-61).");
         Directory.CreateDirectory(Path.Combine(_dir, "agent"));
         Assert.Null(AgentLauncher.AgentCommand(null, null, _dir));
+        var exe = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+        File.WriteAllText(Path.Combine(_dir, "agent", OperatingSystem.IsWindows() ? "datasynx-agent" : "datasynx-agent.exe"), string.Empty); // another OS's name
+        Assert.Null(AgentLauncher.AgentCommand(null, null, _dir));
 
-        var packaged = Path.Combine(_dir, "agent", "datasynx-agent"); // the Linux packages' layout
+        var packaged = Path.Combine(_dir, "agent", "datasynx-agent" + exe); // the Linux and Windows packages' layout
         File.WriteAllText(packaged, string.Empty);
         Assert.Equal([packaged], AgentLauncher.AgentCommand(null, null, _dir));
 
-        var beside = Path.Combine(_dir, "datasynx-agent"); // a development build, the macOS bundle
+        var beside = Path.Combine(_dir, "datasynx-agent" + exe); // a development build, the macOS bundle
         File.WriteAllText(beside, string.Empty);
         Assert.Equal([beside], AgentLauncher.AgentCommand(null, null, _dir));
 

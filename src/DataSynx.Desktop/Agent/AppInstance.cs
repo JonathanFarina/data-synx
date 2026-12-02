@@ -19,8 +19,9 @@ public sealed record StartupOptions(bool Background, IReadOnlyList<string> Links
 }
 
 /// <summary>
-/// One app per user (F-8.15): a second start hands its link (or just "show the window") to the running app over a socket
-/// beside the agent's, in the same 0700 data folder, and exits. On macOS the OS sends links to the running app itself,
+/// One app per user (F-8.15, F-8.10): a second start hands its link (or just "show the window") to the running app over a
+/// socket beside the agent's, in the same data folder (0700; on Windows, under the user's own profile), and exits.
+/// Windows has Unix-domain sockets too (10 1803 and later). On macOS the OS sends links to the running app itself,
 /// but a second start from the command line still lands here.
 /// </summary>
 public sealed class AppInstance : IDisposable
